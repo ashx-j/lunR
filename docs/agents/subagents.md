@@ -30,6 +30,7 @@ Read before changing pi-subagents, intercom, `/chain` or the subagent tool schem
 
 ## Async runs, questions and delivery
 
+- `runs/background/subagent-runner.ts` is the async runner process: `runSubagent`, its config and `main`. Its siblings never import it: `runner-single-step.ts` (`runSingleStep`, re-exported by the runner), `child-stream.ts` (`runPiStreaming`), `runner-status.ts`, `parallel-group-status.ts`, `runner-event-log.ts` (the events.jsonl byte cap), `attempt-usage.ts` and `run-log.ts`.
 - Async recovery descriptors store resolved acceptance. Read them with the persisted validator, not launch-input `validateAcceptanceInput`, and do not re-infer from the revival wrapper. Pass the current follow-up separately as `completionTask`.
 - Supervisor ownership uses `PI_SUBAGENT_SUPERVISOR_SESSION_ID`; routing keeps `PI_SUBAGENT_ORCHESTRATOR_SESSION_ID`. Compare each exactly. `PI_SUBAGENT_SUPERVISOR_CHANNEL_DIR` skips broker `contact_supervisor` and broker spawn; the broker must not replace the native schema.
 - Only answered supervisor questions wake the parent. Blocking `need_decision`/`interview_request` is `needs_attention` for `subagent_wait`. The owner notifier delivers terminal results once; relays keep ACK/retry but skip local delivery when `ownerNotificationSessionId` matches. Parent cards show the `handoff` kind as `progress`.
@@ -40,3 +41,7 @@ Read before changing pi-subagents, intercom, `/chain` or the subagent tool schem
 - The broker socket stays at `<agentDir>/intercom/broker.sock` while that path fits in sun_path (107 bytes Linux, 103 macOS). A longer profile uses `/tmp/lunr-intercom-<uid>/<sha256(agentDir)[:16]>.sock`. The base is fixed so a cron, systemd or ssh session with another `XDG_RUNTIME_DIR` or `TMPDIR` finds the same broker. Both sides refuse that dir when it is a symlink, another user's or has any group or other bit, and the error names it and says to remove it. Another local user can create the fixed name first; there is no fallback.
 - The broker exits 5 s after its last connection closes, counted from when it starts listening, so a broker whose client died before registering exits too. The spawner SIGKILLs the broker's process group when it never listens within 5 s. Under a full pids cgroup (`agent-work.slice` has `pids.max` 512) Node can hang in its own startup with 2 to 5 threads, 0 CPU time and no socket, before any broker code runs.
 - Default-off watchdog startup must never fingerprint the repo; establish the repo-edit baseline only at `before_agent_start`.
+
+## Code layout
+
+- `runs/foreground/subagent-executor.ts` holds `createSubagentExecutor` and the single, chain and async launch paths. Its siblings hold the rest and never import it, so there is no cycle: `executor-types.ts` (parameter and context types; the executor re-exports `SubagentParamsLike`), `execution-input.ts` (parameter checks and normalization), `fork-policy.ts`, `foreground-run-registry.ts`, `foreground-notifications.ts`, `async-run-control.ts` (interrupt, stop, append-step), `nested-run-control.ts` and `parallel-run.ts`.
