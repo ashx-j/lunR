@@ -88,7 +88,7 @@ export type BuiltRunnerSubagentStep = Materialized<RunnerSubagentStep>;
 export type BuiltRunnerStep =
 	| BuiltRunnerSubagentStep
 	| (Omit<ParallelStepGroup, "parallel"> & { parallel: BuiltRunnerSubagentStep[] })
-	| DynamicRunnerGroup;
+	| (Omit<DynamicRunnerGroup, "parallel"> & { parallel: BuiltRunnerSubagentStep });
 
 export function isParallelGroup(step: RunnerStep): step is ParallelStepGroup {
 	return "parallel" in step && Array.isArray(step.parallel);
