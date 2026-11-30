@@ -131,7 +131,7 @@ export type ChainStep = SequentialStep | ParallelStep | DynamicParallelStep;
 
 /**
  * A child whose `agent` the launcher filled in: internalizePromptDrivenChildren
- * (subagent-executor.ts) and materializeDynamicParallelStep (dynamic-fanout.ts) set it
+ * (execution-input.ts) and materializeDynamicParallelStep (dynamic-fanout.ts) set it
  * to the child id, and the async step builder (async-execution.ts) to the description.
  */
 export type Materialized<T> = T & { agent: string };
