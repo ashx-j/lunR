@@ -24,6 +24,8 @@
  *   3. LSP servers start lazily when you first use a tool on a file
  */
 
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 import type {
 	EventBus,
 	ExtensionAPI,
@@ -32,29 +34,24 @@ import type {
 	ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import type { TSchema } from "typebox";
+import { type Diagnostic, DiagnosticSeverity } from "vscode-languageserver-protocol";
+import { isEditToolResult, isReadToolResult, isWriteToolResult } from "../../../core/extensions/types.js";
 import { awaitWithAbort } from "../../../utils/await-with-abort.ts";
-import { isReadToolResult, isWriteToolResult, isEditToolResult } from "../../../core/extensions/types.js";
-import { DiagnosticSeverity, type Diagnostic } from "vscode-languageserver-protocol";
-
-import type { WorkspaceProvider } from "./workspace-provider.js";
-import { LspRuntimeHost, type LspRuntimeBindOptions, type LspRuntimeCallbacks } from "./runtime.js";
+import { LateDiagnostics } from "./late-diagnostics.js";
+import { type LspRuntimeBindOptions, type LspRuntimeCallbacks, LspRuntimeHost } from "./runtime.js";
+import { DIAGNOSTIC_WAIT_CAP_MS } from "./shared/timing.js";
+import { createCodeActionsTool } from "./tools/code-actions.js";
+import { createCodeOverviewTool } from "./tools/code-overview.js";
+import { createCodeRewriteTool } from "./tools/code-rewrite.js";
+import { createCodeSearchTool } from "./tools/code-search.js";
+import { createCompletionsTool, syntheticDotLocks } from "./tools/completions.js";
+import { createDefinitionTool } from "./tools/definition.js";
 import { createDiagnosticsTool } from "./tools/diagnostics.js";
 import { createHoverTool } from "./tools/hover.js";
-import { createDefinitionTool } from "./tools/definition.js";
 import { createReferencesTool } from "./tools/references.js";
-import { createSymbolsTool } from "./tools/symbols.js";
 import { createRenameTool } from "./tools/rename.js";
-import { createCodeOverviewTool } from "./tools/code-overview.js";
-import { createCompletionsTool } from "./tools/completions.js";
-import { createCodeSearchTool } from "./tools/code-search.js";
-import { createCodeRewriteTool } from "./tools/code-rewrite.js";
-import { createCodeActionsTool } from "./tools/code-actions.js";
-import { syntheticDotLocks } from "./tools/completions.js";
-import { relative } from "node:path";
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { DIAGNOSTIC_WAIT_CAP_MS } from "./shared/timing.js";
-import { LateDiagnostics } from "./late-diagnostics.js";
+import { createSymbolsTool } from "./tools/symbols.js";
+import type { WorkspaceProvider } from "./workspace-provider.js";
 
 /**
  * Project-level LSP config — loaded from `.pi-lsp.json` in the workspace root.

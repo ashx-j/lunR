@@ -5,15 +5,15 @@
  * letting the LLM discover available methods, properties, and APIs.
  */
 
-import { Type } from "@sinclair/typebox";
-import type { CompletionItem, CompletionList, CompletionItemKind, MarkupContent } from "vscode-languageserver-protocol";
+import { readFile } from "node:fs/promises";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { Type } from "@sinclair/typebox";
+import type { CompletionItem, CompletionItemKind, CompletionList, MarkupContent } from "vscode-languageserver-protocol";
 import type { LspManager } from "../lsp-manager.js";
-import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 import { resolveSymbolPosition } from "../shared/resolve-position.js";
-import { readFile } from "node:fs/promises";
 import { SYNTHETIC_DOT_SETTLE_DELAY_MS } from "../shared/timing.js";
+import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 
 /** Map CompletionItemKind to human-readable labels */
 const KIND_LABELS: Record<number, string> = {
@@ -131,7 +131,7 @@ function shouldSyntheticTrigger(
 	if (!charBefore) return null;
 
 	// Accept identifier chars, closing parens/brackets (for chained calls like foo().bar)
-	if (/[\w\d_\)\]]/.test(charBefore)) {
+	if (/[\w\d_)\]]/.test(charBefore)) {
 		return { insertLine: line, insertChar: character };
 	}
 

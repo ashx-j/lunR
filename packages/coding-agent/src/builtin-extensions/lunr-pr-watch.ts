@@ -3,7 +3,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { getAgentDir } from "../config.ts";
 import type { ExtensionAPI, ExtensionContext } from "../core/extensions/types.ts";
 import { GitHubPrReader } from "../core/pr-watch/github.ts";
-import { parsePrWatchRequest, PR_WATCH_DESCRIPTION, PrWatchParams } from "../core/pr-watch/schema.ts";
+import { PR_WATCH_DESCRIPTION, PrWatchParams, parsePrWatchRequest } from "../core/pr-watch/schema.ts";
 import { readPrWatchDuration } from "../core/pr-watch/settings.ts";
 import { canonicalPrWatchProject, PrWatchStore } from "../core/pr-watch/store.ts";
 import {

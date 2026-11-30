@@ -1,4 +1,4 @@
-import { Container, Spacer, Text, type Component } from "@earendil-works/pi-tui";
+import { type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
 import type { WatchdogWarningDetails } from "./types.ts";
 
 type WatchdogTheme = {

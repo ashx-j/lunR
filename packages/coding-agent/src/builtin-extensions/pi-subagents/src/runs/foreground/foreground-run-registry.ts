@@ -1,16 +1,16 @@
 // Remembers foreground runs and their children for status, resume and control actions.
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
-import { getSingleResultOutput } from "../../shared/utils.ts";
 import { resolveSubagentResultStatus } from "../../intercom/result-intercom.ts";
+import {
+	type Details,
+	type IntercomEventBus,
+	type SingleResult,
+	SUBAGENT_FOREGROUND_COMPLETE_EVENT,
+	type SubagentState,
+} from "../../shared/types.ts";
+import { getSingleResultOutput } from "../../shared/utils.ts";
 import { updateForegroundNestedProjection } from "../shared/nested-events.ts";
 import { formatNestedRunStatusLines } from "../shared/nested-render.ts";
-import {
-	type SubagentState,
-	type Details,
-	type SingleResult,
-	type IntercomEventBus,
-	SUBAGENT_FOREGROUND_COMPLETE_EVENT,
-} from "../../shared/types.ts";
 
 export function getForegroundControl(state: SubagentState, runId: string | undefined) {
 	if (runId) return state.foregroundControls.get(runId);

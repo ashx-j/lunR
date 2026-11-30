@@ -1,33 +1,30 @@
 // Runs a dynamic fanout step of a background run: materializes one task per collected item, runs them in parallel and collects their results.
 import * as path from "node:path";
-import { steerAcksDir, steerCapabilityPath, stepSteerInboxDir } from "./control-channel.ts";
-import { injectOutputPathSystemPrompt, injectSingleOutputInstruction } from "../shared/single-output.ts";
-import {
-	type BuiltRunnerSubagentStep as SubagentStep,
-	type BuiltRunnerStep as RunnerStep,
-	mapConcurrent,
-	aggregateParallelOutputs,
-	MAX_PARALLEL_CONCURRENCY,
-} from "../shared/parallel-utils.ts";
-import { applyThinkingSuffix } from "../shared/pi-args.ts";
-import {
-	collectDynamicResults,
-	DynamicFanoutError,
-	materializeDynamicParallelStep,
-	validateDynamicCollection,
-} from "../shared/dynamic-fanout.ts";
-import { resolveEffectiveThinking } from "../../shared/model-info.ts";
 import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
+import { resolveEffectiveThinking } from "../../shared/model-info.ts";
 import {
 	acceptanceFailureMessage,
 	aggregateAcceptanceReport,
 	evaluateAcceptance,
 	resolveEffectiveAcceptance,
 } from "../shared/acceptance.ts";
+import {
+	collectDynamicResults,
+	DynamicFanoutError,
+	materializeDynamicParallelStep,
+	validateDynamicCollection,
+} from "../shared/dynamic-fanout.ts";
 import { createMutatingFailureState } from "../shared/long-running-guard.ts";
-import { runSingleStep, combinedAbortSignal } from "./runner-single-step.ts";
-import { type RunnerStatusStep, resolveAsyncStepTranscriptPath, resetStepLiveDetail } from "./runner-status.ts";
-import { appendJsonl } from "./runner-event-log.ts";
+import {
+	aggregateParallelOutputs,
+	MAX_PARALLEL_CONCURRENCY,
+	mapConcurrent,
+	type BuiltRunnerStep as RunnerStep,
+	type BuiltRunnerSubagentStep as SubagentStep,
+} from "../shared/parallel-utils.ts";
+import { applyThinkingSuffix } from "../shared/pi-args.ts";
+import { injectOutputPathSystemPrompt, injectSingleOutputInstruction } from "../shared/single-output.ts";
+import { steerAcksDir, steerCapabilityPath, stepSteerInboxDir } from "./control-channel.ts";
 import { updateStepFromChildEvent, updateStepModel } from "./runner-child-events.ts";
 import {
 	registerStepInterrupt,
@@ -35,16 +32,19 @@ import {
 	registerStepTimeout,
 	registerStepTurnBudgetAbort,
 } from "./runner-control.ts";
-import { flushPendingStepSteers } from "./runner-steering.ts";
+import { appendJsonl } from "./runner-event-log.ts";
+import { combinedAbortSignal, runSingleStep } from "./runner-single-step.ts";
 import {
-	type ParallelTaskResult,
-	type RunState,
 	markDynamicGraphGroup,
+	type ParallelTaskResult,
 	pausedStepResult,
+	type RunState,
 	stoppedStepResult,
 	timedOutStepResult,
 	writeStatusPayload,
 } from "./runner-state.ts";
+import { type RunnerStatusStep, resetStepLiveDetail, resolveAsyncStepTranscriptPath } from "./runner-status.ts";
+import { flushPendingStepSteers } from "./runner-steering.ts";
 
 type DynamicGroupStep = Extract<RunnerStep, { collect: unknown }>;
 type MaterializedDynamicGroup = ReturnType<typeof materializeDynamicParallelStep>;

@@ -1,12 +1,12 @@
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { snapshotBackgroundWork } from "../../api/background-work.ts";
-import { ASYNC_DIR, RESULTS_DIR, type Details, type SubagentState } from "../../shared/types.ts";
+import { ASYNC_DIR, type Details, RESULTS_DIR, type SubagentState } from "../../shared/types.ts";
 import { listAsyncRuns } from "./async-status.ts";
 import {
-	waitForSubagents,
 	type SubagentWaitDeps,
 	type SubagentWaitParams,
 	type WaitEventBus,
+	waitForSubagents,
 } from "./subagent-wait.ts";
 
 export const DEFAULT_AUTO_DRAIN_TIMEOUT_MS = 30 * 60 * 1000;

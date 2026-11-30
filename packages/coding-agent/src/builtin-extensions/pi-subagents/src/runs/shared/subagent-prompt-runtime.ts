@@ -6,14 +6,22 @@ import {
 	markDeliveredSupervisorQuestionFromChild,
 	registerNativeSupervisorClient,
 } from "../../intercom/native-supervisor-channel.ts";
+import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
+import type { JsonSchemaObject, ResolvedToolBudget, SubagentState } from "../../shared/types.ts";
+import { resolveWatchPath } from "../../shared/utils.ts";
+import { registerChildWatchdog } from "../../watchdog/register-child.ts";
+import { SUBAGENT_WATCHDOG_WARNING_TYPE } from "../../watchdog/types.ts";
+import { drainOutstandingWork } from "../background/auto-drain.ts";
 import {
 	consumeSteerRequestsFromDir,
+	type SteerRequest,
 	steerAckPathFromDir,
 	writeSteerAckAt,
 	writeSteerCapabilityAt,
 	writeSteerRequestToDir,
-	type SteerRequest,
 } from "../background/control-channel.ts";
+import { resolveWaitToolConfig } from "../background/wait-config.ts";
+import { registerWaitTool } from "../background/wait-tool.ts";
 import {
 	SUBAGENT_CHILD_AGENT_ENV,
 	SUBAGENT_CHILD_INDEX_ENV,
@@ -29,26 +37,18 @@ import {
 } from "./structured-output.ts";
 import {
 	CHILD_TOOL_DIAGNOSTIC_PATH_ENV,
+	type ChildToolDiagnostic,
 	formatChildToolDiagnostic,
 	REQUIRED_CHILD_TOOLS_ENV,
 	writeChildToolDiagnostic,
-	type ChildToolDiagnostic,
 } from "./tool-availability.ts";
 import {
-	TOOL_BUDGET_ENV,
 	decodeToolBudgetEnv,
 	shouldBlockToolForBudget,
+	TOOL_BUDGET_ENV,
 	toolBudgetBlockedMessage,
 	toolBudgetSoftNudge,
 } from "./tool-budget.ts";
-import type { JsonSchemaObject, ResolvedToolBudget, SubagentState } from "../../shared/types.ts";
-import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
-import { resolveWatchPath } from "../../shared/utils.ts";
-import { registerChildWatchdog } from "../../watchdog/register-child.ts";
-import { SUBAGENT_WATCHDOG_WARNING_TYPE } from "../../watchdog/types.ts";
-import { resolveWaitToolConfig } from "../background/wait-config.ts";
-import { registerWaitTool } from "../background/wait-tool.ts";
-import { drainOutstandingWork } from "../background/auto-drain.ts";
 
 const SUBAGENT_INHERIT_PROJECT_CONTEXT_ENV = "PI_SUBAGENT_INHERIT_PROJECT_CONTEXT";
 const SUBAGENT_INHERIT_SKILLS_ENV = "PI_SUBAGENT_INHERIT_SKILLS";
@@ -269,7 +269,7 @@ export function registerSteeringInbox(
 	let disposed = false;
 	let flushing = false;
 	let started = false;
-	let canSteer = typeof sendUserMessage === "function";
+	const canSteer = typeof sendUserMessage === "function";
 	let watcher: fs.FSWatcher | undefined;
 	let interval: NodeJS.Timeout | undefined;
 	const acknowledge = (request: SteerRequest, state: "delivered" | "failed", message: string): void => {

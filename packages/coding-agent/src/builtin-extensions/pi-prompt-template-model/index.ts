@@ -1,10 +1,10 @@
-import { bindPromptTemplateChains } from "../../core/prompt-chain-bridge.ts";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { bindPromptTemplateChains } from "../../core/prompt-chain-bridge.ts";
+import { renderDeterministicCompletion, renderDeterministicResult } from "./deterministic-renderer.ts";
 import {
 	PROMPT_TEMPLATE_DETERMINISTIC_COMPLETION_MESSAGE_TYPE,
 	PROMPT_TEMPLATE_DETERMINISTIC_MESSAGE_TYPE,
 } from "./deterministic-step.ts";
-import { renderDeterministicCompletion, renderDeterministicResult } from "./deterministic-renderer.ts";
 import { isParallelChainStep, type PromptModelState } from "./extension-state.ts";
 import { executeToolCommand, parseChainCommandArgs, refreshPrompts, runChainCommand } from "./prompt-commands.ts";
 import { registerSessionHooks } from "./session-hooks.ts";

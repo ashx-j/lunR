@@ -2,64 +2,64 @@
 // and the step's output files.
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { type ChildTranscriptWriter, createChildTranscriptWriter } from "../../shared/child-transcript.ts";
-import { steerCapabilityPath, deliverTimeoutRequest, deliverStopRequest } from "./control-channel.ts";
-import { getArtifactPaths, ensureArtifactsDir, writeArtifact } from "../../shared/artifacts.ts";
-import {
-	type SingleOutputSnapshot,
-	captureSingleOutputSnapshot,
-	resolveSingleOutput,
-	formatSavedOutputReference,
-	extractChildWrittenOutput,
-	finalizeSingleOutput,
-} from "../shared/single-output.ts";
-import type {
-	ChainOutputMap,
-	ArtifactConfig,
-	TurnBudgetState,
-	ResolvedTurnBudget,
-	NestedRouteInfo,
-	ModelAttempt,
-	ArtifactPaths,
-	ToolBudgetState,
-	Usage,
-	CostSummary,
-} from "../../shared/types.ts";
-import type { BuiltRunnerSubagentStep as SubagentStep } from "../shared/parallel-utils.ts";
-import { buildPiArgs, cleanupTempDir } from "../shared/pi-args.ts";
 import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { resolveChildExcludeTools } from "../shared/child-tools.ts";
-import { resolveOutputReferences, withChainHandoff } from "../shared/chain-outputs.ts";
-import { createStructuredOutputRuntime, readStructuredOutput } from "../shared/structured-output.ts";
-import { readChildToolDiagnosticError } from "../shared/tool-availability.ts";
-import { isRetryableModelFailure, formatModelAttemptNote } from "../shared/model-fallback.ts";
-import { readStatus, detectSubagentError, extractTextFromContent } from "../../shared/utils.ts";
-import { evaluateCompletionMutationGuard } from "../shared/completion-guard.ts";
-import { parseSessionRequests, parseSessionUsage, sessionUsageDelta } from "../../shared/session-tokens.ts";
+import { ensureArtifactsDir, getArtifactPaths, writeArtifact } from "../../shared/artifacts.ts";
+import { type ChildTranscriptWriter, createChildTranscriptWriter } from "../../shared/child-transcript.ts";
 import { resolveEffectiveThinking } from "../../shared/model-info.ts";
+import { parseSessionRequests, parseSessionUsage, sessionUsageDelta } from "../../shared/session-tokens.ts";
+import type {
+	ArtifactConfig,
+	ArtifactPaths,
+	ChainOutputMap,
+	CostSummary,
+	ModelAttempt,
+	NestedRouteInfo,
+	ResolvedTurnBudget,
+	ToolBudgetState,
+	TurnBudgetState,
+	Usage,
+} from "../../shared/types.ts";
+import { detectSubagentError, extractTextFromContent, readStatus } from "../../shared/utils.ts";
+import { type ChildWatchdogStateSnapshot, resolveChildWatchdogConfig } from "../../watchdog/child-status.ts";
+import { resolveWatchdogConfig } from "../../watchdog/settings.ts";
 import {
+	acceptanceFailureMessage,
+	buildSkippedAcceptanceLedger,
+	evaluateAcceptance,
 	formatAcceptancePrompt,
 	stripAcceptanceReport,
-	evaluateAcceptance,
-	buildSkippedAcceptanceLedger,
-	acceptanceFailureMessage,
 } from "../shared/acceptance.ts";
-import { waitForImportedAsyncRoot } from "./chain-root-attachment.ts";
+import { resolveOutputReferences, withChainHandoff } from "../shared/chain-outputs.ts";
+import type { ProtocolOutputLimit } from "../shared/child-protocol.ts";
+import { resolveChildExcludeTools } from "../shared/child-tools.ts";
+import { evaluateCompletionMutationGuard } from "../shared/completion-guard.ts";
+import { formatModelAttemptNote, isRetryableModelFailure } from "../shared/model-fallback.ts";
+import type { BuiltRunnerSubagentStep as SubagentStep } from "../shared/parallel-utils.ts";
+import { buildPiArgs, cleanupTempDir } from "../shared/pi-args.ts";
 import {
-	initialTurnBudgetState,
+	captureSingleOutputSnapshot,
+	extractChildWrittenOutput,
+	finalizeSingleOutput,
+	formatSavedOutputReference,
+	resolveSingleOutput,
+	type SingleOutputSnapshot,
+} from "../shared/single-output.ts";
+import { createStructuredOutputRuntime, readStructuredOutput } from "../shared/structured-output.ts";
+import { readChildToolDiagnosticError } from "../shared/tool-availability.ts";
+import { initialToolBudgetState, toolBudgetState } from "../shared/tool-budget.ts";
+import {
 	appendTurnBudgetSystemPrompt,
-	turnBudgetState,
-	shouldAbortForTurnBudget,
 	formatTurnBudgetOutput,
+	initialTurnBudgetState,
+	shouldAbortForTurnBudget,
 	turnBudgetExceededMessage,
 	turnBudgetSoftNote,
+	turnBudgetState,
 } from "../shared/turn-budget.ts";
-import { initialToolBudgetState, toolBudgetState } from "../shared/tool-budget.ts";
-import { resolveWatchdogConfig } from "../../watchdog/settings.ts";
-import type { ProtocolOutputLimit } from "../shared/child-protocol.ts";
-import { type ChildWatchdogStateSnapshot, resolveChildWatchdogConfig } from "../../watchdog/child-status.ts";
 import { costSummaryFromAttempts } from "./attempt-usage.ts";
-import { type ChildEvent, type RunPiStreamingResult, runPiStreaming, isTerminalAssistantStop } from "./child-stream.ts";
+import { waitForImportedAsyncRoot } from "./chain-root-attachment.ts";
+import { type ChildEvent, isTerminalAssistantStop, type RunPiStreamingResult, runPiStreaming } from "./child-stream.ts";
+import { deliverStopRequest, deliverTimeoutRequest, steerCapabilityPath } from "./control-channel.ts";
 
 function findLatestSessionFile(sessionDir: string): string | null {
 	try {

@@ -2,15 +2,15 @@
  * lsp_code_actions — Get available code actions (quick fixes, refactorings) at a position.
  */
 
-import { Type } from "@sinclair/typebox";
-import type { CodeAction, Command, Diagnostic, TextEdit, WorkspaceEdit } from "vscode-languageserver-protocol";
+import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { Type } from "@sinclair/typebox";
+import type { CodeAction, Command, Diagnostic, TextEdit, WorkspaceEdit } from "vscode-languageserver-protocol";
 import type { LspManager } from "../lsp-manager.js";
+import { getSymbolNames, resolveSymbolPosition } from "../shared/resolve-position.js";
 import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
-import { resolveSymbolPosition, getSymbolNames } from "../shared/resolve-position.js";
-import { fileURLToPath } from "node:url";
-import { relative } from "node:path";
 
 type CodeActionResponse = (CodeAction | Command)[] | null;
 

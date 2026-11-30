@@ -5,11 +5,11 @@
  * an in-memory symbol index keyed by name for fast lookup.
  */
 
+import { readdir, readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
-import { readdir, stat, readFile } from "node:fs/promises";
-import { TreeSitterManager } from "./parser-manager.js";
+import { MAX_FILE_SIZE, MAX_INDEX_FILES, SKIP_DIRS } from "../shared/constants.js";
+import type { TreeSitterManager } from "./parser-manager.js";
 import { extractSymbols, type SymbolInfo, type SymbolKindValue } from "./symbol-extractor.js";
-import { SKIP_DIRS, MAX_FILE_SIZE, MAX_INDEX_FILES } from "../shared/constants.js";
 
 export interface SymbolEntry {
 	name: string;

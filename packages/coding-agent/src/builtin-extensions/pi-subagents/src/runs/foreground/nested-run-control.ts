@@ -4,19 +4,19 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
+import { type Details, type NestedRunSummary, RESULTS_DIR } from "../../shared/types.ts";
 import { deliverInterruptRequest, requestAsyncSteer } from "../background/control-channel.ts";
-import { waitForSteeringAction } from "../background/steering.ts";
+import type { ResolvedSubagentRunId } from "../background/run-id-resolver.ts";
 import { reconcileAsyncRun } from "../background/stale-run-reconciler.ts";
+import { waitForSteeringAction } from "../background/steering.ts";
 import {
 	type NestedRunResolutionScope,
-	resolveInheritedNestedRouteFromEnv,
-	resolveNestedParentAddressFromEnv,
-	resolveNestedAsyncDir,
 	readNestedControlResults,
+	resolveInheritedNestedRouteFromEnv,
+	resolveNestedAsyncDir,
+	resolveNestedParentAddressFromEnv,
 	writeNestedControlRequest,
 } from "../shared/nested-events.ts";
-import type { ResolvedSubagentRunId } from "../background/run-id-resolver.ts";
-import { type NestedRunSummary, type Details, RESULTS_DIR } from "../../shared/types.ts";
 import type { ExecutorDeps } from "./executor-types.ts";
 
 export function nestedResolutionScopeForExecutor(deps: ExecutorDeps): NestedRunResolutionScope | undefined {

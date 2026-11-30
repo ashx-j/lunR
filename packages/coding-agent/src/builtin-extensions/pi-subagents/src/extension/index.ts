@@ -12,90 +12,57 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { createSubagentCancellation, registerSubagentCancellation } from "../../../../core/subagent-cancellation.ts";
-import { ACP_SCHEDULING_DISABLED } from "../../../../modes/acp/policy.ts";
-import { readAcpWorkerConfig } from "../../../../modes/acp/worker-config.ts";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { ToolRenderContext } from "../../../../core/extensions/types.ts";
-import type { Static } from "typebox";
-import { awaitWithAbort } from "../../../../utils/await-with-abort.ts";
 import {
 	Box,
+	type Component,
 	Container,
 	Spacer,
 	Text,
 	truncateToWidth,
 	visibleWidth,
 	wrapTextWithAnsi,
-	type Component,
 } from "@earendil-works/pi-tui";
-
-import { cleanupAllArtifactDirs, cleanupOldArtifacts, getArtifactsDir } from "../shared/artifacts.ts";
-import { resolveCurrentSessionId } from "../shared/session-identity.ts";
-import { cleanupOldChainDirs } from "../shared/settings.ts";
-import {
-	clearLegacyResultAnimationTimer,
-	disposeSubagentWidget,
-	renderSubagentResult,
-	SUBAGENT_PAINT_INTERVAL_MS,
-	subagentAnimSink,
-} from "../tui/render.ts";
-import { AcpSubagentParams, SubagentParams } from "./schemas.ts";
-import { validateChainInput } from "./chain-validation.ts";
-import type { createSubagentExecutor, SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
-import { resolveSubagentRequestParams } from "../runs/foreground/request-params.ts";
-import { createAsyncJobTracker } from "../runs/background/async-job-tracker.ts";
-import { createResultWatcher } from "../runs/background/result-watcher.ts";
-import { createScheduledRunManager } from "../runs/background/scheduled-runs.ts";
-import {
-	isAsyncSubagentExecution,
-	normalizeAsyncLaunchConfig,
-	subagentLaunchRunsAsync,
-} from "../runs/background/top-level-async.ts";
-import { registerSlashCommands } from "../slash/slash-commands.ts";
-import { registerPromptTemplateDelegationBridge } from "../slash/prompt-template-bridge.ts";
-import { registerMainWatchdog } from "../watchdog/register-main.ts";
-import { registerSlashSubagentBridge } from "../slash/slash-bridge.ts";
+import type { Static } from "typebox";
+import type { ToolRenderContext } from "../../../../core/extensions/types.ts";
+import { createSubagentCancellation, registerSubagentCancellation } from "../../../../core/subagent-cancellation.ts";
+import { ACP_SCHEDULING_DISABLED } from "../../../../modes/acp/policy.ts";
+import { readAcpWorkerConfig } from "../../../../modes/acp/worker-config.ts";
+import { awaitWithAbort } from "../../../../utils/await-with-abort.ts";
 import { createNativeSupervisorChannel, registerSupervisorRenderers } from "../intercom/native-supervisor-channel.ts";
-import { renderCommunicationCall, renderCommunicationResult } from "../tui/communication.ts";
-import { registerSubagentRpcBridge } from "./rpc.ts";
-import {
-	clearSlashSnapshots,
-	getSlashRenderableSnapshot,
-	resolveSlashMessageDetails,
-	restoreSlashFinalSnapshots,
-	type SlashMessageDetails,
-} from "../slash/slash-live-state.ts";
-import { inspectSubagentStatus } from "../runs/background/run-status.ts";
-import { resolveWaitToolConfig } from "../runs/background/subagent-wait.ts";
-import { registerWaitTool } from "../runs/background/wait-tool.ts";
+import { createAsyncJobTracker } from "../runs/background/async-job-tracker.ts";
 import { drainOutstandingWork } from "../runs/background/auto-drain.ts";
 import registerSubagentNotify, {
 	parseSubagentNotifyContent,
 	type SubagentNotifyDetails,
 } from "../runs/background/notify.ts";
+import { createResultWatcher } from "../runs/background/result-watcher.ts";
+import { inspectSubagentStatus } from "../runs/background/run-status.ts";
+import { createScheduledRunManager } from "../runs/background/scheduled-runs.ts";
+import { resolveWaitToolConfig } from "../runs/background/subagent-wait.ts";
 import {
-	formatSteeringNotice,
-	handleSubagentSteeringNotice,
-	SUBAGENT_STEERING_MESSAGE_TYPE,
-	type SubagentSteeringMessageDetails,
-} from "./steering-notices.ts";
-import { controlNotificationKey } from "../runs/shared/subagent-control.ts";
+	isAsyncSubagentExecution,
+	normalizeAsyncLaunchConfig,
+	subagentLaunchRunsAsync,
+} from "../runs/background/top-level-async.ts";
+import { registerWaitTool } from "../runs/background/wait-tool.ts";
+import { resolveSubagentRequestParams } from "../runs/foreground/request-params.ts";
+import type { createSubagentExecutor, SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
 import { SUBAGENT_CHILD_ENV } from "../runs/shared/pi-args.ts";
-
-import { loadConfig } from "./config.ts";
-import { buildSubagentToolDescription } from "./tool-description.ts";
+import { controlNotificationKey } from "../runs/shared/subagent-control.ts";
+import { cleanupAllArtifactDirs, cleanupOldArtifacts, getArtifactsDir } from "../shared/artifacts.ts";
+import { resolveCurrentSessionId } from "../shared/session-identity.ts";
+import { cleanupOldChainDirs } from "../shared/settings.ts";
 import {
-	type AsyncJobState,
-	type Details,
-	type SubagentState,
 	ASYNC_DIR,
+	type AsyncJobState,
 	childRowLabel,
 	DEFAULT_ARTIFACT_CONFIG,
+	type Details,
 	RESULTS_DIR,
 	SLASH_RESULT_TYPE,
 	SLASH_TEXT_RESULT_TYPE,
@@ -103,8 +70,30 @@ import {
 	SUBAGENT_ASYNC_STARTED_EVENT,
 	SUBAGENT_CONTROL_EVENT,
 	SUBAGENT_STEERING_NOTICE_EVENT,
+	type SubagentState,
 	WIDGET_KEY,
 } from "../shared/types.ts";
+import { registerPromptTemplateDelegationBridge } from "../slash/prompt-template-bridge.ts";
+import { registerSlashSubagentBridge } from "../slash/slash-bridge.ts";
+import { registerSlashCommands } from "../slash/slash-commands.ts";
+import {
+	clearSlashSnapshots,
+	getSlashRenderableSnapshot,
+	resolveSlashMessageDetails,
+	restoreSlashFinalSnapshots,
+	type SlashMessageDetails,
+} from "../slash/slash-live-state.ts";
+import { renderCommunicationCall, renderCommunicationResult } from "../tui/communication.ts";
+import {
+	clearLegacyResultAnimationTimer,
+	disposeSubagentWidget,
+	renderSubagentResult,
+	SUBAGENT_PAINT_INTERVAL_MS,
+	subagentAnimSink,
+} from "../tui/render.ts";
+import { registerMainWatchdog } from "../watchdog/register-main.ts";
+import { validateChainInput } from "./chain-validation.ts";
+import { loadConfig } from "./config.ts";
 import {
 	clearPendingForegroundControlNotices,
 	formatSubagentControlNotice,
@@ -112,6 +101,15 @@ import {
 	SUBAGENT_CONTROL_MESSAGE_TYPE,
 	type SubagentControlMessageDetails,
 } from "./control-notices.ts";
+import { registerSubagentRpcBridge } from "./rpc.ts";
+import { AcpSubagentParams, SubagentParams } from "./schemas.ts";
+import {
+	formatSteeringNotice,
+	handleSubagentSteeringNotice,
+	SUBAGENT_STEERING_MESSAGE_TYPE,
+	type SubagentSteeringMessageDetails,
+} from "./steering-notices.ts";
+import { buildSubagentToolDescription } from "./tool-description.ts";
 
 export { loadConfig } from "./config.ts";
 

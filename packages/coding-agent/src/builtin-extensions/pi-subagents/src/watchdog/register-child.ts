@@ -1,17 +1,17 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { writeRawStdout } from "../../../../core/output-guard.ts";
-import { MainWatchdogRuntime } from "./runtime.ts";
-import { createMainWatchdogReview } from "./review.ts";
-import { DEFAULT_WATCHDOG_CONFIG } from "./settings.ts";
-import { createWatchdogWarningMessage } from "./warning-format.ts";
 import {
 	CHILD_WATCHDOG_CONFIG_ENV,
 	CHILD_WATCHDOG_STATUS_EVENT,
-	decodeChildWatchdogConfig,
 	type ChildWatchdogConfig,
 	type ChildWatchdogPhase,
+	decodeChildWatchdogConfig,
 } from "./child-status.ts";
+import { createMainWatchdogReview } from "./review.ts";
+import { MainWatchdogRuntime } from "./runtime.ts";
+import { DEFAULT_WATCHDOG_CONFIG } from "./settings.ts";
 import type { ResolvedWatchdogConfig, WatchdogWarningDetails } from "./types.ts";
+import { createWatchdogWarningMessage } from "./warning-format.ts";
 
 function childResolvedConfig(config: ChildWatchdogConfig): ResolvedWatchdogConfig {
 	return {

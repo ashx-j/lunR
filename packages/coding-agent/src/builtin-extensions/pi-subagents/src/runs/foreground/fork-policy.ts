@@ -1,19 +1,19 @@
 // Decides which children fork the parent session, and wraps their tasks, session files and thinking notes.
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
+import { lunrContextPolicy } from "../../shared/lunr-child-context.ts";
 import {
-	type MaterializedChainStep,
-	isParallelStep,
 	isDynamicParallelStep,
+	isParallelStep,
+	type MaterializedChainStep,
 	type MaterializedSequentialStep,
 } from "../../shared/settings.ts";
-import { lunrContextPolicy } from "../../shared/lunr-child-context.ts";
-import { type Details, type ChildRuntimeConfig, wrapForkTask } from "../../shared/types.ts";
+import { type ChildRuntimeConfig, type Details, wrapForkTask } from "../../shared/types.ts";
 import type {
-	SubagentParamsLike,
 	AgentDefaultContextPolicy,
 	ForkSessionFileForTask,
 	ForkThinkingOverrideForTask,
 	MaterializedParams,
+	SubagentParamsLike,
 } from "./executor-types.ts";
 
 export function resolveAgentDefaultContextPolicy<P extends SubagentParamsLike>(

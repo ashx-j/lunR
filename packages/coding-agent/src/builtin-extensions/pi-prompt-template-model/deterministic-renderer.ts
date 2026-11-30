@@ -1,6 +1,6 @@
 import type { MessageRenderOptions, Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Container, Spacer, Text } from "@earendil-works/pi-tui";
-import { formatDeterministicExecution, type DeterministicExecutionResult } from "./deterministic-step.ts";
+import { type DeterministicExecutionResult, formatDeterministicExecution } from "./deterministic-step.ts";
 
 interface DeterministicMessage {
 	content?: unknown;

@@ -2,8 +2,8 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	consumePendingSkillMessage,
 	getCurrentModel,
-	restoreSessionState,
 	type PromptModelState,
+	restoreSessionState,
 } from "./extension-state.ts";
 import { generateBoomerangSummary, generateIterationSummary } from "./loop-utils.ts";
 import { refreshPrompts } from "./prompt-commands.ts";

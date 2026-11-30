@@ -1,13 +1,13 @@
 import type { ExtensionUIContext } from "@earendil-works/pi-coding-agent";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
-	ElicitRequestSchema,
-	ErrorCode,
-	McpError,
 	type ElicitRequest,
 	type ElicitRequestFormParams,
+	ElicitRequestSchema,
 	type ElicitRequestURLParams,
 	type ElicitResult,
+	ErrorCode,
+	McpError,
 } from "@modelcontextprotocol/sdk/types.js";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import type { JsonSchemaType } from "@modelcontextprotocol/sdk/validation/types.js";

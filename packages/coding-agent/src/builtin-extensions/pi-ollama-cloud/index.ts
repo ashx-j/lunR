@@ -32,12 +32,13 @@ import { GENERATED_MODELS } from "./models.generated.ts";
 import {
 	assembleModels,
 	fetchModels,
-	type OllamaDiscoveryAuth,
 	OLLAMA_BASE,
+	type OllamaDiscoveryAuth,
 	type RefreshProgress,
 	readCacheState,
 	writeCache,
 } from "./models.ts";
+
 // Web tools (ollama_web_search, ollama_web_fetch) excluded — API type mismatches with current pi-coding-agent version. TODO: re-include after updating web-tools.ts to match current AgentToolResult/AuthStorage APIs.
 // lunr 2026-08-02: the no-op /settings "Ollama web tools" row, the @lunr/ollama-webtools bridge, and config.ts (webTools key, PI_OLLAMA_WEB_TOOLS) were removed — they toggled state nothing consumed. A leftover "webTools" key in ollama-cloud.json is harmless.
 

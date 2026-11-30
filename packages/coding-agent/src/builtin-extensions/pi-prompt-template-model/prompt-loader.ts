@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { minimatch } from "minimatch";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import { minimatch } from "minimatch";
 import { CONFIG_DIR_NAME, getAgentDir } from "../../config.ts";
 import type { PromptResourceView } from "../../core/prompt-resource-bridge.ts";
 import { parseFrontmatter } from "../../utils/frontmatter.ts";

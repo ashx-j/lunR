@@ -3,16 +3,16 @@
  * Returns planned edits but does NOT apply them.
  */
 
-import { Type } from "@sinclair/typebox";
-import type { WorkspaceEdit, TextEdit } from "vscode-languageserver-protocol";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { truncateHead, DEFAULT_MAX_LINES, DEFAULT_MAX_BYTES } from "../../../../core/tools/truncate.js";
-import { Text } from "@earendil-works/pi-tui";
-import type { LspManager } from "../lsp-manager.js";
-import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
-import { resolveSymbolPosition, getSymbolNames } from "../shared/resolve-position.js";
-import { fileURLToPath } from "node:url";
 import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
+import { Type } from "@sinclair/typebox";
+import type { TextEdit, WorkspaceEdit } from "vscode-languageserver-protocol";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "../../../../core/tools/truncate.js";
+import type { LspManager } from "../lsp-manager.js";
+import { getSymbolNames, resolveSymbolPosition } from "../shared/resolve-position.js";
+import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 
 function formatWorkspaceEdit(
 	edit: WorkspaceEdit,

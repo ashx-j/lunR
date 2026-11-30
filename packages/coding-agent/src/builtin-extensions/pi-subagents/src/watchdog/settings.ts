@@ -3,10 +3,10 @@ import * as path from "node:path";
 import { THINKING_LEVELS, type ThinkingLevel } from "../shared/model-info.ts";
 import { getAgentDir, getProjectConfigDir } from "../shared/utils.ts";
 import {
+	type ResolvedWatchdogConfig,
 	WATCHDOG_DELIVERY_MODES,
 	WATCHDOG_LATE_WARNING_POLICIES,
 	WATCHDOG_WARNING_SEVERITIES,
-	type ResolvedWatchdogConfig,
 	type WatchdogAsyncCompletionConfig,
 	type WatchdogAutoFollowConfig,
 	type WatchdogChildOverrideConfig,

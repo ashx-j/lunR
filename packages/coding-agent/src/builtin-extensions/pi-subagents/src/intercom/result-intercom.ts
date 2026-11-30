@@ -6,12 +6,12 @@ import {
 	type NestedRunSummary,
 	type PublicNestedRunSummary,
 	type SingleResult,
+	SUBAGENT_RESULT_INTERCOM_DELIVERY_EVENT,
+	SUBAGENT_RESULT_INTERCOM_EVENT,
 	type SubagentResultIntercomChild,
 	type SubagentResultIntercomPayload,
 	type SubagentResultStatus,
 	type SubagentRunMode,
-	SUBAGENT_RESULT_INTERCOM_DELIVERY_EVENT,
-	SUBAGENT_RESULT_INTERCOM_EVENT,
 } from "../shared/types.ts";
 
 export function resolveSubagentResultStatus(input: {

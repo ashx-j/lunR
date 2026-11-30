@@ -2,17 +2,17 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { formatDuration, formatModelSelection, formatTokens, shortenPath } from "../../shared/formatters.ts";
 import { formatActivityLabel, formatParallelOutcome } from "../../shared/status-format.ts";
-import {
-	type ActivityState,
-	type AsyncJobStep,
-	type AsyncParallelGroupStatus,
-	type AsyncStatus,
-	type CostSummary,
-	type NestedRunSummary,
-	type SteeringStatus,
-	type SubagentRunMode,
-	type TokenUsage,
-	type TurnBudgetState,
+import type {
+	ActivityState,
+	AsyncJobStep,
+	AsyncParallelGroupStatus,
+	AsyncStatus,
+	CostSummary,
+	NestedRunSummary,
+	SteeringStatus,
+	SubagentRunMode,
+	TokenUsage,
+	TurnBudgetState,
 } from "../../shared/types.ts";
 import { readStatus } from "../../shared/utils.ts";
 import {

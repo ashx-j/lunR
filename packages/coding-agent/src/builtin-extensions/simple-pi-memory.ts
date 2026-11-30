@@ -15,7 +15,7 @@
  * parameter schemas.
  */
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Type } from "@sinclair/typebox";
 // lunr: concrete core-module import (never the package barrel) — resolves the

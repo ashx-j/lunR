@@ -4,42 +4,42 @@
 
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type Component, Container, Markdown, Spacer, Text, visibleWidth } from "@earendil-works/pi-tui";
 import { getSubagentSpinnerDefinition, type SubagentSpinnerName } from "../../../../core/subagent-spinner.ts";
 import { getMarkdownTheme } from "../../../../core/theme/theme.ts";
 import { keyText } from "../../../../modes/interactive/components/keybinding-hints.ts";
-import { Container, Markdown, Spacer, Text, visibleWidth, type Component } from "@earendil-works/pi-tui";
-import {
-	type AgentProgress,
-	type AsyncJobState,
-	type AsyncJobStep,
-	type AsyncParallelGroupStatus,
-	type Details,
-	type NestedRunSummary,
-	type NestedStepSummary,
-	type WorkflowGraphNode,
-	type WorkflowNodeStatus,
-	WIDGET_KEY,
-} from "../shared/types.ts";
-import {
-	formatTokens,
-	formatUsage,
-	formatDuration,
-	formatModelSelection,
-	formatCompactModelBadge,
-	formatToolCall,
-	shortenPath,
-} from "../shared/formatters.ts";
-import { childRowLabel } from "../shared/types.ts";
-import { sanitizeChildDescription } from "../shared/child-spec.ts";
-import { getDisplayItems, getSingleResultOutput } from "../shared/utils.ts";
 import { flatToLogicalStepIndex } from "../runs/background/parallel-groups.ts";
 import { formatNestedAggregate } from "../runs/shared/nested-render.ts";
+import { sanitizeChildDescription } from "../shared/child-spec.ts";
+import {
+	formatCompactModelBadge,
+	formatDuration,
+	formatModelSelection,
+	formatTokens,
+	formatToolCall,
+	formatUsage,
+	shortenPath,
+} from "../shared/formatters.ts";
 import {
 	aggregateStepStatus,
 	formatActivityLabel,
 	formatAgentRunningLabel,
 	formatParallelOutcome,
 } from "../shared/status-format.ts";
+import {
+	type AgentProgress,
+	type AsyncJobState,
+	type AsyncJobStep,
+	type AsyncParallelGroupStatus,
+	childRowLabel,
+	type Details,
+	type NestedRunSummary,
+	type NestedStepSummary,
+	WIDGET_KEY,
+	type WorkflowGraphNode,
+	type WorkflowNodeStatus,
+} from "../shared/types.ts";
+import { getDisplayItems, getSingleResultOutput } from "../shared/utils.ts";
 
 type Theme = ExtensionContext["ui"]["theme"];
 

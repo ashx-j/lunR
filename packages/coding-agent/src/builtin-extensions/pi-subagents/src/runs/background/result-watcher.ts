@@ -1,14 +1,5 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { buildCompletionKey, markSeenWithTtl } from "./completion-dedupe.ts";
-import { createFileCoalescer } from "../../shared/file-coalescer.ts";
-import {
-	SUBAGENT_ASYNC_COMPLETE_EVENT,
-	type IntercomEventBus,
-	type NestedRunSummary,
-	type SubagentResultIntercomChild,
-	type SubagentState,
-} from "../../shared/types.ts";
 import {
 	attachNestedChildrenToResultChildren,
 	buildSubagentResultIntercomPayload,
@@ -16,8 +7,17 @@ import {
 	deliverSubagentResultIntercomEvent,
 	resolveSubagentResultStatus,
 } from "../../intercom/result-intercom.ts";
-import { projectNestedRegistryForRoot, sanitizeSummary } from "../shared/nested-events.ts";
+import { createFileCoalescer } from "../../shared/file-coalescer.ts";
+import {
+	type IntercomEventBus,
+	type NestedRunSummary,
+	SUBAGENT_ASYNC_COMPLETE_EVENT,
+	type SubagentResultIntercomChild,
+	type SubagentState,
+} from "../../shared/types.ts";
 import { resolveWatchPath } from "../../shared/utils.ts";
+import { projectNestedRegistryForRoot, sanitizeSummary } from "../shared/nested-events.ts";
+import { buildCompletionKey, markSeenWithTtl } from "./completion-dedupe.ts";
 
 const WATCHER_RESTART_DELAY_MS = 3000;
 const POLL_INTERVAL_MS = 3000;

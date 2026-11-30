@@ -1,7 +1,7 @@
 import { COMPUTER_TOOLS, computerRefusal, onComputerSettingsChanged } from "../core/computer-use/policy.ts";
+import type { DownloadProgress, SharedDownload } from "../core/computer-use/runtime.ts";
 import { computerSchemas } from "../core/computer-use/schemas.ts";
 import type { ComputerWorkflow } from "../core/computer-use/workflow.ts";
-import type { DownloadProgress, SharedDownload } from "../core/computer-use/runtime.ts";
 import type { ExtensionAPI } from "../core/extensions/types.ts";
 import { SettingsManager } from "../core/settings-manager.ts";
 

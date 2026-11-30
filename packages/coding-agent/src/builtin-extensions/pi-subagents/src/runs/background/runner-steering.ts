@@ -1,8 +1,10 @@
 // Steering in a background run: routing steer requests to child steps, their acks and the steering lifecycle in status.json and events.jsonl.
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { enqueueStepSteer, type SteerAck, type SteerCapability, type SteerRequest } from "./control-channel.ts";
 import type { SteeringTargetState, SteeringTargetStatus } from "../../shared/types.ts";
+import { enqueueStepSteer, type SteerAck, type SteerCapability, type SteerRequest } from "./control-channel.ts";
+import { appendJsonl } from "./runner-event-log.ts";
+import { type RunState, writeStatusPayload } from "./runner-state.ts";
 import {
 	createSteeringStatus,
 	recordSteeringRequest,
@@ -10,8 +12,6 @@ import {
 	terminalSteeringNoticeState,
 	updateSteeringTarget,
 } from "./steering.ts";
-import { appendJsonl } from "./runner-event-log.ts";
-import { type RunState, writeStatusPayload } from "./runner-state.ts";
 
 function steeringMarkerPath(run: RunState, requestId: string): string {
 	return path.join(run.asyncDir, "control", "steer-recovery", `${Buffer.from(requestId).toString("base64url")}.json`);

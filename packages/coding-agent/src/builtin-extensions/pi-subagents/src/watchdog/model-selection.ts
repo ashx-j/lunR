@@ -2,11 +2,11 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { normalizeModelSegment, resolveModelCandidate } from "../runs/shared/model-fallback.ts";
 import {
 	getSupportedThinkingLevels,
+	type ModelInfo,
 	splitKnownThinkingSuffix,
 	THINKING_LEVELS,
-	toModelInfo,
-	type ModelInfo,
 	type ThinkingLevel,
+	toModelInfo,
 } from "../shared/model-info.ts";
 
 export const STRONG_WATCHDOG_THINKING: ThinkingLevel = "high";

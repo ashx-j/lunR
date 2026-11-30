@@ -1,18 +1,18 @@
 // Finishes a background run: the summary, cost and token totals, the final status.json, the completed event, the log and the result file.
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
-import { closeSteerInbox, consumeSteerRequests } from "./control-channel.ts";
 import {
 	type CostSummary,
-	type Usage,
 	DEFAULT_MAX_OUTPUT,
 	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
 	truncateOutput,
+	type Usage,
 } from "../../shared/types.ts";
-import { steeringStatus } from "./steering.ts";
 import { turnBudgetExceededMessage } from "../shared/turn-budget.ts";
-import { tokenUsageFromAttempts, emptyUsage } from "./attempt-usage.ts";
+import { emptyUsage, tokenUsageFromAttempts } from "./attempt-usage.ts";
+import { closeSteerInbox, consumeSteerRequests } from "./control-channel.ts";
 import { writeRunLog } from "./run-log.ts";
 import { appendJsonl } from "./runner-event-log.ts";
+import { type RunState, writeStatusPayload } from "./runner-state.ts";
 import {
 	deliverSteerRequest,
 	emitSteeringEvent,
@@ -20,7 +20,7 @@ import {
 	markSteeringAttention,
 	updateSteeringLifecycleTarget,
 } from "./runner-steering.ts";
-import { type RunState, writeStatusPayload } from "./runner-state.ts";
+import { steeringStatus } from "./steering.ts";
 
 /** Ends the run after its last step: stops the timers and control inbox, fails undelivered steering and writes every final artifact. */
 export function finalizeRun(run: RunState, disposeControlInbox: () => void): void {

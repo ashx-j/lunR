@@ -1,6 +1,6 @@
-import type { ServerDefinition } from "./types.ts";
-import type { McpServerManager } from "./server-manager.ts";
 import { logger } from "./logger.ts";
+import type { McpServerManager } from "./server-manager.ts";
+import type { ServerDefinition } from "./types.ts";
 
 export type ReconnectCallback = (serverName: string) => void;
 

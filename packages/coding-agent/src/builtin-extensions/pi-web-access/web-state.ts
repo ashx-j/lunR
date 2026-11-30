@@ -1,21 +1,21 @@
+import { type Api, complete, type Model } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type KeyId, Text } from "@earendil-works/pi-tui";
 import type { TSchema } from "typebox";
-import { complete, type Api, type Model } from "@earendil-works/pi-ai/compat";
-import type { ExtractedContent } from "./extract.ts";
-import { type createResultStore, generateId, type QueryResultData, type StoredSearchData } from "./storage.ts";
+import type { GlimpseWindow } from "./curator-browser.ts";
 import type { CuratorServerHandle } from "./curator-server.ts";
-import type { SummaryGenerationContext, SummaryMeta } from "./summary-review.ts";
+import type { ExtractedContent } from "./extract.ts";
 import { loadExtract, loadGeminiSearch, loadSummaryReview } from "./lazy.ts";
 import {
 	createWebSession,
 	getWebSession,
-	runWithWebSession,
 	runSessionCleanups,
+	runWithWebSession,
 	type WebSession,
 } from "./session-cleanup.ts";
+import { type createResultStore, generateId, type QueryResultData, type StoredSearchData } from "./storage.ts";
 import { loadEnabledModelPatterns, modelMatchesEnabledPatterns } from "./summary-model-scope.ts";
-import type { GlimpseWindow } from "./curator-browser.ts";
+import type { SummaryGenerationContext, SummaryMeta } from "./summary-review.ts";
 import { loadConfig, type PendingCurate, type SummaryWorkflow } from "./web-config.ts";
 import {
 	duplicateQuerySet,

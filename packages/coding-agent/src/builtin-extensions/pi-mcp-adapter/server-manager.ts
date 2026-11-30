@@ -1,34 +1,34 @@
+import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { RequestOptions } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import {
 	ElicitationCompleteNotificationSchema,
 	type ReadResourceResult,
 	type UrlElicitationRequiredError,
 } from "@modelcontextprotocol/sdk/types.js";
-import type {
-	McpTool,
-	McpResource,
-	ServerDefinition,
-	ServerStreamResultPatchNotification,
-	Transport,
-} from "./types.ts";
-import { SERVER_STREAM_RESULT_PATCH_METHOD, serverStreamResultPatchNotificationSchema } from "./ui-stream-types.ts";
-import { resolveNpxBinary } from "./npx-resolver.ts";
-import { logger } from "./logger.ts";
-import { McpOAuthProvider } from "./mcp-oauth-provider.ts";
-import { extractOAuthConfig, supportsOAuth } from "./mcp-auth-flow.ts";
-import { registerSamplingHandler, type ServerSamplingConfig } from "./sampling-handler.ts";
+import { abortable, throwIfAborted } from "./abort.ts";
 import {
 	handleUrlElicitation,
 	registerElicitationHandler,
 	type ServerElicitationConfig,
 } from "./elicitation-handler.ts";
+import { logger } from "./logger.ts";
+import { extractOAuthConfig, supportsOAuth } from "./mcp-auth-flow.ts";
+import { McpOAuthProvider } from "./mcp-oauth-provider.ts";
+import { resolveNpxBinary } from "./npx-resolver.ts";
+import { registerSamplingHandler, type ServerSamplingConfig } from "./sampling-handler.ts";
+import type {
+	McpResource,
+	McpTool,
+	ServerDefinition,
+	ServerStreamResultPatchNotification,
+	Transport,
+} from "./types.ts";
+import { SERVER_STREAM_RESULT_PATCH_METHOD, serverStreamResultPatchNotificationSchema } from "./ui-stream-types.ts";
 import { interpolateEnvRecord, resolveBearerToken, resolveConfigPath } from "./utils.ts";
-import { abortable, throwIfAborted } from "./abort.ts";
 
 interface PendingConnection {
 	client: Client;

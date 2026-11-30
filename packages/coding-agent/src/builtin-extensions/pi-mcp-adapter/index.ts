@@ -1,25 +1,25 @@
+import { existsSync } from "node:fs";
 import type {
 	AgentToolUpdateCallback,
 	ExtensionAPI,
 	ExtensionContext,
 	ToolInfo,
 } from "@earendil-works/pi-coding-agent";
-import type { McpExtensionState } from "./state.ts";
-import type { DirectToolSpec, McpConfig } from "./types.ts";
-import type { MetadataCache } from "./metadata-cache.ts";
-import { existsSync } from "node:fs";
 import { Type } from "typebox";
+import { abortable, throwIfAborted } from "./abort.ts";
 import { loadMcpConfig } from "./config.ts";
 import { buildProxyDescription, getMissingConfiguredDirectToolServers, resolveDirectTools } from "./direct-tools.ts";
+import { toolErrorOverride } from "./error-signal.ts";
+import type { MetadataCache } from "./metadata-cache.ts";
 import { getMetadataCachePath, loadMetadataCache } from "./metadata-cache.ts";
-import { getConfigPathFromArgv, normalizeDirectToolInputSchema, truncateAtWord } from "./utils.ts";
+import type { McpExtensionState } from "./state.ts";
 import {
 	createMcpDirectToolCallRenderer,
 	renderMcpProxyToolCall,
 	renderMcpToolResult,
 } from "./tool-result-renderer.ts";
-import { toolErrorOverride } from "./error-signal.ts";
-import { abortable, throwIfAborted } from "./abort.ts";
+import type { DirectToolSpec, McpConfig } from "./types.ts";
+import { getConfigPathFromArgv, normalizeDirectToolInputSchema, truncateAtWord } from "./utils.ts";
 
 type McpHeavyModules = {
 	init: typeof import("./init.ts");

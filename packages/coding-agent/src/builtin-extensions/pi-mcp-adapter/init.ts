@@ -1,29 +1,29 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { createMcpAuthFlow } from "./mcp-auth-flow.ts";
-import type { McpExtensionState } from "./state.ts";
-import type { ToolMetadata } from "./types.ts";
 import { existsSync } from "node:fs";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { throwIfAborted } from "./abort.ts";
 import { loadMcpConfig } from "./config.ts";
 import { ConsentManager } from "./consent-manager.ts";
+import { getMissingConfiguredDirectToolServers } from "./direct-tools.ts";
 import { McpLifecycleManager } from "./lifecycle.ts";
+import { logger } from "./logger.ts";
+import { createMcpAuthFlow } from "./mcp-auth-flow.ts";
 import {
 	computeServerHash,
 	getMetadataCachePath,
 	isServerCacheValid,
 	loadMetadataCache,
 	reconstructToolMetadata,
+	type ServerCacheEntry,
 	saveMetadataCache,
 	serializeResources,
 	serializeTools,
-	type ServerCacheEntry,
 } from "./metadata-cache.ts";
 import { McpServerManager } from "./server-manager.ts";
+import type { McpExtensionState } from "./state.ts";
 import { buildToolMetadata, totalToolCount } from "./tool-metadata.ts";
+import type { ToolMetadata } from "./types.ts";
 import { UiResourceHandler } from "./ui-resource-handler.ts";
 import { openUrl, parallelLimit } from "./utils.ts";
-import { logger } from "./logger.ts";
-import { getMissingConfiguredDirectToolServers } from "./direct-tools.ts";
-import { throwIfAborted } from "./abort.ts";
 
 const FAILURE_BACKOFF_MS = 60 * 1000;
 

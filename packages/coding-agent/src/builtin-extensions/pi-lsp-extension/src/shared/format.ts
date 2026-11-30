@@ -2,9 +2,9 @@
  * Shared formatting utilities for LSP tool results.
  */
 
-import type { Location, LocationLink } from "vscode-languageserver-protocol";
-import { fileURLToPath } from "node:url";
 import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { Location, LocationLink } from "vscode-languageserver-protocol";
 
 /** Format an LSP Location as a relative file:line:col string */
 export function formatLocation(loc: Location, rootDir: string): string {

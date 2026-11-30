@@ -4,83 +4,83 @@ import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import {
-	resolveChildCwd,
-	mapConcurrent,
-	compactForegroundDetails,
-	sumResultsUsage,
-	sumResultsCost,
-	getSingleResultOutput,
-} from "../../shared/utils.ts";
+import { discoverAvailableSkills, normalizeSkillInput } from "../../agents/skills.ts";
+import { INTERCOM_BRIDGE_MARKER, resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
 import { normalizeChildSpec } from "../../shared/child-spec.ts";
-import { type ChainClarifyResult, ChainClarifyComponent } from "./chain-clarify.ts";
 import { type ModelInfo, toModelInfo } from "../../shared/model-info.ts";
-import { runSync } from "./execution.ts";
-import { captureModelSelection, resolveExecutableChildModel } from "../shared/model-fallback.ts";
-import type { ModelScopeConfig } from "../shared/model-scope.ts";
-import { Semaphore, DEFAULT_GLOBAL_CONCURRENCY_LIMIT, aggregateParallelOutputs } from "../shared/parallel-utils.ts";
-import { recordRun } from "../shared/run-history.ts";
 import {
-	type Materialized,
-	resolveStepBehavior,
-	type ResolvedStepBehavior,
 	buildChainInstructions,
+	type Materialized,
+	type ResolvedStepBehavior,
+	resolveStepBehavior,
 	type StepOverrides,
-	taskDisallowsFileUpdates,
 	suppressProgressForReadOnlyTask,
+	taskDisallowsFileUpdates,
 	writeInitialProgressFile,
 } from "../../shared/settings.ts";
-import { normalizeSkillInput, discoverAvailableSkills } from "../../agents/skills.ts";
-import { isAsyncAvailable, executeAsyncChain } from "../background/async-execution.ts";
-import { INTERCOM_BRIDGE_MARKER, resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
 import {
-	resolveSingleOutputPath,
-	injectSingleOutputInstruction,
-	validateFileOnlyOutputMode,
-	outputTargetError,
-	readOnlyOutputError,
-} from "../shared/single-output.ts";
-import { updateForegroundNestedProjection, attachRootChildrenToSteps } from "../shared/nested-events.ts";
-import {
-	type WorktreeSetup,
-	createWorktrees,
-	findWorktreeTaskCwdConflict,
-	formatWorktreeTaskCwdConflict,
-	diffWorktrees,
-	formatWorktreeDiffSummary,
-	cleanupWorktrees,
-} from "../shared/worktree.ts";
-import {
-	type ChildRuntimeConfig,
-	type SubagentState,
-	type IntercomEventBus,
+	type AgentProgress,
 	type ArtifactConfig,
+	type ArtifactPaths,
+	type ChildRuntimeConfig,
+	type ControlEvent,
+	type Details,
+	type ExtensionConfig,
+	type IntercomEventBus,
 	type MaxOutputConfig,
 	type ResolvedControlConfig,
-	type ControlEvent,
-	type SingleResult,
-	type AgentProgress,
-	type Details,
-	type ResolvedTurnBudget,
 	type ResolvedToolBudget,
-	type ExtensionConfig,
-	type ArtifactPaths,
-	resolveTopLevelParallelMaxTasks,
-	resolveTopLevelParallelConcurrency,
-	resolveCurrentMaxSubagentDepth,
+	type ResolvedTurnBudget,
 	resolveChildMaxSubagentDepth,
+	resolveCurrentMaxSubagentDepth,
+	resolveTopLevelParallelConcurrency,
+	resolveTopLevelParallelMaxTasks,
+	type SingleResult,
+	type SubagentState,
 	wrapForkTask,
 } from "../../shared/types.ts";
+import {
+	compactForegroundDetails,
+	getSingleResultOutput,
+	mapConcurrent,
+	resolveChildCwd,
+	sumResultsCost,
+	sumResultsUsage,
+} from "../../shared/utils.ts";
+import { executeAsyncChain, isAsyncAvailable } from "../background/async-execution.ts";
+import { captureModelSelection, resolveExecutableChildModel } from "../shared/model-fallback.ts";
+import type { ModelScopeConfig } from "../shared/model-scope.ts";
+import { attachRootChildrenToSteps, updateForegroundNestedProjection } from "../shared/nested-events.ts";
+import { aggregateParallelOutputs, DEFAULT_GLOBAL_CONCURRENCY_LIMIT, Semaphore } from "../shared/parallel-utils.ts";
+import { recordRun } from "../shared/run-history.ts";
+import {
+	injectSingleOutputInstruction,
+	outputTargetError,
+	readOnlyOutputError,
+	resolveSingleOutputPath,
+	validateFileOnlyOutputMode,
+} from "../shared/single-output.ts";
+import {
+	cleanupWorktrees,
+	createWorktrees,
+	diffWorktrees,
+	findWorktreeTaskCwdConflict,
+	formatWorktreeDiffSummary,
+	formatWorktreeTaskCwdConflict,
+	type WorktreeSetup,
+} from "../shared/worktree.ts";
+import { ChainClarifyComponent, type ChainClarifyResult } from "./chain-clarify.ts";
+import { runSync } from "./execution.ts";
 import { resolveEffectiveToolBudget } from "./execution-input.ts";
 import type {
-	TaskParam,
-	ForkSessionFileForTask,
-	ForkThinkingOverrideForTask,
 	ExecutionContextData,
 	ExecutorDeps,
+	ForkSessionFileForTask,
+	ForkThinkingOverrideForTask,
+	TaskParam,
 } from "./executor-types.ts";
 import { createForegroundControlNotifier, maybeBuildForegroundIntercomReceipt } from "./foreground-notifications.ts";
-import { updateRememberedForegroundChild, rememberForegroundRun } from "./foreground-run-registry.ts";
+import { rememberForegroundRun, updateRememberedForegroundChild } from "./foreground-run-registry.ts";
 import { shouldForkAgent } from "./fork-policy.ts";
 
 interface ForegroundParallelRunInput {

@@ -1,6 +1,27 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
+import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
+import { formatModelSelection } from "../../shared/formatters.ts";
+import { formatActivityLabel } from "../../shared/status-format.ts";
+import {
+	ASYNC_DIR,
+	type AsyncStatus,
+	type Details,
+	type ForegroundResumeRun,
+	type NestedRunSummary,
+	RESULTS_DIR,
+	type SteeringStatus,
+	type SubagentState,
+} from "../../shared/types.ts";
+import {
+	attachRootChildrenToSteps,
+	findNestedRouteForRootId,
+	type NestedRunResolutionScope,
+	projectNestedRegistryForRoot,
+} from "../shared/nested-events.ts";
+import { formatNestedRunStatusLines } from "../shared/nested-render.ts";
+import { resolveAsyncRunLocation } from "./async-resume.ts";
 import {
 	formatAsyncRunList,
 	formatAsyncRunOutputPath,
@@ -13,30 +34,9 @@ import {
 	formatNestedRunTranscript,
 	inspectSubagentFleet,
 } from "./fleet-view.ts";
-import { formatNestedRunStatusLines } from "../shared/nested-render.ts";
-import { formatModelSelection } from "../../shared/formatters.ts";
-import { formatActivityLabel } from "../../shared/status-format.ts";
-import {
-	ASYNC_DIR,
-	RESULTS_DIR,
-	type AsyncStatus,
-	type Details,
-	type ForegroundResumeRun,
-	type NestedRunSummary,
-	type SteeringStatus,
-	type SubagentState,
-} from "../../shared/types.ts";
-import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
-import { resolveAsyncRunLocation } from "./async-resume.ts";
-import { resolveSubagentRunId } from "./run-id-resolver.ts";
 import { flatToLogicalStepIndex, normalizeParallelGroups } from "./parallel-groups.ts";
+import { resolveSubagentRunId } from "./run-id-resolver.ts";
 import { reconcileAsyncRun, reconcileNestedAsyncDescendants } from "./stale-run-reconciler.ts";
-import {
-	attachRootChildrenToSteps,
-	findNestedRouteForRootId,
-	projectNestedRegistryForRoot,
-	type NestedRunResolutionScope,
-} from "../shared/nested-events.ts";
 
 interface RunStatusParams {
 	// The caller passes its whole params object; this file never reads action.

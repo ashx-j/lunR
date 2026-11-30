@@ -9,21 +9,21 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { buildCompletionKey, getGlobalSeenMap, markSeenWithTtl } from "./completion-dedupe.ts";
+import { formatNestedResultLines, resolveSubagentResultStatus } from "../../intercom/result-intercom.ts";
+import {
+	type AcceptanceLedger,
+	SUBAGENT_ASYNC_COMPLETE_EVENT,
+	SUBAGENT_FOREGROUND_COMPLETE_EVENT,
+	type SubagentResultIntercomChild,
+	type SubagentState,
+} from "../../shared/types.ts";
 import {
 	type CompletionBatchConfig,
 	type CompletionBatcher,
 	createCompletionBatcher,
 	resolveCompletionBatchConfig,
 } from "./completion-batcher.ts";
-import { formatNestedResultLines, resolveSubagentResultStatus } from "../../intercom/result-intercom.ts";
-import {
-	SUBAGENT_ASYNC_COMPLETE_EVENT,
-	SUBAGENT_FOREGROUND_COMPLETE_EVENT,
-	type AcceptanceLedger,
-	type SubagentResultIntercomChild,
-	type SubagentState,
-} from "../../shared/types.ts";
+import { buildCompletionKey, getGlobalSeenMap, markSeenWithTtl } from "./completion-dedupe.ts";
 
 interface ChainStepResult extends Partial<SubagentResultIntercomChild> {
 	agent: string;

@@ -1,25 +1,25 @@
 import * as path from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
+	type Component,
 	matchesKey,
+	type TUI,
 	truncateToWidth,
 	visibleWidth,
 	wrapTextWithAnsi,
-	type Component,
-	type TUI,
 } from "@earendil-works/pi-tui";
+import { type AsyncRunSummary, listAsyncRuns, summarizeAsyncStatus } from "../runs/background/async-status.ts";
+import { formatAsyncRunTranscript } from "../runs/background/fleet-view.ts";
 import { formatDuration, formatModelSelection, formatTokens, shortenPath } from "../shared/formatters.ts";
 import {
-	RESULTS_DIR,
 	type AsyncJobState,
 	type AsyncJobStep,
 	type ForegroundResumeChild,
 	type ForegroundResumeRun,
+	RESULTS_DIR,
 	type SubagentState,
 } from "../shared/types.ts";
 import { readStatus } from "../shared/utils.ts";
-import { formatAsyncRunTranscript } from "../runs/background/fleet-view.ts";
-import { listAsyncRuns, summarizeAsyncStatus, type AsyncRunSummary } from "../runs/background/async-status.ts";
 
 const REFRESH_MS = 750;
 const MAX_RECENT_ASYNC_RUNS = 20;

@@ -1,22 +1,22 @@
 import {
-	complete,
 	type Api,
 	type AssistantMessage,
+	complete,
 	type Message,
 	type Model,
 	type TextContent,
 } from "@earendil-works/pi-ai/compat";
-import { truncateAtWord } from "./utils.ts";
 import type { ExtensionUIContext, ModelRegistry } from "@earendil-works/pi-coding-agent";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import {
-	CreateMessageRequestSchema,
 	type CreateMessageRequest,
+	CreateMessageRequestSchema,
 	type CreateMessageResult,
 	type ModelPreferences,
 	type SamplingMessage,
 	type SamplingMessageContentBlock,
 } from "@modelcontextprotocol/sdk/types.js";
+import { truncateAtWord } from "./utils.ts";
 
 export interface SamplingHandlerOptions {
 	serverName: string;

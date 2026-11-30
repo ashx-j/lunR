@@ -1,12 +1,12 @@
-import http, { type IncomingMessage, type ServerResponse } from "node:http";
-import fs from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import { fileURLToPath } from "node:url";
 import { buildAllowAttribute } from "@modelcontextprotocol/ext-apps/app-bridge";
 import type { CallToolRequest, CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type { ConsentManager } from "./consent-manager.ts";
 import { ServerError, wrapError } from "./errors.ts";
-import { buildHostHtmlTemplate, buildCspMetaContent, applyCspMeta } from "./host-html-template.ts";
+import { applyCspMeta, buildCspMetaContent, buildHostHtmlTemplate } from "./host-html-template.ts";
 import { logger } from "./logger.ts";
 import type { McpServerManager } from "./server-manager.ts";
 import {

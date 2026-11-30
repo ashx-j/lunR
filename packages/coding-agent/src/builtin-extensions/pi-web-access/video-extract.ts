@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { resolve, extname, basename, join, dirname } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { activityMonitor } from "./activity.ts";
-import { queryGeminiApiWithVideo, getApiKey, API_BASE } from "./gemini-api.ts";
-import { extractHeadingTitle, type ExtractedContent, type ExtractOptions, type FrameResult } from "./extract.ts";
-import { readExecError, trimErrorText, mapFfmpegError, getWebSearchConfigPath } from "./utils.ts";
+import { type ExtractedContent, type ExtractOptions, extractHeadingTitle, type FrameResult } from "./extract.ts";
+import { API_BASE, getApiKey, queryGeminiApiWithVideo } from "./gemini-api.ts";
+import { getWebSearchConfigPath, mapFfmpegError, readExecError, trimErrorText } from "./utils.ts";
 
 const CONFIG_PATH = getWebSearchConfigPath();
 const UPLOAD_BASE = "https://generativelanguage.googleapis.com/upload/v1beta";

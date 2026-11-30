@@ -9,7 +9,7 @@
  */
 
 import { createHash } from "crypto";
-import { mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { getAgentPath } from "./agent-dir.ts";
 

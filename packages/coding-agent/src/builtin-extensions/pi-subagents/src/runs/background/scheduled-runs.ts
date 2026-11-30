@@ -6,7 +6,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
 import { formatDuration, shortenPath } from "../../shared/formatters.ts";
 import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
-import { TEMP_ROOT_DIR, type Details, type ExtensionConfig } from "../../shared/types.ts";
+import { type Details, type ExtensionConfig, TEMP_ROOT_DIR } from "../../shared/types.ts";
 import type { SubagentParamsLike } from "../foreground/subagent-executor.ts";
 import { validateExecutionAcceptance } from "../shared/acceptance.ts";
 

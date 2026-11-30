@@ -1,12 +1,12 @@
-import type { RegisteredCommand } from "@earendil-works/pi-coding-agent";
-import type { SearchProvider } from "./gemini-search.ts";
-import type { QueryResultData } from "./storage.ts";
-import type { CuratorServerHandle } from "./curator-server.ts";
-import type { SummaryGenerationContext } from "./summary-review.ts";
 import { randomUUID } from "node:crypto";
 import { platform } from "node:os";
-import { loadCuratorServer } from "./lazy.ts";
+import type { RegisteredCommand } from "@earendil-works/pi-coding-agent";
 import { getGlimpseOpen, openInBrowser, openInGlimpse } from "./curator-browser.ts";
+import type { CuratorServerHandle } from "./curator-server.ts";
+import type { SearchProvider } from "./gemini-search.ts";
+import { loadCuratorServer } from "./lazy.ts";
+import type { QueryResultData } from "./storage.ts";
+import type { SummaryGenerationContext } from "./summary-review.ts";
 import {
 	type CuratorBootstrap,
 	loadConfig,

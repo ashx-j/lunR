@@ -1,31 +1,32 @@
 // The state one foreground model attempt (`runSingleAttempt`) shares across its child process, event
 // handling and finalization, plus the control-event queue and the snapshots its progress updates send.
-import { parseSessionUsage } from "../../shared/session-tokens.ts";
-import { splitKnownThinkingSuffix } from "../../shared/model-info.ts";
+
 import { existsSync, unlinkSync } from "node:fs";
 import type { Message } from "@earendil-works/pi-ai";
-import type { ChildSpec } from "../../shared/types.ts";
 import type { ChildTranscriptWriter } from "../../shared/child-transcript.ts";
+import { splitKnownThinkingSuffix } from "../../shared/model-info.ts";
+import { parseSessionUsage } from "../../shared/session-tokens.ts";
 import type {
 	AgentProgress,
 	ArtifactPaths,
+	ChildSpec,
 	ControlEvent,
 	RunSyncOptions,
 	SingleResult,
 	Usage,
 } from "../../shared/types.ts";
-import {
-	DEFAULT_CONTROL_CONFIG,
-	claimControlNotification,
-	shouldNotifyControlEvent,
-} from "../shared/subagent-control.ts";
+import { resolveChildWatchdogConfig } from "../../watchdog/child-status.ts";
+import { resolveWatchdogConfig } from "../../watchdog/settings.ts";
 import { resolveChildExcludeTools } from "../shared/child-tools.ts";
 import { applyThinkingSuffix, buildPiArgs } from "../shared/pi-args.ts";
 import type { SingleOutputSnapshot } from "../shared/single-output.ts";
-import { appendTurnBudgetSystemPrompt, initialTurnBudgetState } from "../shared/turn-budget.ts";
+import {
+	claimControlNotification,
+	DEFAULT_CONTROL_CONFIG,
+	shouldNotifyControlEvent,
+} from "../shared/subagent-control.ts";
 import { initialToolBudgetState } from "../shared/tool-budget.ts";
-import { resolveWatchdogConfig } from "../../watchdog/settings.ts";
-import { resolveChildWatchdogConfig } from "../../watchdog/child-status.ts";
+import { appendTurnBudgetSystemPrompt, initialTurnBudgetState } from "../shared/turn-budget.ts";
 
 /** The output text written to the output artifact, keyed by the attempt's result. */
 export const artifactOutputByResult = new WeakMap<SingleResult, string>();

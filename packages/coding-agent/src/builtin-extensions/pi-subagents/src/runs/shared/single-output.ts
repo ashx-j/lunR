@@ -1,13 +1,13 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Message } from "@earendil-works/pi-ai";
-import type { OutputMode, SavedOutputReference } from "../../shared/types.ts";
 import { protectedTargetWriteReason } from "../../../../../core/protected-targets.ts";
-import { hasMutationToolCapability } from "./completion-guard.ts";
 import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
 import { mkdirParentsSync } from "../../../../../utils/mkdir.ts";
 import { canonicalizeTargetPath } from "../../../../../utils/paths.ts";
 import { isArtifactsPath } from "../../shared/artifacts.ts";
+import type { OutputMode, SavedOutputReference } from "../../shared/types.ts";
+import { hasMutationToolCapability } from "./completion-guard.ts";
 
 export interface SingleOutputSnapshot {
 	exists: boolean;

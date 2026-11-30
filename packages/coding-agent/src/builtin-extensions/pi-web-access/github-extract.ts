@@ -1,16 +1,16 @@
+import { execFile } from "node:child_process";
 import {
+	closeSync,
 	existsSync,
+	openSync,
+	readdirSync,
 	readFileSync,
+	readSync,
+	realpathSync,
 	rmSync,
 	statSync,
-	readdirSync,
-	openSync,
-	readSync,
-	closeSync,
-	realpathSync,
 } from "node:fs";
-import { execFile } from "node:child_process";
-import { extname, join, resolve as resolvePath, sep as pathSep } from "node:path";
+import { extname, join, sep as pathSep, resolve as resolvePath } from "node:path";
 import { activityMonitor } from "./activity.ts";
 import type { ExtractedContent } from "./extract.ts";
 import { checkGhAvailable, checkRepoSize, fetchViaApi, showGhHint } from "./github-api.ts";
@@ -584,9 +584,7 @@ function readReadme(localPath: string): string | null {
 			try {
 				const content = readFileSync(readmePath, "utf-8");
 				return content.length > 8192 ? content.slice(0, 8192) + "\n\n[README truncated at 8K chars]" : content;
-			} catch {
-				continue;
-			}
+			} catch {}
 		}
 	}
 	return null;

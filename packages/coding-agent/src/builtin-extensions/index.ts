@@ -8,17 +8,16 @@
 
 import type { ExtensionFactory, InlineExtension } from "../core/extensions/types.ts";
 import { measureStartup } from "../core/timings.ts";
-
-import simplePiMemory from "./simple-pi-memory.ts";
-import piTps from "./pi-tps.ts";
-import ashxjTui from "./ashxj-tui.ts";
 import ashxjSpinners from "./ashxj-spinners.ts";
 import ashxjThinking from "./ashxj-thinking.ts";
+import ashxjTui from "./ashxj-tui.ts";
 import lunrLocalProviders from "./lunr-local-providers/index.ts";
-import lunrTodos from "./lunr-todos.ts";
 import lunrPlanTools from "./lunr-plan-tools.ts";
-import lunrToolLoader from "./lunr-tool-loader.ts";
 import lunrSkillCreator from "./lunr-skill-creator/index.ts";
+import lunrTodos from "./lunr-todos.ts";
+import lunrToolLoader from "./lunr-tool-loader.ts";
+import piTps from "./pi-tps.ts";
+import simplePiMemory from "./simple-pi-memory.ts";
 
 /**
  * Wrap a raw factory function as a named InlineExtension.

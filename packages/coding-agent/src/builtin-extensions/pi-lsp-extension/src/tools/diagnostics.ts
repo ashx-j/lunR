@@ -5,20 +5,20 @@
  * When `path` is omitted: returns all cached diagnostics across all running LSP servers.
  */
 
-import { Type } from "@sinclair/typebox";
-import { DiagnosticSeverity, type Diagnostic } from "vscode-languageserver-protocol";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { truncateHead, DEFAULT_MAX_LINES, DEFAULT_MAX_BYTES } from "../../../../core/tools/truncate.js";
-import { Text } from "@earendil-works/pi-tui";
-import type { LspManager } from "../lsp-manager.js";
-import type { SentDiagnostics } from "../lsp-client.js";
-import { DIAGNOSTIC_TOOL_WAIT_MS, PARSE_TIMEOUT_SECONDS } from "../shared/timing.js";
-import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
-import { resolveProvider } from "../resolve-provider.js";
-import { getSyntaxErrors } from "../tree-sitter/symbol-extractor.js";
 import { readFile } from "node:fs/promises";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
+import { Type } from "@sinclair/typebox";
+import { type Diagnostic, DiagnosticSeverity } from "vscode-languageserver-protocol";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "../../../../core/tools/truncate.js";
+import type { SentDiagnostics } from "../lsp-client.js";
+import type { LspManager } from "../lsp-manager.js";
+import { resolveProvider } from "../resolve-provider.js";
+import { DIAGNOSTIC_TOOL_WAIT_MS, PARSE_TIMEOUT_SECONDS } from "../shared/timing.js";
+import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
+import { getSyntaxErrors } from "../tree-sitter/symbol-extractor.js";
 
 function severityToString(severity: number | undefined): string {
 	switch (severity) {

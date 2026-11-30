@@ -20,9 +20,9 @@
  * keeps the typecheck self-contained.
  */
 
-import { readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 import { globalBridge } from "../core/global-bridge.ts";
 
 // ---------------------------------------------------------------------------

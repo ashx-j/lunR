@@ -5,11 +5,11 @@
  * Supports `$NAME` for single-node wildcards and `$$$NAME` for variadic.
  */
 
-import { Type } from "@sinclair/typebox";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { truncateHead, DEFAULT_MAX_LINES, DEFAULT_MAX_BYTES } from "../../../../core/tools/truncate.js";
-import { CREDENTIAL_SKIP_NOTE } from "../../../../core/credential-files.js";
 import { relative } from "node:path";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Type } from "@sinclair/typebox";
+import { CREDENTIAL_SKIP_NOTE } from "../../../../core/credential-files.js";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "../../../../core/tools/truncate.js";
 import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 import { compilePattern } from "../tree-sitter/pattern-compiler.js";
 import { searchFiles, skippedFilesNote } from "../tree-sitter/search-engine.js";

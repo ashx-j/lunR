@@ -1,23 +1,23 @@
 import type { AgentToolResult, ToolInfo } from "@earendil-works/pi-coding-agent";
 import { UrlElicitationRequiredError } from "@modelcontextprotocol/sdk/types.js";
 import { searchTexts } from "../../utils/regex-worker.ts";
-import type { McpExtensionState } from "./state.ts";
-import type { ToolMetadata, McpContent } from "./types.ts";
-import { getServerPrefix, parseUiPromptHandoff } from "./types.ts";
+import { abortable, throwIfAborted } from "./abort.ts";
 import {
-	lazyConnect,
-	updateServerMetadata,
-	updateMetadataCache,
 	getFailureAgeSeconds,
+	lazyConnect,
+	updateMetadataCache,
+	updateServerMetadata,
 	updateStatusBar,
 } from "./init.ts";
-import { abortable, throwIfAborted } from "./abort.ts";
-import { buildToolMetadata, getToolNames, findToolByName, formatSchema } from "./tool-metadata.ts";
+import { supportsOAuth } from "./mcp-auth-flow.ts";
+import { guardedMcpDetails, guardMcpOutput, resolveMcpOutputGuardOptions } from "./mcp-output-guard.ts";
+import type { McpExtensionState } from "./state.ts";
+import { buildToolMetadata, findToolByName, formatSchema, getToolNames } from "./tool-metadata.ts";
 import { resolveMcpResultContent, transformMcpContent } from "./tool-registrar.ts";
-import { guardMcpOutput, guardedMcpDetails, resolveMcpOutputGuardOptions } from "./mcp-output-guard.ts";
+import type { McpContent, ToolMetadata } from "./types.ts";
+import { getServerPrefix, parseUiPromptHandoff } from "./types.ts";
 import { maybeStartUiSession, type UiSessionRuntime } from "./ui-session.ts";
 import { formatAuthRequiredMessage, truncateAtWord } from "./utils.ts";
-import { supportsOAuth } from "./mcp-auth-flow.ts";
 
 type ProxyToolResult = AgentToolResult<Record<string, unknown>>;
 

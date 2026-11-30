@@ -1,30 +1,30 @@
 // Control notices and result intercom messages a foreground run sends to its parent.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { getSingleResultOutput } from "../../shared/utils.ts";
 import { type IntercomBridgeState, resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
 import {
-	shouldNotifyControlEvent,
-	formatControlNoticeMessage,
-	formatControlIntercomMessage,
-} from "../shared/subagent-control.ts";
-import {
-	buildSubagentResultIntercomPayload,
-	resolveSubagentResultStatus,
 	attachNestedChildrenToResultChildren,
+	buildSubagentResultIntercomPayload,
 	deliverSubagentResultIntercomEvent,
 	formatSubagentResultReceipt,
+	resolveSubagentResultStatus,
 	stripDetailsOutputsForIntercomReceipt,
 } from "../../intercom/result-intercom.ts";
 import {
-	type ResolvedControlConfig,
 	type ControlEvent,
+	type Details,
+	type NestedRunSummary,
+	type ResolvedControlConfig,
+	type SingleResult,
 	SUBAGENT_CONTROL_EVENT,
 	SUBAGENT_CONTROL_INTERCOM_EVENT,
-	type SingleResult,
 	type SubagentRunMode,
-	type NestedRunSummary,
-	type Details,
 } from "../../shared/types.ts";
+import { getSingleResultOutput } from "../../shared/utils.ts";
+import {
+	formatControlIntercomMessage,
+	formatControlNoticeMessage,
+	shouldNotifyControlEvent,
+} from "../shared/subagent-control.ts";
 import type { ExecutionContextData, ExecutorDeps } from "./executor-types.ts";
 
 function emitControlNotification(input: {

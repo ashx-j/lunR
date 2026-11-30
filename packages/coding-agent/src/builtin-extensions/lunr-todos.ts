@@ -26,8 +26,8 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "@sinclair/typebox";
-import { TODOS_ENABLED_CHANGED_SYMBOL, type TodosEnabledChangedHandler } from "../core/todo-settings.ts";
 import { globalBridge } from "../core/global-bridge.ts";
+import { TODOS_ENABLED_CHANGED_SYMBOL, type TodosEnabledChangedHandler } from "../core/todo-settings.ts";
 
 // ---------------------------------------------------------------------------
 // Pure logic (exported for tests)

@@ -1,8 +1,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { securePrivateDir } from "../../../../utils/private-dir.ts";
-import { TEMP_ARTIFACTS_DIR, TEMP_ROOT_DIR, type ArtifactPaths } from "./types.ts";
+import { type ArtifactPaths, TEMP_ARTIFACTS_DIR, TEMP_ROOT_DIR } from "./types.ts";
 import { getAgentDir } from "./utils.ts";
+
 const CLEANUP_MARKER_FILE = ".last-cleanup";
 const ARTIFACTS_DIR_NAME = "subagent-artifacts";
 

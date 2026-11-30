@@ -1,18 +1,18 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { activityMonitor } from "./activity.ts";
+import { type ExtractedContent, extractHeadingTitle, type FrameResult, type VideoFrame } from "./extract.ts";
 import { isGeminiApiAvailable, queryGeminiApiWithVideo } from "./gemini-api.ts";
+import { withGeminiWebRemovedNotice } from "./gemini-web-removed.ts";
 import { isPerplexityAvailable, searchWithPerplexity } from "./perplexity.ts";
-import { extractHeadingTitle, type ExtractedContent, type FrameResult, type VideoFrame } from "./extract.ts";
 import {
 	formatSeconds,
-	readExecError,
-	isTimeoutError,
-	trimErrorText,
-	mapFfmpegError,
 	getWebSearchConfigPath,
+	isTimeoutError,
+	mapFfmpegError,
+	readExecError,
+	trimErrorText,
 } from "./utils.ts";
-import { withGeminiWebRemovedNotice } from "./gemini-web-removed.ts";
 
 const CONFIG_PATH = getWebSearchConfigPath();
 

@@ -1,15 +1,15 @@
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { parseCommandArgs, type SubagentOverride } from "./args.ts";
 import {
-	UNLIMITED_LOOP_CAP,
+	type ExecutionErrorState,
 	getCurrentModel,
 	notifyLoopCompletion,
+	type PromptModelState,
 	restoreAfterExecution,
 	shouldDelegatePrompt,
+	UNLIMITED_LOOP_CAP,
 	updateLoopStatus,
 	waitForTurnStart,
-	type ExecutionErrorState,
-	type PromptModelState,
 } from "./extension-state.ts";
 import { didIterationMakeChanges, getIterationEntries } from "./loop-utils.ts";
 import { notify } from "./notifications.ts";

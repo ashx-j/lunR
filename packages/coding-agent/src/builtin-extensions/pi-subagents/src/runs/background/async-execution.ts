@@ -4,18 +4,77 @@
 
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
+import { createRequire } from "node:module";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { normalizeChildSpec } from "../../shared/child-spec.ts";
+import { snapshotParentAutoReview } from "../../../../../core/auto-review.ts";
+import { subagentCommunicationEnabled } from "../../../../../core/settings-manager.ts";
+import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
+import { buildSkillInjection, normalizeSkillInput, resolveSkillsWithFallback } from "../../agents/skills.ts";
 import { SUBAGENT_ASYNC_GUIDANCE } from "../../shared/async-guidance.ts";
 import { writePrivateAtomicJson } from "../../shared/atomic-json.ts";
+import { normalizeChildSpec } from "../../shared/child-spec.ts";
+import { resolveEffectiveThinking } from "../../shared/model-info.ts";
+import {
+	buildChainInstructions,
+	type ChainStep,
+	isDynamicParallelStep,
+	isParallelStep,
+	type MaterializedChainStep,
+	type MaterializedSequentialStep,
+	type ResolvedStepBehavior,
+	resolveStepBehavior,
+	type SequentialStep,
+	type StepOverrides,
+	suppressProgressForReadOnlyTask,
+	writeInitialProgressFile,
+} from "../../shared/settings.ts";
+import {
+	type AcceptanceInput,
+	type ArtifactConfig,
+	ASYNC_DIR,
+	type ChildSpec,
+	type Details,
+	getAsyncConfigPath,
+	type MaxOutputConfig,
+	type NestedRouteInfo,
+	RESULTS_DIR,
+	type ResolvedAcceptanceConfig,
+	type ResolvedControlConfig,
+	type ResolvedToolBudget,
+	type ResolvedTurnBudget,
+	resolveChildMaxSubagentDepth,
+	type SteeringRecoveryDescriptor,
+	SUBAGENT_ASYNC_STARTED_EVENT,
+	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
+	type SubagentRunMode,
+	TEMP_ROOT_DIR,
+} from "../../shared/types.ts";
+import { PI_CODING_AGENT_PACKAGE_ROOT_ENV, resolveChildCwd } from "../../shared/utils.ts";
+import { resolveEffectiveAcceptance } from "../shared/acceptance.ts";
+import { ChainOutputValidationError, validateChainOutputBindings } from "../shared/chain-outputs.ts";
+import {
+	type AvailableModelInfo,
+	buildModelCandidates,
+	type ParentModel,
+	resolveEffectiveSubagentModel,
+	resolveExecutableChildModel,
+	resolveModelCandidate,
+	resolveSubagentModelOverride,
+} from "../shared/model-fallback.ts";
+import type { ModelScopeConfig } from "../shared/model-scope.ts";
+import {
+	nestedResultsPath,
+	resolveInheritedNestedRouteFromEnv,
+	resolveNestedParentAddressFromEnv,
+	writeNestedEvent,
+} from "../shared/nested-events.ts";
+import type { BuiltRunnerStep, BuiltRunnerSubagentStep } from "../shared/parallel-utils.ts";
 import { applyThinkingSuffix } from "../shared/pi-args.ts";
-import { snapshotParentAutoReview } from "../../../../../core/auto-review.ts";
-import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { subagentCommunicationEnabled } from "../../../../../core/settings-manager.ts";
+import { resolvePiPackageRoot } from "../shared/pi-spawn.ts";
+import type { SessionLeaseRequest } from "../shared/session-lease.ts";
 import {
 	injectOutputPathSystemPrompt,
 	injectSingleOutputInstruction,
@@ -25,71 +84,12 @@ import {
 	resolveSingleOutputPath,
 	validateFileOnlyOutputMode,
 } from "../shared/single-output.ts";
-import {
-	buildChainInstructions,
-	isDynamicParallelStep,
-	isParallelStep,
-	resolveStepBehavior,
-	suppressProgressForReadOnlyTask,
-	writeInitialProgressFile,
-	type ChainStep,
-	type MaterializedChainStep,
-	type MaterializedSequentialStep,
-	type ResolvedStepBehavior,
-	type SequentialStep,
-	type StepOverrides,
-} from "../../shared/settings.ts";
-import type { BuiltRunnerStep, BuiltRunnerSubagentStep } from "../shared/parallel-utils.ts";
-import { resolvePiPackageRoot } from "../shared/pi-spawn.ts";
-import { buildSkillInjection, normalizeSkillInput, resolveSkillsWithFallback } from "../../agents/skills.ts";
-import { PI_CODING_AGENT_PACKAGE_ROOT_ENV, resolveChildCwd } from "../../shared/utils.ts";
-import {
-	buildModelCandidates,
-	resolveEffectiveSubagentModel,
-	resolveExecutableChildModel,
-	resolveModelCandidate,
-	resolveSubagentModelOverride,
-	type AvailableModelInfo,
-	type ParentModel,
-} from "../shared/model-fallback.ts";
-import type { ModelScopeConfig } from "../shared/model-scope.ts";
-import { resolveEffectiveThinking } from "../../shared/model-info.ts";
-import { resolveExpectedWorktreeAgentCwd } from "../shared/worktree.ts";
-import { buildWorkflowGraphSnapshot } from "../shared/workflow-graph.ts";
-import { ChainOutputValidationError, validateChainOutputBindings } from "../shared/chain-outputs.ts";
 import { createStructuredOutputRuntime } from "../shared/structured-output.ts";
-import { resolveEffectiveAcceptance } from "../shared/acceptance.ts";
-import {
-	type AcceptanceInput,
-	type ResolvedAcceptanceConfig,
-	type ArtifactConfig,
-	type ChildSpec,
-	type Details,
-	type MaxOutputConfig,
-	type NestedRouteInfo,
-	type ResolvedControlConfig,
-	type ResolvedTurnBudget,
-	type ResolvedToolBudget,
-	type SubagentRunMode,
-	type SteeringRecoveryDescriptor,
-	ASYNC_DIR,
-	RESULTS_DIR,
-	SUBAGENT_ASYNC_STARTED_EVENT,
-	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
-	TEMP_ROOT_DIR,
-	getAsyncConfigPath,
-	resolveChildMaxSubagentDepth,
-} from "../../shared/types.ts";
-import {
-	nestedResultsPath,
-	resolveInheritedNestedRouteFromEnv,
-	resolveNestedParentAddressFromEnv,
-	writeNestedEvent,
-} from "../shared/nested-events.ts";
-import { initialTurnBudgetState } from "../shared/turn-budget.ts";
 import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
+import { initialTurnBudgetState } from "../shared/turn-budget.ts";
+import { buildWorkflowGraphSnapshot } from "../shared/workflow-graph.ts";
+import { resolveExpectedWorktreeAgentCwd } from "../shared/worktree.ts";
 import type { ImportedAsyncRoot } from "./chain-root-attachment.ts";
-import type { SessionLeaseRequest } from "../shared/session-lease.ts";
 
 const require = createRequire(import.meta.url);
 const piPackageRoot = resolvePiPackageRoot();

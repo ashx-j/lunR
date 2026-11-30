@@ -5,15 +5,15 @@
  * Uses a WorkspaceProvider for workspace detection, multi-root folders, and daemon state.
  */
 
-import { resolve, join, dirname } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { existsSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
 import { spawn as spawnChild } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, unlinkSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { LspClient } from "./lsp-client.js";
-import { type WorkspaceProvider, DefaultWorkspaceProvider } from "./workspace-provider.js";
 import { getLanguageIdFromPath } from "./shared/language-map.js";
-import { DAEMON_SOCKET_READY_DELAY_MS, DAEMON_RETRY_INTERVAL_MS, DAEMON_MAX_RETRIES } from "./shared/timing.js";
+import { DAEMON_MAX_RETRIES, DAEMON_RETRY_INTERVAL_MS, DAEMON_SOCKET_READY_DELAY_MS } from "./shared/timing.js";
+import { DefaultWorkspaceProvider, type WorkspaceProvider } from "./workspace-provider.js";
 
 export interface ServerConfig {
 	command: string;

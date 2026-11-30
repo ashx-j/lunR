@@ -1,5 +1,4 @@
-import { spawn } from "node:child_process";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
@@ -9,10 +8,10 @@ import type {
 	AcceptanceLedger,
 	AcceptanceLevel,
 	AcceptanceReport,
+	AcceptanceReviewResult,
 	AcceptanceRole,
 	AcceptanceRuntimeCheck,
 	AcceptanceRuntimeCheckStatus,
-	AcceptanceReviewResult,
 	AcceptanceVerifyCommand,
 	AcceptanceVerifyResult,
 	ResolvedAcceptanceConfig,
@@ -1102,7 +1101,7 @@ function reportEvidenceStatus(report: AcceptanceReport, kind: AcceptanceEvidence
 		case "review-findings":
 			return isStringArray(report.reviewFindings) ? "passed" : "failed";
 		case "manual-notes":
-			return Boolean((report.manualNotes ?? report.notes)?.trim()) ? "passed" : "failed";
+			return (report.manualNotes ?? report.notes)?.trim() ? "passed" : "failed";
 	}
 }
 

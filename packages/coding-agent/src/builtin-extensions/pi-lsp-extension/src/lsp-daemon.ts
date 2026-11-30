@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /**
  * LSP Daemon — persistent LSP server proxy over Unix domain socket.
  *
@@ -19,9 +20,9 @@
  *   Env: LSP_ROOT_DIR, LSP_LANGUAGE_ID, LSP_WORKSPACE_FOLDERS (JSON)
  */
 
+import { type ChildProcess, spawn } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
-import { spawn, type ChildProcess } from "node:child_process";
-import { unlinkSync, existsSync, writeFileSync, mkdirSync, appendFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 

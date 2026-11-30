@@ -1,14 +1,11 @@
 // Runs one sequential step of a background run (a single run or one link of a chain) and records its status, events and result.
 import * as path from "node:path";
-import { steerAcksDir, steerCapabilityPath, stepSteerInboxDir } from "./control-channel.ts";
-import { buildControlEvent } from "../shared/subagent-control.ts";
-import type { BuiltRunnerSubagentStep as SubagentStep } from "../shared/parallel-utils.ts";
-import { outputEntryFromAsyncResult } from "../shared/chain-outputs.ts";
 import { resolveEffectiveThinking } from "../../shared/model-info.ts";
+import { outputEntryFromAsyncResult } from "../shared/chain-outputs.ts";
+import type { BuiltRunnerSubagentStep as SubagentStep } from "../shared/parallel-utils.ts";
+import { buildControlEvent } from "../shared/subagent-control.ts";
 import { tokenUsageFromAttempts } from "./attempt-usage.ts";
-import { runSingleStep } from "./runner-single-step.ts";
-import { resetStepLiveDetail } from "./runner-status.ts";
-import { appendJsonl } from "./runner-event-log.ts";
+import { steerAcksDir, steerCapabilityPath, stepSteerInboxDir } from "./control-channel.ts";
 import { appendControlEvent, updateStepFromChildEvent, updateStepModel } from "./runner-child-events.ts";
 import {
 	registerStepInterrupt,
@@ -16,8 +13,11 @@ import {
 	registerStepTimeout,
 	registerStepTurnBudgetAbort,
 } from "./runner-control.ts";
-import { flushPendingStepSteers } from "./runner-steering.ts";
+import { appendJsonl } from "./runner-event-log.ts";
+import { runSingleStep } from "./runner-single-step.ts";
 import { type RunState, writeStatusPayload } from "./runner-state.ts";
+import { resetStepLiveDetail } from "./runner-status.ts";
+import { flushPendingStepSteers } from "./runner-steering.ts";
 
 /** Runs the step at `run.flatIndex`. Returns false when the run must not continue to the next step. */
 export async function runSequentialStep(run: RunState, seqStep: SubagentStep, stepIndex: number): Promise<boolean> {

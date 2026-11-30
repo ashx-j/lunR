@@ -9,27 +9,27 @@
  * JSON-RPC message framing and transport.
  */
 
-import { spawn, type ChildProcess } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { connect as netConnect, type Socket } from "node:net";
 import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-	createMessageConnection,
-	StreamMessageReader,
-	StreamMessageWriter,
-	SocketMessageReader,
-	SocketMessageWriter,
-	type MessageConnection,
-} from "vscode-languageserver-protocol/node";
 import type {
+	Diagnostic,
 	InitializeParams,
 	InitializeResult,
-	ServerCapabilities,
-	Diagnostic,
 	PublishDiagnosticsParams,
+	ServerCapabilities,
 } from "vscode-languageserver-protocol";
-import { debug } from "./shared/debug.js";
 import { DiagnosticSeverity } from "vscode-languageserver-protocol";
+import {
+	createMessageConnection,
+	type MessageConnection,
+	SocketMessageReader,
+	SocketMessageWriter,
+	StreamMessageReader,
+	StreamMessageWriter,
+} from "vscode-languageserver-protocol/node";
+import { debug } from "./shared/debug.js";
 
 /** typescript-language-server's command that forwards a raw request to tsserver. */
 const TSSERVER_REQUEST = "typescript.tsserverRequest";

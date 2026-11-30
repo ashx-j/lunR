@@ -1,26 +1,26 @@
 // Checks and normalizes a subagent call's parameters before a run starts: mode, chain bindings, repeated counts,
 // prompt-driven children, timeout and tool budget.
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
+import { normalizeSkillInput } from "../../agents/skills.ts";
 import { type DelegatedTaskInput, normalizeChildSpec } from "../../shared/child-spec.ts";
 import {
 	type ChainStep,
-	isParallelStep,
 	isDynamicParallelStep,
-	type SequentialStep,
+	isParallelStep,
 	type Materialized,
+	type SequentialStep,
 } from "../../shared/settings.ts";
-import { normalizeSkillInput } from "../../agents/skills.ts";
-import { validateChainOutputBindingsWithContext, ChainOutputValidationError } from "../shared/chain-outputs.ts";
-import { validateExecutionAcceptance } from "../shared/acceptance.ts";
-import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
 import type {
-	Details,
-	ChildSpec,
 	ChildRuntimeConfig,
+	ChildSpec,
+	Details,
 	ResolvedToolBudget,
 	ToolBudgetConfig,
 } from "../../shared/types.ts";
-import type { SubagentParamsLike, MaterializedParams, TaskParam } from "./executor-types.ts";
+import { validateExecutionAcceptance } from "../shared/acceptance.ts";
+import { ChainOutputValidationError, validateChainOutputBindingsWithContext } from "../shared/chain-outputs.ts";
+import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
+import type { MaterializedParams, SubagentParamsLike, TaskParam } from "./executor-types.ts";
 import { withForkContext } from "./fork-policy.ts";
 
 export function validateExecutionInput(

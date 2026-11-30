@@ -6,16 +6,16 @@
  */
 
 import {
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	readdirSync,
-	writeFileSync,
-	unlinkSync,
-	openSync,
 	closeSync,
-	statSync,
+	existsSync,
 	constants as fsConstants,
+	mkdirSync,
+	openSync,
+	readdirSync,
+	readFileSync,
+	statSync,
+	unlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 

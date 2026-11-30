@@ -40,38 +40,39 @@
 
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import {
-	listBackgroundWorkWakeChannels,
-	snapshotBackgroundWork,
 	type BackgroundWorkSnapshot,
+	listBackgroundWorkWakeChannels,
 	type RegisteredBackgroundWorkItem,
+	snapshotBackgroundWork,
 } from "../../api/background-work.ts";
-import { listAsyncRuns, type AsyncRunSummary } from "./async-status.ts";
 import { hasPendingBlockingSupervisorRequest } from "../../intercom/native-supervisor-channel.ts";
-import {
-	ASYNC_DIR,
-	INTERCOM_DETACH_REQUEST_EVENT,
-	RESULTS_DIR,
-	SUBAGENT_ASYNC_COMPLETE_EVENT,
-	SUBAGENT_FOREGROUND_COMPLETE_EVENT,
-	SUBAGENT_CONTROL_EVENT,
-	SUBAGENT_CONTROL_INTERCOM_EVENT,
-	SUBAGENT_RESULT_INTERCOM_EVENT,
-	type Details,
-	type ForegroundResumeRun,
-	type SubagentState,
-} from "../../shared/types.ts";
-import { formatDuration } from "../../shared/formatters.ts";
 import { reconcileAsyncQuestion } from "../../intercom/supervisor-ask.ts";
 import {
 	claimQuestionNotification,
 	findSupervisorQuestion,
 	formatSupervisorQuestionAnswer,
 	registerQuestionWait,
+	SUBAGENT_QUESTION_EVENT,
 	supervisorQuestionIsTerminal,
 	supervisorQuestionPublicState,
-	SUBAGENT_QUESTION_EVENT,
 } from "../../intercom/supervisor-questions.ts";
-export { WAIT_TOOL_ENABLED_ENV, resolveWaitToolConfig, type ResolvedWaitToolConfig } from "./wait-config.ts";
+import { formatDuration } from "../../shared/formatters.ts";
+import {
+	ASYNC_DIR,
+	type Details,
+	type ForegroundResumeRun,
+	INTERCOM_DETACH_REQUEST_EVENT,
+	RESULTS_DIR,
+	SUBAGENT_ASYNC_COMPLETE_EVENT,
+	SUBAGENT_CONTROL_EVENT,
+	SUBAGENT_CONTROL_INTERCOM_EVENT,
+	SUBAGENT_FOREGROUND_COMPLETE_EVENT,
+	SUBAGENT_RESULT_INTERCOM_EVENT,
+	type SubagentState,
+} from "../../shared/types.ts";
+import { type AsyncRunSummary, listAsyncRuns } from "./async-status.ts";
+
+export { type ResolvedWaitToolConfig, resolveWaitToolConfig, WAIT_TOOL_ENABLED_ENV } from "./wait-config.ts";
 
 /** States that mean a run is still in flight (not yet resolved). */
 const ACTIVE_STATES: ReadonlyArray<AsyncRunSummary["state"]> = ["queued", "running"];

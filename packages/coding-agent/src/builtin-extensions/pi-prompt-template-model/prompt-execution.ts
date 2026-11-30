@@ -2,9 +2,9 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import { substituteArgs } from "./args.ts";
 import {
 	getResolvedModelRef,
-	selectModelCandidate,
 	type RegistryLike,
 	type SelectedModelCandidate,
+	selectModelCandidate,
 } from "./model-selection.ts";
 import type { PromptWithModel } from "./prompt-loader.ts";
 import { renderTemplateConditionals } from "./template-conditionals.ts";

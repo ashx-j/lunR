@@ -2,19 +2,19 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import type { SubagentOverride } from "./args.ts";
 import {
+	buildDeterministicPreamble,
 	PROMPT_TEMPLATE_DETERMINISTIC_COMPLETION_MESSAGE_TYPE,
 	PROMPT_TEMPLATE_DETERMINISTIC_MESSAGE_TYPE,
-	buildDeterministicPreamble,
 	runDeterministicStep,
 	shouldHandoffToLlm,
 } from "./deterministic-step.ts";
 import {
 	getCurrentModel,
+	type PromptModelState,
+	type PromptTurnRestore,
 	sameModel,
 	shouldDelegatePrompt,
 	waitForTurnStart,
-	type PromptModelState,
-	type PromptTurnRestore,
 } from "./extension-state.ts";
 import { didIterationMakeChanges, getIterationEntries, wasIterationAborted } from "./loop-utils.ts";
 import { notify } from "./notifications.ts";

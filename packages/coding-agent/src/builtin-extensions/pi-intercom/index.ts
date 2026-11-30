@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isNativeSupervisorChannelActive } from "./broker/spawn.ts";
-import { loadConfig, getAskTimeoutMs } from "./config.ts";
+import { getAskTimeoutMs, loadConfig } from "./config.ts";
 import { readChildOrchestratorMetadata, registerContactSupervisorTool } from "./contact-supervisor-tool.ts";
 import { INTERCOM_SESSION_ID_ENV, type IntercomState } from "./intercom-state.ts";
 import { registerIntercomTool } from "./intercom-tool.ts";

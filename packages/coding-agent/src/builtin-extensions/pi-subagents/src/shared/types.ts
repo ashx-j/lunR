@@ -2,12 +2,12 @@
  * Type definitions for the subagent extension
  */
 
+import type { FSWatcher } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { AccountedRequest } from "../../../../core/usage-accounting.ts";
 import type { Message } from "@earendil-works/pi-ai";
-import type { FSWatcher } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AccountedRequest } from "../../../../core/usage-accounting.ts";
 import type { ModelScopeConfig } from "../runs/shared/model-scope.ts";
 
 // ============================================================================

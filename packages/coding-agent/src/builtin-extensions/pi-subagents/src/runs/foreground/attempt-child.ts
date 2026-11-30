@@ -1,14 +1,14 @@
 // The child process of one foreground model attempt: its spawn, the flags and timers its handlers share,
 // and the signal, drain, detach, finish and progress-update helpers that act on it.
 import { spawn } from "node:child_process";
+import { createChildEventDecoder } from "../../../../../core/subagent-event-transport.ts";
+import { createJsonlWriter } from "../../shared/jsonl-writer.ts";
 import { getSubagentDepthEnv } from "../../shared/types.ts";
 import { getFinalOutput } from "../../shared/utils.ts";
-import { getPiSpawnCommand } from "../shared/pi-spawn.ts";
-import { createJsonlWriter } from "../../shared/jsonl-writer.ts";
-import { createMutatingFailureState } from "../shared/long-running-guard.ts";
+import { type ChildWatchdogStateSnapshot, childWatchdogIsActive } from "../../watchdog/child-status.ts";
 import type { ChildLifecycleAction } from "../shared/child-protocol.ts";
-import { createChildEventDecoder } from "../../../../../core/subagent-event-transport.ts";
-import { childWatchdogIsActive, type ChildWatchdogStateSnapshot } from "../../watchdog/child-status.ts";
+import { createMutatingFailureState } from "../shared/long-running-guard.ts";
+import { getPiSpawnCommand } from "../shared/pi-spawn.ts";
 import {
 	type AttemptState,
 	appendRecentOutput,

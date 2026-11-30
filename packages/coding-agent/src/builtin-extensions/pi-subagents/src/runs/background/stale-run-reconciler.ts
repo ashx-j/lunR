@@ -1,22 +1,22 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
+import { resolveEffectiveThinking } from "../../shared/model-info.ts";
 import {
-	RESULTS_DIR,
 	type AsyncParallelGroupStatus,
 	type AsyncStatus,
 	type NestedRunSummary,
+	RESULTS_DIR,
 	type SubagentRunMode,
 } from "../../shared/types.ts";
-import { resolveEffectiveThinking } from "../../shared/model-info.ts";
-import { normalizeParallelGroups } from "./parallel-groups.ts";
 import {
+	type NestedRoute,
 	nestedSummaryFromAsyncStatus,
 	projectNestedEvents,
 	resolveNestedAsyncDir,
 	writeNestedEvent,
-	type NestedRoute,
 } from "../shared/nested-events.ts";
+import { normalizeParallelGroups } from "./parallel-groups.ts";
 
 export type PidLiveness = "alive" | "dead" | "unknown";
 

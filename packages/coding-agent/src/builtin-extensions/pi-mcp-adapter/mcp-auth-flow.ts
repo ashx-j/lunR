@@ -7,17 +7,17 @@
 import { auth as runSdkAuth, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import open from "open";
-import { McpOAuthProvider, type McpOAuthConfig, type McpOAuthFlowState } from "./mcp-oauth-provider.ts";
-import {
-	ensureCallbackServer,
-	waitForCallback,
-	cancelPendingCallback,
-	acquireCallbackServerOwner,
-	releaseCallbackServerOwner,
-	releaseCallbackServer,
-} from "./mcp-callback-server.ts";
-import { getAuthForUrl, isTokenExpired, hasStoredTokens, clearAllCredentials, type StoredTokens } from "./mcp-auth.ts";
 import { abortable, throwIfAborted } from "./abort.ts";
+import { clearAllCredentials, getAuthForUrl, hasStoredTokens, isTokenExpired, type StoredTokens } from "./mcp-auth.ts";
+import {
+	acquireCallbackServerOwner,
+	cancelPendingCallback,
+	ensureCallbackServer,
+	releaseCallbackServer,
+	releaseCallbackServerOwner,
+	waitForCallback,
+} from "./mcp-callback-server.ts";
+import { type McpOAuthConfig, type McpOAuthFlowState, McpOAuthProvider } from "./mcp-oauth-provider.ts";
 import type { ServerEntry } from "./types.ts";
 
 /** Auth status for a server */

@@ -3,54 +3,100 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
 import { subagentCommunicationEnabled } from "../../../../../core/settings-manager.ts";
+import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
 import { removeOnExit } from "../../../../../core/temp-files.ts";
-import { getAgentDir } from "../../shared/utils.ts";
-import { normalizeChildSpec } from "../../shared/child-spec.ts";
-import { ensureArtifactsDir, getArtifactsDir } from "../../shared/artifacts.ts";
-import { ChainClarifyComponent, type ChainClarifyResult } from "./chain-clarify.ts";
-import { resolveSubagentRequestParams } from "./request-params.ts";
-import { toModelInfo, type ModelInfo } from "../../shared/model-info.ts";
-import { executeChain } from "./chain-execution.ts";
-import { buildDoctorReport } from "../../extension/doctor.ts";
-import { clearPendingForegroundControlNotices } from "../../extension/control-notices.ts";
-import { runSync } from "./execution.ts";
-import { handleWatchdogToolAction, WATCHDOG_TOOL_ACTIONS } from "../../watchdog/tool-actions.ts";
-import {
-	buildModelCandidates,
-	captureModelSelection,
-	resolveEffectiveSubagentModel,
-	resolveExecutableChildModel,
-} from "../shared/model-fallback.ts";
-import { recordRun } from "../shared/run-history.ts";
-import {
-	getStepAgents,
-	isParallelStep,
-	isDynamicParallelStep,
-	resolveStepBehavior,
-	type MaterializedChainStep,
-	type MaterializedSequentialStep,
-	type SequentialStep,
-} from "../../shared/settings.ts";
 import { discoverAvailableSkills, normalizeSkillInput } from "../../agents/skills.ts";
-import {
-	executeAsyncChain,
-	executeAsyncSingle,
-	formatAsyncStartedMessage,
-	isAsyncAvailable,
-} from "../background/async-execution.ts";
-import { restorePersistedAcceptance, validateExecutionAcceptance } from "../shared/acceptance.ts";
-import { createForkContextResolver, forkedChildRequiresThinkingOff } from "../../shared/fork-context.ts";
-import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
+import { clearPendingForegroundControlNotices } from "../../extension/control-notices.ts";
+import { buildDoctorReport } from "../../extension/doctor.ts";
 import {
 	applyIntercomBridgeToAgent,
 	resolveIntercomBridge,
 	resolveIntercomSessionTarget,
 	resolveSubagentIntercomTarget,
 } from "../../intercom/intercom-bridge.ts";
-import { resolveControlConfig } from "../shared/subagent-control.ts";
-import { resolveTurnBudgetConfig } from "../shared/turn-budget.ts";
+import { deliverSubagentIntercomMessageEvent } from "../../intercom/result-intercom.ts";
+import { ensureArtifactsDir, getArtifactsDir } from "../../shared/artifacts.ts";
+import { normalizeChildSpec } from "../../shared/child-spec.ts";
+import { createForkContextResolver, forkedChildRequiresThinkingOff } from "../../shared/fork-context.ts";
+import { type ModelInfo, toModelInfo } from "../../shared/model-info.ts";
+import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
+import {
+	getStepAgents,
+	isDynamicParallelStep,
+	isParallelStep,
+	type MaterializedChainStep,
+	type MaterializedSequentialStep,
+	resolveStepBehavior,
+	type SequentialStep,
+} from "../../shared/settings.ts";
+import {
+	type AgentProgress,
+	type ArtifactConfig,
+	type ArtifactPaths,
+	ASYNC_DIR,
+	type ChildRuntimeConfig,
+	type ChildSpec,
+	checkSubagentDepth,
+	DEFAULT_ARTIFACT_CONFIG,
+	DEFAULT_FORK_PREAMBLE,
+	type Details,
+	type ExtensionConfig,
+	RESULTS_DIR,
+	resolveChildMaxSubagentDepth,
+	resolveCurrentMaxSubagentDepth,
+	resolveMaxSubagentSpawnsPerSession,
+	resolveTopLevelParallelConcurrency,
+	resolveTopLevelParallelMaxTasks,
+	type SingleResult,
+	SUBAGENT_ACTIONS,
+	type SubagentRunMode,
+	type SubagentState,
+	wrapForkTask,
+} from "../../shared/types.ts";
+import {
+	compactForegroundDetails,
+	getAgentDir,
+	getSingleResultOutput,
+	readStatus,
+	resolveChildCwd,
+	sumResultsCost,
+	sumResultsUsage,
+} from "../../shared/utils.ts";
+import { handleWatchdogToolAction, WATCHDOG_TOOL_ACTIONS } from "../../watchdog/tool-actions.ts";
+import {
+	executeAsyncChain,
+	executeAsyncSingle,
+	formatAsyncStartedMessage,
+	isAsyncAvailable,
+} from "../background/async-execution.ts";
+import {
+	buildRevivedAsyncTask,
+	interruptLiveAsyncResumeTarget,
+	resolveAsyncResumeTarget,
+	resolveAsyncRunLocation,
+} from "../background/async-resume.ts";
+import { resolveAsyncRootResultPath } from "../background/chain-root-attachment.ts";
+import { type ResolvedSubagentRunId, resolveSubagentRunId } from "../background/run-id-resolver.ts";
+import { inspectSubagentStatus } from "../background/run-status.ts";
+import { remainingSteeringRecoveryLimits } from "../background/steering.ts";
+import { subagentLaunchRunsAsync } from "../background/top-level-async.ts";
+import { restorePersistedAcceptance, validateExecutionAcceptance } from "../shared/acceptance.ts";
+import {
+	buildModelCandidates,
+	captureModelSelection,
+	resolveEffectiveSubagentModel,
+	resolveExecutableChildModel,
+} from "../shared/model-fallback.ts";
+import {
+	attachRootChildrenToSteps,
+	createNestedRoute,
+	resolveInheritedNestedRouteFromEnv,
+	resolveNestedParentAddressFromEnv,
+	updateForegroundNestedProjection,
+	writeNestedEvent,
+} from "../shared/nested-events.ts";
+import { recordRun } from "../shared/run-history.ts";
 import {
 	finalizeSingleOutput,
 	injectSingleOutputInstruction,
@@ -60,107 +106,62 @@ import {
 	resolveSingleOutputPath,
 	validateFileOnlyOutputMode,
 } from "../shared/single-output.ts";
-import {
-	compactForegroundDetails,
-	getSingleResultOutput,
-	readStatus,
-	resolveChildCwd,
-	sumResultsCost,
-	sumResultsUsage,
-} from "../../shared/utils.ts";
-import { deliverSubagentIntercomMessageEvent } from "../../intercom/result-intercom.ts";
-import {
-	buildRevivedAsyncTask,
-	interruptLiveAsyncResumeTarget,
-	resolveAsyncResumeTarget,
-	resolveAsyncRunLocation,
-} from "../background/async-resume.ts";
-import { remainingSteeringRecoveryLimits } from "../background/steering.ts";
-import { steerAsyncRun } from "./async-steering-action.ts";
-import { resolveAsyncRootResultPath } from "../background/chain-root-attachment.ts";
-import {
-	attachRootChildrenToSteps,
-	createNestedRoute,
-	resolveInheritedNestedRouteFromEnv,
-	resolveNestedParentAddressFromEnv,
-	updateForegroundNestedProjection,
-	writeNestedEvent,
-} from "../shared/nested-events.ts";
-import { resolveSubagentRunId, type ResolvedSubagentRunId } from "../background/run-id-resolver.ts";
-import { inspectSubagentStatus } from "../background/run-status.ts";
-import { subagentLaunchRunsAsync } from "../background/top-level-async.ts";
+import { resolveControlConfig } from "../shared/subagent-control.ts";
+import { resolveTurnBudgetConfig } from "../shared/turn-budget.ts";
 import { findWorktreeTaskCwdConflict, formatWorktreeTaskCwdConflict } from "../shared/worktree.ts";
+import { appendStepToAsyncChain, interruptAsyncRun, stopAsyncRun } from "./async-run-control.ts";
+import { steerAsyncRun } from "./async-steering-action.ts";
+import { ChainClarifyComponent, type ChainClarifyResult } from "./chain-clarify.ts";
+import { executeChain } from "./chain-execution.ts";
+import { runSync } from "./execution.ts";
 import {
-	type AgentProgress,
-	type ArtifactConfig,
-	type ArtifactPaths,
-	type Details,
-	type ExtensionConfig,
-	type SingleResult,
-	type ChildSpec,
-	type ChildRuntimeConfig,
-	type SubagentRunMode,
-	type SubagentState,
-	ASYNC_DIR,
-	DEFAULT_ARTIFACT_CONFIG,
-	DEFAULT_FORK_PREAMBLE,
-	RESULTS_DIR,
-	SUBAGENT_ACTIONS,
-	checkSubagentDepth,
-	resolveMaxSubagentSpawnsPerSession,
-	resolveTopLevelParallelConcurrency,
-	resolveTopLevelParallelMaxTasks,
-	resolveChildMaxSubagentDepth,
-	resolveCurrentMaxSubagentDepth,
-	wrapForkTask,
-} from "../../shared/types.ts";
-import { appendStepToAsyncChain, stopAsyncRun, interruptAsyncRun } from "./async-run-control.ts";
-import {
-	resolveToolBudget,
-	resolveEffectiveToolBudget,
-	toExecutionErrorResult,
-	normalizeRepeatedParallelCounts,
 	buildRequestedModeError,
 	internalizePromptDrivenChildren,
+	normalizeRepeatedParallelCounts,
+	resolveEffectiveToolBudget,
 	resolveForegroundTimeout,
-	validateExecutionInput,
+	resolveToolBudget,
+	toExecutionErrorResult,
 	validateExecutionChainBindings,
+	validateExecutionInput,
 } from "./execution-input.ts";
 import type {
-	ExecutorDeps,
-	SubagentParamsLike,
 	ExecutionContextData,
+	ExecutorDeps,
 	ForkSessionFileForTask,
 	ForkThinkingOverrideForTask,
+	SubagentParamsLike,
 } from "./executor-types.ts";
 import { createForegroundControlNotifier, maybeBuildForegroundIntercomReceipt } from "./foreground-notifications.ts";
 import {
-	updateRememberedForegroundChild,
-	rememberForegroundRun,
-	getForegroundControl,
 	foregroundStatusResult,
+	getForegroundControl,
+	rememberForegroundRun,
+	updateRememberedForegroundChild,
 } from "./foreground-run-registry.ts";
 import {
-	resolveExplicitContextPolicy,
-	wrapChainTasksForFork,
-	shouldForkAgent,
 	collectChainSessionFiles,
 	collectChainThinkingOverrides,
-	resolveAgentDefaultContextPolicy,
 	preflightForkSessionsForStaticTasks,
+	resolveAgentDefaultContextPolicy,
+	resolveExplicitContextPolicy,
+	shouldForkAgent,
 	withForkContext,
 	withForkThinkingNotes,
+	wrapChainTasksForFork,
 } from "./fork-policy.ts";
 import {
-	type NoRecordedChildConfig,
-	type NestedResumeSourceTarget,
-	nestedResolutionScopeForExecutor,
-	resumeLiveNestedRun,
-	resolveNestedResumeTarget,
-	steerNestedRun,
 	interruptNestedRun,
+	type NestedResumeSourceTarget,
+	type NoRecordedChildConfig,
+	nestedResolutionScopeForExecutor,
+	resolveNestedResumeTarget,
+	resumeLiveNestedRun,
+	steerNestedRun,
 } from "./nested-run-control.ts";
 import { buildParallelModeError, buildParallelWorktreeTaskCwdError, runParallelPath } from "./parallel-run.ts";
+import { resolveSubagentRequestParams } from "./request-params.ts";
+
 export type { SubagentParamsLike } from "./executor-types.ts";
 
 const MUTATING_MANAGEMENT_ACTIONS = new Set(["create", "update", "delete", "eject", "disable", "enable", "reset"]);
@@ -1403,7 +1404,7 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 	const availableModels: ModelInfo[] = ctx.modelRegistry.getAvailable().map(toModelInfo);
 	let task = params.task ?? "";
 	const modelSelection = captureModelSelection({ model: params.model, tier: params.tier });
-	let modelOverride: string | undefined = resolveExecutableChildModel({
+	const modelOverride: string | undefined = resolveExecutableChildModel({
 		modelSelection,
 		model: params.model,
 		tier: params.tier,

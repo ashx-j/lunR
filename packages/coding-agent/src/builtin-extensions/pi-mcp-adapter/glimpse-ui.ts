@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { join, dirname } from "node:path";
-import { platform } from "node:os";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
+import { platform } from "node:os";
+import { dirname, join } from "node:path";
 
 let glimpseAvailable: boolean | null = null;
 let resolvedBinaryPath: string | null = null;

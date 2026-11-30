@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getAgentDir } from "../../config.ts";
 import { Type } from "typebox";
+import { getAgentDir } from "../../config.ts";
 import { notify } from "./notifications.ts";
 
 export interface ToolManagerDeps {

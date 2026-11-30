@@ -4,23 +4,23 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { formatDuration, formatModelSelection, formatTokens, shortenPath } from "../../shared/formatters.ts";
 import { formatActivityLabel } from "../../shared/status-format.ts";
 import {
-	ASYNC_DIR,
-	RESULTS_DIR,
 	type ActivityState,
+	ASYNC_DIR,
 	type AsyncJobStep,
 	type AsyncStatus,
 	type Details,
 	type NestedRunSummary,
+	RESULTS_DIR,
 	type SubagentRunMode,
 	type SubagentState,
 } from "../../shared/types.ts";
 import { readStatus } from "../../shared/utils.ts";
 import { formatNestedRunStatusLines } from "../shared/nested-render.ts";
 import {
+	type AsyncRunSummary,
 	formatAsyncRunOutputPath,
 	formatAsyncRunProgressLabel,
 	listAsyncRuns,
-	type AsyncRunSummary,
 } from "./async-status.ts";
 
 const DEFAULT_TRANSCRIPT_LINES = 80;

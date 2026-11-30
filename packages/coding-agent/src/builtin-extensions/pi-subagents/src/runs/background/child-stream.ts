@@ -3,30 +3,30 @@
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import type { Message } from "@earendil-works/pi-ai";
-import type { ChildTranscriptWriter } from "../../shared/child-transcript.ts";
-import { getPiSpawnCommand } from "../shared/pi-spawn.ts";
-import { type Usage, type TurnBudgetState, type ToolBudgetState, getSubagentDepthEnv } from "../../shared/types.ts";
-import { trySignalChild, attachPostExitStdioGuard } from "../../shared/post-exit-stdio-guard.ts";
-import { extractToolArgsPreview, extractTextFromContent, getFinalOutput } from "../../shared/utils.ts";
-import { isMutatingTool } from "../shared/long-running-guard.ts";
-import {
-	type ProtocolOutputLimit,
-	createBoundedByteTail,
-	type ChildLifecycleAction,
-	projectChildLifecycle,
-	formatProtocolOutputLimit,
-	createBoundedLineReader,
-	MAX_CHILD_STDERR_BYTES,
-} from "../shared/child-protocol.ts";
 import { createChildEventDecoder } from "../../../../../core/subagent-event-transport.ts";
+import type { ChildTranscriptWriter } from "../../shared/child-transcript.ts";
+import { attachPostExitStdioGuard, trySignalChild } from "../../shared/post-exit-stdio-guard.ts";
+import { getSubagentDepthEnv, type ToolBudgetState, type TurnBudgetState, type Usage } from "../../shared/types.ts";
+import { extractTextFromContent, extractToolArgsPreview, getFinalOutput } from "../../shared/utils.ts";
 import {
-	type ChildWatchdogStateSnapshot,
-	decodeChildWatchdogConfig,
-	CHILD_WATCHDOG_CONFIG_ENV,
-	isChildWatchdogStatusEvent,
 	acceptChildWatchdogEvent,
+	CHILD_WATCHDOG_CONFIG_ENV,
+	type ChildWatchdogStateSnapshot,
 	childWatchdogIsActive,
+	decodeChildWatchdogConfig,
+	isChildWatchdogStatusEvent,
 } from "../../watchdog/child-status.ts";
+import {
+	type ChildLifecycleAction,
+	createBoundedByteTail,
+	createBoundedLineReader,
+	formatProtocolOutputLimit,
+	MAX_CHILD_STDERR_BYTES,
+	type ProtocolOutputLimit,
+	projectChildLifecycle,
+} from "../shared/child-protocol.ts";
+import { isMutatingTool } from "../shared/long-running-guard.ts";
+import { getPiSpawnCommand } from "../shared/pi-spawn.ts";
 import { emptyUsage } from "./attempt-usage.ts";
 import { appendDiagnosticJsonl } from "./runner-event-log.ts";
 

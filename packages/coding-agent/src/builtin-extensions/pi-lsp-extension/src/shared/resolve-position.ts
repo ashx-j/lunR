@@ -5,12 +5,12 @@
  * to allow the LLM to pass a symbol name instead of exact line/character.
  */
 
+import { readFile } from "node:fs/promises";
 import type { DocumentSymbol, SymbolInformation } from "vscode-languageserver-protocol";
 import type { LspManager } from "../lsp-manager.js";
 import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 import { extractSymbols, type SymbolInfo } from "../tree-sitter/symbol-extractor.js";
 import { getLanguageIdFromPath } from "./language-map.js";
-import { readFile } from "node:fs/promises";
 
 export interface ResolvedPosition {
 	line: number; // 1-indexed (tool convention)

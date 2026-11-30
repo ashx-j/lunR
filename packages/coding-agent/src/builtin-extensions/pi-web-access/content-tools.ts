@@ -1,23 +1,23 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import type { ExtractedContent } from "./extract.ts";
+import {
+	GroupedCallText,
+	toolGroupTree,
+	toolStatusDotFromContext,
+} from "../../modes/interactive/tool-renderers/render-utils.ts";
 import { contentPage } from "./content-page.ts";
+import type { ExtractedContent } from "./extract.ts";
 import { normalizeFetchContentParams } from "./fetch-params.ts";
-import { generateId, type QueryResultData, type StoredSearchData } from "./storage.ts";
 import { loadExtract } from "./lazy.ts";
-import { buildSearchErrorPlan } from "./render-search-error.ts";
 import {
 	collectFetchUrls,
 	formatFetchCallTitle,
 	formatFetchChrome,
 	formatFetchDetail,
 } from "./render-search-chrome.ts";
-import {
-	GroupedCallText,
-	toolGroupTree,
-	toolStatusDotFromContext,
-} from "../../modes/interactive/tool-renderers/render-utils.ts";
+import { buildSearchErrorPlan } from "./render-search-error.ts";
+import { generateId, type QueryResultData, type StoredSearchData } from "./storage.ts";
 import {
 	type FetchContentDetails,
 	formatFullResults,

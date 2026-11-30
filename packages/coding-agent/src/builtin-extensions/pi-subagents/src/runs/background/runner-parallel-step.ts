@@ -1,15 +1,15 @@
 // Runs a parallel group step of a background run, optionally in git worktrees, and records each task's status, events and result.
 import * as path from "node:path";
-import { steerAcksDir, steerCapabilityPath, stepSteerInboxDir } from "./control-channel.ts";
-import { buildControlEvent } from "../shared/subagent-control.ts";
+import { resolveEffectiveThinking } from "../../shared/model-info.ts";
+import { outputEntryFromAsyncResult } from "../shared/chain-outputs.ts";
 import {
-	type BuiltRunnerSubagentStep as SubagentStep,
-	type BuiltRunnerStep as RunnerStep,
-	mapConcurrent,
 	aggregateParallelOutputs,
 	MAX_PARALLEL_CONCURRENCY,
+	mapConcurrent,
+	type BuiltRunnerStep as RunnerStep,
+	type BuiltRunnerSubagentStep as SubagentStep,
 } from "../shared/parallel-utils.ts";
-import { outputEntryFromAsyncResult } from "../shared/chain-outputs.ts";
+import { buildControlEvent } from "../shared/subagent-control.ts";
 import {
 	cleanupWorktrees,
 	createWorktrees,
@@ -17,18 +17,15 @@ import {
 	formatWorktreeTaskCwdConflict,
 	type WorktreeSetup,
 } from "../shared/worktree.ts";
-import { resolveEffectiveThinking } from "../../shared/model-info.ts";
 import { tokenUsageFromAttempts } from "./attempt-usage.ts";
+import { steerAcksDir, steerCapabilityPath, stepSteerInboxDir } from "./control-channel.ts";
 import {
-	markParallelGroupSetupFailure,
+	appendParallelWorktreeSummary,
 	ensureParallelProgressFile,
 	markParallelGroupRunning,
+	markParallelGroupSetupFailure,
 	prepareParallelTaskRun,
-	appendParallelWorktreeSummary,
 } from "./parallel-group-status.ts";
-import { runSingleStep } from "./runner-single-step.ts";
-import { resetStepLiveDetail } from "./runner-status.ts";
-import { appendJsonl } from "./runner-event-log.ts";
 import { appendControlEvent, updateStepFromChildEvent, updateStepModel } from "./runner-child-events.ts";
 import {
 	registerStepInterrupt,
@@ -36,15 +33,18 @@ import {
 	registerStepTimeout,
 	registerStepTurnBudgetAbort,
 } from "./runner-control.ts";
-import { flushPendingStepSteers } from "./runner-steering.ts";
+import { appendJsonl } from "./runner-event-log.ts";
+import { runSingleStep } from "./runner-single-step.ts";
 import {
 	type ParallelTaskResult,
-	type RunState,
 	pausedStepResult,
+	type RunState,
 	stoppedStepResult,
 	timedOutStepResult,
 	writeStatusPayload,
 } from "./runner-state.ts";
+import { resetStepLiveDetail } from "./runner-status.ts";
+import { flushPendingStepSteers } from "./runner-steering.ts";
 
 type ParallelGroupStep = Extract<RunnerStep, { parallel: SubagentStep[] }>;
 

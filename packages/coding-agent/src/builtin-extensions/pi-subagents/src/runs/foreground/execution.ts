@@ -5,37 +5,27 @@ import { parseSessionRequests, parseSessionUsage, sessionUsageDelta } from "../.
 
 import { existsSync } from "node:fs";
 import type { Message } from "@earendil-works/pi-ai";
-import type { ChildSpec } from "../../shared/types.ts";
-import { childRowLabel } from "../../shared/types.ts";
-import { ensureArtifactsDir, getArtifactPaths, writeArtifact, writeMetadata } from "../../shared/artifacts.ts";
-import { createChildTranscriptWriter, type ChildTranscriptWriter } from "../../shared/child-transcript.ts";
-import {
-	type ArtifactPaths,
-	type ModelAttempt,
-	type RunSyncOptions,
-	type SingleResult,
-	type Usage,
-	DEFAULT_MAX_OUTPUT,
-	type AcceptanceLedger,
-	type ResolvedAcceptanceConfig,
-	truncateOutput,
-} from "../../shared/types.ts";
-import { buildSkillInjection, resolveSkillsWithFallback } from "../../agents/skills.ts";
-import { normalizeSkillInput } from "../../agents/skills.ts";
-import { cleanupTempDir } from "../shared/pi-args.ts";
 import {
 	READ_ONLY_WRITE_SPAWN_ERROR,
 	resolveChildPermissions,
 	snapshotParentPermissionMode,
 } from "../../../../../core/subagent-permission-inherit.ts";
+import { buildSkillInjection, normalizeSkillInput, resolveSkillsWithFallback } from "../../agents/skills.ts";
+import { ensureArtifactsDir, getArtifactPaths, writeArtifact, writeMetadata } from "../../shared/artifacts.ts";
+import { type ChildTranscriptWriter, createChildTranscriptWriter } from "../../shared/child-transcript.ts";
+import type { ChildSpec } from "../../shared/types.ts";
 import {
-	captureSingleOutputSnapshot,
-	extractChildWrittenOutput,
-	injectOutputPathSystemPrompt,
-	outputTargetError,
-	validateFileOnlyOutputMode,
-} from "../shared/single-output.ts";
-import { buildModelCandidates, formatModelAttemptNote, isRetryableModelFailure } from "../shared/model-fallback.ts";
+	type AcceptanceLedger,
+	type ArtifactPaths,
+	childRowLabel,
+	DEFAULT_MAX_OUTPUT,
+	type ModelAttempt,
+	type ResolvedAcceptanceConfig,
+	type RunSyncOptions,
+	type SingleResult,
+	truncateOutput,
+	type Usage,
+} from "../../shared/types.ts";
 import {
 	acceptanceFailureMessage,
 	buildSkippedAcceptanceLedger,
@@ -44,6 +34,17 @@ import {
 	resolveEffectiveAcceptance,
 	stripAcceptanceReport,
 } from "../shared/acceptance.ts";
+import { buildModelCandidates, formatModelAttemptNote, isRetryableModelFailure } from "../shared/model-fallback.ts";
+import { cleanupTempDir } from "../shared/pi-args.ts";
+import {
+	captureSingleOutputSnapshot,
+	extractChildWrittenOutput,
+	injectOutputPathSystemPrompt,
+	outputTargetError,
+	validateFileOnlyOutputMode,
+} from "../shared/single-output.ts";
+import { finalizeAttempt } from "./attempt-finalize.ts";
+import { runChildProcess } from "./attempt-process.ts";
 import {
 	type AttemptShared,
 	acceptanceOutputByResult,
@@ -51,8 +52,6 @@ import {
 	createAttemptState,
 	emptyUsage,
 } from "./attempt-state.ts";
-import { runChildProcess } from "./attempt-process.ts";
-import { finalizeAttempt } from "./attempt-finalize.ts";
 
 function sumUsage(target: Required<Usage>, source: Usage): void {
 	target.input += source.input;

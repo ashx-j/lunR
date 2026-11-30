@@ -417,7 +417,7 @@ function maybeReadSkillDescription(filePath: string): string | undefined {
 		const frontmatter = normalized.slice(3, endIndex).trim();
 		const match = frontmatter.match(/^description:\s*(.+)$/m);
 		if (!match) return undefined;
-		return match[1]?.trim().replace(/^['\"]|['\"]$/g, "");
+		return match[1]?.trim().replace(/^['"]|['"]$/g, "");
 	} catch {
 		// Description parsing is best-effort metadata extraction.
 		return undefined;

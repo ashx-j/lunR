@@ -4,10 +4,10 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ModelSelection, Usage, SingleResult } from "./types.ts";
+import { splitKnownThinkingSuffix, THINKING_LEVELS } from "./model-info.ts";
 import type { ChainStep } from "./settings.ts";
 import { isDynamicParallelStep, isParallelStep } from "./settings.ts";
-import { splitKnownThinkingSuffix, THINKING_LEVELS } from "./model-info.ts";
+import type { ModelSelection, SingleResult, Usage } from "./types.ts";
 
 /**
  * Format token count with k suffix for large numbers

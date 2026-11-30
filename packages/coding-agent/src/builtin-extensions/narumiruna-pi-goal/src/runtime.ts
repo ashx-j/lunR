@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isContextOverflow, type AssistantMessage as PiAssistantMessage, type Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { enterGoalAuto, leaveGoalAuto } from "../../../core/permission-mode-control.js";
 import {
 	assistantUsageTokens,
 	checkpointGoalActiveTime,
@@ -17,7 +18,6 @@ import {
 } from "./persistence.js";
 import { buildContinuePrompt, type GoalStatus } from "./prompts.js";
 import { DEFAULT_GOAL_SETTINGS, type GoalSettings } from "./settings.js";
-import { enterGoalAuto, leaveGoalAuto } from "../../../core/permission-mode-control.js";
 
 export type AgentStopReason = "stop" | "length" | "toolUse" | "error" | "aborted";
 

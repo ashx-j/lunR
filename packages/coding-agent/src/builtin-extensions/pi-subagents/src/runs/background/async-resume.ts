@@ -1,18 +1,18 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
+import { validateChildDescription } from "../../shared/child-spec.ts";
 import {
 	ASYNC_DIR,
-	RESULTS_DIR,
-	isSupportedSubagentLifecycleVersion,
-	UNSUPPORTED_SUBAGENT_LIFECYCLE_MESSAGE,
 	type AsyncStatus,
 	type ChildPermission,
+	isSupportedSubagentLifecycleVersion,
 	type ModelSelection,
+	RESULTS_DIR,
 	type SteeringRecoveryDescriptor,
 	type SubagentState,
+	UNSUPPORTED_SUBAGENT_LIFECYCLE_MESSAGE,
 } from "../../shared/types.ts";
-import { validateChildDescription } from "../../shared/child-spec.ts";
-import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
 import { validatePersistedAcceptance } from "../shared/acceptance.ts";
 import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
 import { resolveTurnBudgetConfig } from "../shared/turn-budget.ts";

@@ -1,10 +1,9 @@
 // Runs the child process of one foreground model attempt to its exit: intercom detach, the activity and
 // timeout timers, the stdout and stderr readers, the exit, close and error handlers, abort and interrupt.
+
+import { attachPostExitStdioGuard } from "../../shared/post-exit-stdio-guard.ts";
 import { parseSessionRequests, parseSessionUsage, sessionUsageDelta } from "../../shared/session-tokens.ts";
 import { INTERCOM_DETACH_REQUEST_EVENT, INTERCOM_DETACH_RESPONSE_EVENT } from "../../shared/types.ts";
-import { attachPostExitStdioGuard } from "../../shared/post-exit-stdio-guard.ts";
-import { cleanupTempDir } from "../shared/pi-args.ts";
-import { readChildToolDiagnosticError } from "../shared/tool-availability.ts";
 import {
 	createBoundedByteTail,
 	createBoundedLineReader,
@@ -12,7 +11,8 @@ import {
 	MAX_CHILD_STDERR_BYTES,
 	type ProtocolOutputLimit,
 } from "../shared/child-protocol.ts";
-import type { AttemptState } from "./attempt-state.ts";
+import { cleanupTempDir } from "../shared/pi-args.ts";
+import { readChildToolDiagnosticError } from "../shared/tool-availability.ts";
 import {
 	clearCancellationTimers,
 	clearFinalDrainTimers,
@@ -27,6 +27,7 @@ import {
 } from "./attempt-child.ts";
 import { processLine, updateActivityState } from "./attempt-child-events.ts";
 import { recoverDetachedResult } from "./attempt-finalize.ts";
+import type { AttemptState } from "./attempt-state.ts";
 
 /** Spawns the attempt's child and resolves with its exit code, -2 when it detached for intercom. */
 export function runChildProcess(attempt: AttemptState): Promise<number> {

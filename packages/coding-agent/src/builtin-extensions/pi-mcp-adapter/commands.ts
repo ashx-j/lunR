@@ -1,6 +1,4 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { McpExtensionState } from "./state.ts";
-import type { McpAuthResult, McpConfig, ServerEntry, McpPanelCallbacks, McpPanelResult, ImportKind } from "./types.ts";
 import {
 	ensureCompatibilityImports,
 	getMcpDiscoverySummary,
@@ -12,16 +10,18 @@ import {
 	writeSharedServerEntry,
 	writeStarterProjectConfig,
 } from "./config.ts";
-import { lazyConnect, updateMetadataCache, updateStatusBar, getFailureAgeSeconds } from "./init.ts";
-import { loadMetadataCache } from "./metadata-cache.ts";
-import { buildToolMetadata } from "./tool-metadata.ts";
-import { supportsOAuth, type McpAuthFlow } from "./mcp-auth-flow.ts";
+import { getFailureAgeSeconds, lazyConnect, updateMetadataCache, updateStatusBar } from "./init.ts";
 import { getAuthForUrl } from "./mcp-auth.ts";
+import { type McpAuthFlow, supportsOAuth } from "./mcp-auth-flow.ts";
+import { loadMetadataCache } from "./metadata-cache.ts";
 import {
 	loadOnboardingState,
-	markSetupCompleted as persistSetupCompleted,
 	markSharedConfigHintShown,
+	markSetupCompleted as persistSetupCompleted,
 } from "./onboarding-state.ts";
+import type { McpExtensionState } from "./state.ts";
+import { buildToolMetadata } from "./tool-metadata.ts";
+import type { ImportKind, McpAuthResult, McpConfig, McpPanelCallbacks, McpPanelResult, ServerEntry } from "./types.ts";
 import { openPath } from "./utils.ts";
 
 export async function showStatus(state: McpExtensionState, ctx: ExtensionContext): Promise<void> {

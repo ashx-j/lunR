@@ -1,21 +1,22 @@
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { writeAtomicJson } from "../../shared/atomic-json.ts";
 import {
 	ASYNC_DIR,
-	RESULTS_DIR,
-	TEMP_ROOT_DIR,
 	type AsyncJobState,
 	type AsyncStatus,
 	type NestedRouteInfo,
-	type TurnBudgetState,
-	type NestedRunSummary,
 	type NestedRunState,
+	type NestedRunSummary,
 	type NestedStepSummary,
+	RESULTS_DIR,
 	type SubagentRunMode,
 	type SubagentState,
+	TEMP_ROOT_DIR,
+	type TurnBudgetState,
 } from "../../shared/types.ts";
-import { isSafeNestedPathId, parseNestedPathEnv, sanitizeNestedPath, type NestedPathEntry } from "./nested-path.ts";
+import { isSafeNestedPathId, type NestedPathEntry, parseNestedPathEnv, sanitizeNestedPath } from "./nested-path.ts";
 import {
 	SUBAGENT_PARENT_CAPABILITY_TOKEN_ENV,
 	SUBAGENT_PARENT_CHILD_INDEX_ENV,
@@ -26,7 +27,6 @@ import {
 	SUBAGENT_PARENT_ROOT_RUN_ID_ENV,
 	SUBAGENT_PARENT_RUN_ID_ENV,
 } from "./pi-args.ts";
-import { writeAtomicJson } from "../../shared/atomic-json.ts";
 
 export const NESTED_EVENTS_DIR = path.join(TEMP_ROOT_DIR, "nested-subagent-events");
 const ROUTE_FILE = "route.json";
@@ -516,9 +516,7 @@ export function findNestedRouteForRootId(rootRunId: string): NestedRoute | undef
 			};
 			validateRouteShape(route);
 			return route;
-		} catch {
-			continue;
-		}
+		} catch {}
 	}
 	return undefined;
 }
@@ -555,9 +553,7 @@ export function buildNestedRouteIndex(): Map<string, NestedRoute> {
 			};
 			validateRouteShape(route);
 			index.set(metadata.rootRunId, route);
-		} catch {
-			continue;
-		}
+		} catch {}
 	}
 	return index;
 }
@@ -657,9 +653,7 @@ function listNestedRoutes(): NestedRoute[] {
 			};
 			validateRouteShape(route);
 			routes.push(route);
-		} catch {
-			continue;
-		}
+		} catch {}
 	}
 	return routes;
 }
@@ -677,9 +671,7 @@ export function findNestedRunMatchesById(
 				if (options.prefix ? run.id.startsWith(id) : run.id === id)
 					matches.push({ rootRunId: route.rootRunId, route, run });
 			}
-		} catch {
-			continue;
-		}
+		} catch {}
 	}
 	return matches;
 }
@@ -877,9 +869,7 @@ export function readNestedControlRequests(
 			if (!stat.isFile() || stat.size > MAX_EVENT_BYTES) continue;
 			const request = parseControlRequest(fs.readFileSync(filePath, "utf-8"), route);
 			if (request) requests.push({ ...request, filePath });
-		} catch {
-			continue;
-		}
+		} catch {}
 	}
 	return requests;
 }
@@ -926,9 +916,7 @@ export function readNestedControlResults(route: NestedRoute): NestedControlResul
 				const result = parseControlResult(line, route);
 				if (result) results.push(result);
 			}
-		} catch {
-			continue;
-		}
+		} catch {}
 	}
 	return results;
 }

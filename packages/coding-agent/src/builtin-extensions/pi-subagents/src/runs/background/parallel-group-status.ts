@@ -1,12 +1,12 @@
 // Status, events and progress files for a parallel group in an async run: setup failure, start, task prep and the worktree summary.
 import * as path from "node:path";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
+import { writeInitialProgressFile } from "../../shared/settings.ts";
 import type {
 	BuiltRunnerStep as RunnerStep,
 	BuiltRunnerSubagentStep as SubagentStep,
 } from "../shared/parallel-utils.ts";
-import { type WorktreeSetup, diffWorktrees, formatWorktreeDiffSummary } from "../shared/worktree.ts";
-import { writeInitialProgressFile } from "../../shared/settings.ts";
+import { diffWorktrees, formatWorktreeDiffSummary, type WorktreeSetup } from "../shared/worktree.ts";
 import { appendJsonl } from "./runner-event-log.ts";
 import type { RunnerStatusPayload, StepResult } from "./runner-status.ts";
 

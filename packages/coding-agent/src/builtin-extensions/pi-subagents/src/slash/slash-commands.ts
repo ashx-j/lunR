@@ -1,27 +1,42 @@
-import { getPromptTemplateChains } from "../../../../core/prompt-chain-bridge.ts";
-import { collectUsageRequests, totalRequestUsage, collectChildUsage } from "../../../../core/usage-accounting.ts";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type Component, Key, matchesKey, type TUI } from "@earendil-works/pi-tui";
+import { getPromptTemplateChains } from "../../../../core/prompt-chain-bridge.ts";
+import { collectChildUsage, collectUsageRequests, totalRequestUsage } from "../../../../core/usage-accounting.ts";
 import { keyText } from "../../../../modes/interactive/components/keybinding-hints.ts";
-import { Key, matchesKey, type Component, type TUI } from "@earendil-works/pi-tui";
-import type { SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
-import type { ChainStep } from "../shared/settings.ts";
-import { formatTokens, shortenPath } from "../shared/formatters.ts";
-import { listAsyncRuns, formatAsyncRunProgressLabel, type AsyncRunSummary } from "../runs/background/async-status.ts";
+import { type AsyncRunSummary, formatAsyncRunProgressLabel, listAsyncRuns } from "../runs/background/async-status.ts";
 import { scheduledRunStorePath } from "../runs/background/scheduled-runs.ts";
+import type { SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
+import { validateAcceptanceInput } from "../runs/shared/acceptance.ts";
 import { SUBAGENT_FANOUT_CHILD_ENV } from "../runs/shared/pi-args.ts";
 import { assertJsonSchemaObject } from "../runs/shared/structured-output.ts";
-import { validateAcceptanceInput } from "../runs/shared/acceptance.ts";
-import type { SlashSubagentResponse, SlashSubagentUpdate } from "./slash-bridge.ts";
+import { formatTokens, shortenPath } from "../shared/formatters.ts";
+import type { ChainStep } from "../shared/settings.ts";
+import {
+	ASYNC_DIR,
+	type Details,
+	type JsonSchemaObject,
+	type SingleResult,
+	SLASH_RESULT_TYPE,
+	SLASH_SUBAGENT_CANCEL_EVENT,
+	SLASH_SUBAGENT_REQUEST_EVENT,
+	SLASH_SUBAGENT_RESPONSE_EVENT,
+	SLASH_SUBAGENT_STARTED_EVENT,
+	SLASH_SUBAGENT_UPDATE_EVENT,
+	SLASH_TEXT_RESULT_TYPE,
+	type SubagentState,
+	type Usage,
+} from "../shared/types.ts";
+import { openSubagentFleet } from "../tui/fleet.ts";
 import {
 	chooseChainRoute,
 	discoverPromptWorkflows,
 	registerPromptWorkflowCommands,
 	runWorkflowChain,
 } from "./prompt-workflows.ts";
-import { openSubagentFleet } from "../tui/fleet.ts";
+import type { SlashSubagentResponse, SlashSubagentUpdate } from "./slash-bridge.ts";
 import {
 	applySlashUpdate,
 	buildSlashInitialResult,
@@ -29,21 +44,6 @@ import {
 	finalizeSlashResult,
 	resolveSlashMessageDetails,
 } from "./slash-live-state.ts";
-import {
-	SLASH_RESULT_TYPE,
-	SLASH_TEXT_RESULT_TYPE,
-	SLASH_SUBAGENT_CANCEL_EVENT,
-	SLASH_SUBAGENT_REQUEST_EVENT,
-	SLASH_SUBAGENT_RESPONSE_EVENT,
-	SLASH_SUBAGENT_STARTED_EVENT,
-	SLASH_SUBAGENT_UPDATE_EVENT,
-	ASYNC_DIR,
-	type Details,
-	type JsonSchemaObject,
-	type SingleResult,
-	type SubagentState,
-	type Usage,
-} from "../shared/types.ts";
 
 interface InlineConfig {
 	output?: string | false;

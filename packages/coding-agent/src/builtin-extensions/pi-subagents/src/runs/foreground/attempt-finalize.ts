@@ -2,14 +2,14 @@
 // empty-output checks, structured output, the completion guard, the output file and the final update.
 // Also builds the late result of a child that exited after it detached for intercom.
 import { existsSync } from "node:fs";
-import { buildControlEvent } from "../shared/subagent-control.ts";
-import { getFinalOutput, detectSubagentError } from "../../shared/utils.ts";
 import { writeArtifact } from "../../shared/artifacts.ts";
 import type { SingleResult } from "../../shared/types.ts";
-import { evaluateCompletionMutationGuard } from "../shared/completion-guard.ts";
-import { readStructuredOutput } from "../shared/structured-output.ts";
-import { formatSavedOutputReference, resolveSingleOutput } from "../shared/single-output.ts";
+import { detectSubagentError, getFinalOutput } from "../../shared/utils.ts";
 import { stripAcceptanceReport } from "../shared/acceptance.ts";
+import { evaluateCompletionMutationGuard } from "../shared/completion-guard.ts";
+import { formatSavedOutputReference, resolveSingleOutput } from "../shared/single-output.ts";
+import { readStructuredOutput } from "../shared/structured-output.ts";
+import { buildControlEvent } from "../shared/subagent-control.ts";
 import { formatTurnBudgetOutput, turnBudgetExceededMessage, turnBudgetSoftNote } from "../shared/turn-budget.ts";
 import {
 	type AttemptState,

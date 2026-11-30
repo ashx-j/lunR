@@ -8,25 +8,24 @@
 import type { AddClientAuthentication, OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import type {
-	OAuthClientMetadata,
-	OAuthTokens,
 	OAuthClientInformation,
 	OAuthClientInformationFull,
+	OAuthClientMetadata,
+	OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { throwIfAborted } from "./abort.ts";
 import {
-	getAuthForUrl,
-	updateTokens,
-	updateClientInfo,
-	updateCodeVerifier,
-	updateOAuthState,
 	clearAllCredentials,
 	clearClientInfo,
 	clearTokens,
-	type StoredTokens,
+	getAuthForUrl,
 	type StoredClientInfo,
+	type StoredTokens,
+	updateClientInfo,
+	updateCodeVerifier,
+	updateOAuthState,
+	updateTokens,
 } from "./mcp-auth.ts";
-
-import { throwIfAborted } from "./abort.ts";
 
 /** Temporary authorization state belongs to one flow, never the credential cache. */
 export interface McpOAuthFlowState {

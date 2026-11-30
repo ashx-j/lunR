@@ -2,24 +2,24 @@
  * lsp_symbols — List symbols in a file or search workspace symbols.
  */
 
+import { readFile } from "node:fs/promises";
+import { relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { Type } from "@sinclair/typebox";
 import {
-	SymbolKind,
 	type DocumentSymbol,
 	type SymbolInformation,
+	SymbolKind,
 	type WorkspaceSymbol,
 } from "vscode-languageserver-protocol";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { truncateHead, DEFAULT_MAX_LINES, DEFAULT_MAX_BYTES } from "../../../../core/tools/truncate.js";
-import { Text } from "@earendil-works/pi-tui";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "../../../../core/tools/truncate.js";
 import type { LspManager } from "../lsp-manager.js";
-import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
-import type { WorkspaceIndex } from "../tree-sitter/workspace-index.js";
 import { resolveProvider } from "../resolve-provider.js";
+import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 import { extractSymbols, type SymbolInfo } from "../tree-sitter/symbol-extractor.js";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
-import { relative } from "node:path";
+import type { WorkspaceIndex } from "../tree-sitter/workspace-index.js";
 
 const SYMBOL_KIND_NAMES: Record<number, string> = {
 	[SymbolKind.File]: "file",

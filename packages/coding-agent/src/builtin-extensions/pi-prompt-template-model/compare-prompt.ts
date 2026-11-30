@@ -4,18 +4,18 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import {
 	extractLineupOverrides,
-	parseCommandArgs,
-	substituteArgs,
 	type LineupOverrideAction,
+	parseCommandArgs,
 	type SubagentOverride,
+	substituteArgs,
 } from "./args.ts";
 import { waitForTurnStart } from "./extension-state.ts";
 import { selectModelCandidate } from "./model-selection.ts";
 import { notify } from "./notifications.ts";
 import { renderPromptForResolvedModel } from "./prompt-execution.ts";
-import { expandCwdPath, type DelegationLineupSlot, type PromptWithModel } from "./prompt-loader.ts";
-import { executeSubagentPromptStep, type DelegatedPromptParallelResult } from "./subagent-step.ts";
+import { type DelegationLineupSlot, expandCwdPath, type PromptWithModel } from "./prompt-loader.ts";
 import { DEFAULT_SUBAGENT_NAME } from "./subagent-runtime.ts";
+import { type DelegatedPromptParallelResult, executeSubagentPromptStep } from "./subagent-step.ts";
 
 const DEFAULT_COMPARE_REVIEWER_TASK = [
 	"Review the worker variants and produce findings only.",

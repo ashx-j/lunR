@@ -1,16 +1,22 @@
-import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
+import { existsSync } from "node:fs";
+import type { Api, AssistantMessage, Message, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Api, Model } from "@earendil-works/pi-ai";
 import { Key, matchesKey } from "@earendil-works/pi-tui";
+import type { SubagentOverride } from "./args.ts";
+import { notify } from "./notifications.ts";
 import { preparePromptExecution } from "./prompt-execution.ts";
 import type { PromptWithModel } from "./prompt-loader.ts";
-import { notify } from "./notifications.ts";
 import {
-	DEFAULT_SUBAGENT_NAME,
 	appendDelegatedLiveOutput,
 	clearDelegatedLiveState,
+	DEFAULT_SUBAGENT_NAME,
+	type DelegatedSubagentParallelResult,
+	type DelegatedSubagentRequest,
+	type DelegatedSubagentResponse,
+	type DelegatedSubagentTask,
+	type DelegatedSubagentTaskProgress,
+	type DelegatedSubagentUpdate,
 	getDelegatedLiveState,
 	PROMPT_TEMPLATE_SUBAGENT_CANCEL_EVENT,
 	PROMPT_TEMPLATE_SUBAGENT_MESSAGE_TYPE,
@@ -19,14 +25,7 @@ import {
 	PROMPT_TEMPLATE_SUBAGENT_STARTED_EVENT,
 	PROMPT_TEMPLATE_SUBAGENT_UPDATE_EVENT,
 	updateDelegatedLiveState,
-	type DelegatedSubagentParallelResult,
-	type DelegatedSubagentRequest,
-	type DelegatedSubagentResponse,
-	type DelegatedSubagentTask,
-	type DelegatedSubagentTaskProgress,
-	type DelegatedSubagentUpdate,
 } from "./subagent-runtime.ts";
-import type { SubagentOverride } from "./args.ts";
 import { createDelegatedProgressWidget, DELEGATED_WIDGET_KEY } from "./subagent-widget.ts";
 
 interface DelegatedPromptBaseOptions {
@@ -233,7 +232,7 @@ function formatParallelProgressStatus(update: DelegatedSubagentUpdate): string |
 }
 
 function hasOwn<T extends object>(value: T, key: PropertyKey): boolean {
-	return Object.prototype.hasOwnProperty.call(value, key);
+	return Object.hasOwn(value, key);
 }
 
 function sanitizeOutputLines(lines: string[] | undefined): string[] {

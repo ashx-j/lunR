@@ -1,10 +1,16 @@
 // Turns a foreground child's stdout events and idle time into the attempt's messages, usage, progress,
 // turn budget and control events.
-import { splitKnownThinkingSuffix } from "../../shared/model-info.ts";
+
 import type { Message } from "@earendil-works/pi-ai";
+import { splitKnownThinkingSuffix } from "../../shared/model-info.ts";
 import type { AgentProgress, ControlEvent } from "../../shared/types.ts";
-import { buildControlEvent, deriveActivityState } from "../shared/subagent-control.ts";
-import { extractToolArgsPreview, extractTextFromContent } from "../../shared/utils.ts";
+import { extractTextFromContent, extractToolArgsPreview } from "../../shared/utils.ts";
+import {
+	acceptChildWatchdogEvent,
+	childWatchdogIsActive,
+	isChildWatchdogStatusEvent,
+} from "../../watchdog/child-status.ts";
+import { projectChildLifecycle } from "../shared/child-protocol.ts";
 import {
 	didMutatingToolFail,
 	isMutatingTool,
@@ -15,24 +21,18 @@ import {
 	shouldEscalateMutatingFailures,
 	summarizeRecentMutatingFailures,
 } from "../shared/long-running-guard.ts";
+import { buildControlEvent, deriveActivityState } from "../shared/subagent-control.ts";
+import { toolBudgetState } from "../shared/tool-budget.ts";
 import {
 	shouldAbortForTurnBudget,
 	turnBudgetExceededMessage,
 	turnBudgetSoftNote,
 	turnBudgetState,
 } from "../shared/turn-budget.ts";
-import { toolBudgetState } from "../shared/tool-budget.ts";
-import { projectChildLifecycle } from "../shared/child-protocol.ts";
 import {
-	acceptChildWatchdogEvent,
-	childWatchdogIsActive,
-	isChildWatchdogStatusEvent,
-} from "../../watchdog/child-status.ts";
-import { appendRecentOutput, emitControlEvent } from "./attempt-state.ts";
-import {
-	type ChildRun,
 	applyChildLifecycle,
 	armWatchdogTail,
+	type ChildRun,
 	clearFinalDrainTimers,
 	clearWatchdogTailTimer,
 	fireUpdate,
@@ -40,6 +40,7 @@ import {
 	startFinalDrain,
 	updateChildWatchdogState,
 } from "./attempt-child.ts";
+import { appendRecentOutput, emitControlEvent } from "./attempt-state.ts";
 
 const mutatingFailureWindowMs = 5 * 60_000;
 

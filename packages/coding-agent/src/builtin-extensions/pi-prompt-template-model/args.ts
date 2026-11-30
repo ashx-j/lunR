@@ -298,7 +298,6 @@ export function extractSubagentOverride(argsString: string): SubagentOverrideExt
 		if (token === "--fork") {
 			tokensToRemove.push({ start: tokenStart, end: i });
 			fork = true;
-			continue;
 		}
 	}
 

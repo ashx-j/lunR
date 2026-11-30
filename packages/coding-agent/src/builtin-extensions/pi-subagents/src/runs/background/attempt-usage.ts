@@ -1,6 +1,7 @@
 // Sums a step's model attempts into usage, token and cost totals.
-import type { Usage, ModelAttempt, TokenUsage, CostSummary } from "../../shared/types.ts";
+
 import { tokenUsageFromUsage } from "../../shared/session-tokens.ts";
+import type { CostSummary, ModelAttempt, TokenUsage, Usage } from "../../shared/types.ts";
 
 export function emptyUsage(): Required<Usage> {
 	return {

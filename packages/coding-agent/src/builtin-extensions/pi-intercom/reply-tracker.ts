@@ -82,10 +82,10 @@ export class ReplyTracker {
 				return matches[0]!;
 			}
 			if (matches.length > 1) {
-				throw new Error(`Multiple pending asks from \"${options.to}\" — use the sender session ID instead.`);
+				throw new Error(`Multiple pending asks from "${options.to}" — use the sender session ID instead.`);
 			}
 			if (pending.length > 1) {
-				throw new Error(`No pending ask from \"${options.to}\"`);
+				throw new Error(`No pending ask from "${options.to}"`);
 			}
 		}
 

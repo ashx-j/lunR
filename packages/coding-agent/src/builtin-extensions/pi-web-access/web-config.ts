@@ -1,11 +1,8 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { ExtractedContent } from "./extract.ts";
-import type { SearchProvider, ResolvedSearchProvider } from "./gemini-search.ts";
-import { getWebSearchConfigDir, getWebSearchConfigPath } from "./utils.ts";
-import type { QueryResultData } from "./storage.ts";
-import type { SummaryGenerationContext } from "./summary-review.ts";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import type { ResolvedSearchProvider, SearchProvider } from "./gemini-search.ts";
 import {
 	loadBrave,
 	loadExa,
@@ -16,6 +13,9 @@ import {
 	loadTavily,
 } from "./lazy.ts";
 import { collectSearchQueries } from "./render-search-chrome.ts";
+import type { QueryResultData } from "./storage.ts";
+import type { SummaryGenerationContext } from "./summary-review.ts";
+import { getWebSearchConfigDir, getWebSearchConfigPath } from "./utils.ts";
 
 const WEB_SEARCH_CONFIG_PATH = getWebSearchConfigPath();
 

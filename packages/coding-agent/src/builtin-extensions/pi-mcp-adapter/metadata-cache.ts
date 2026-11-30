@@ -1,13 +1,14 @@
 // metadata-cache.ts - Persistent MCP metadata cache
-import { existsSync, readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
-import { getAgentPath } from "./agent-dir.ts";
-import { getAcpWorkerCachePath } from "../../modes/acp/worker-config.ts";
+
 import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import type { McpTool, McpResource, ServerEntry, ToolMetadata } from "./types.ts";
-import { formatToolName, isToolExcluded } from "./types.ts";
+import { dirname } from "node:path";
+import { getAcpWorkerCachePath } from "../../modes/acp/worker-config.ts";
+import { getAgentPath } from "./agent-dir.ts";
 import { resourceNameToToolName } from "./resource-tools.ts";
+import type { McpResource, McpTool, ServerEntry, ToolMetadata } from "./types.ts";
+import { formatToolName, isToolExcluded } from "./types.ts";
 import { extractToolUiStreamMode, interpolateEnvRecord, resolveBearerToken, resolveConfigPath } from "./utils.ts";
 
 const CACHE_VERSION = 1;
@@ -63,7 +64,7 @@ export function saveMetadataCache(cache: MetadataCache): void {
 	const dir = dirname(cachePath);
 	mkdirSync(dir, { recursive: true });
 
-	let merged: MetadataCache = { version: CACHE_VERSION, servers: {} };
+	const merged: MetadataCache = { version: CACHE_VERSION, servers: {} };
 	try {
 		if (existsSync(cachePath)) {
 			const existing = JSON.parse(readFileSync(cachePath, "utf-8")) as MetadataCache;

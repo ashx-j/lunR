@@ -5,7 +5,7 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { subagentCommunicationEnabled } from "../../../../core/settings-manager.ts";
-import { getAgentDir } from "../shared/utils.ts";
+import { stopRequestPath } from "../runs/background/control-channel.ts";
 import {
 	SUBAGENT_CHILD_AGENT_ENV,
 	SUBAGENT_CHILD_INDEX_ENV,
@@ -15,30 +15,29 @@ import {
 	SUBAGENT_SUPERVISOR_CHANNEL_DIR_ENV,
 	SUBAGENT_SUPERVISOR_SESSION_ID_ENV,
 } from "../runs/shared/pi-args.ts";
+import { writeAtomicJson } from "../shared/atomic-json.ts";
 import {
 	ASYNC_DIR,
 	INTERCOM_DETACH_REQUEST_EVENT,
+	type IntercomEventBus,
 	POLL_INTERVAL_MS,
 	SUBAGENT_CONTROL_EVENT,
-	type IntercomEventBus,
 	type SubagentState,
 } from "../shared/types.ts";
-import { writeAtomicJson } from "../shared/atomic-json.ts";
-import { askRunningAsyncChild, reconcileAsyncQuestion } from "./supervisor-ask.ts";
+import { getAgentDir, readStatus } from "../shared/utils.ts";
+import { renderCommunicationCall, renderCommunicationCard, renderCommunicationResult } from "../tui/communication.ts";
 import {
 	CHILD_DESCRIPTION_ENV,
-	SUPERVISOR_PROGRESS_TYPE,
-	SUPERVISOR_PROTOCOL_VERSION,
-	SUPERVISOR_REQUEST_TYPE,
 	legacySupervisorBody,
 	readCommunication,
 	resolveCommunicationPeer,
-	supervisorProtocolAvailable,
+	SUPERVISOR_PROGRESS_TYPE,
+	SUPERVISOR_PROTOCOL_VERSION,
+	SUPERVISOR_REQUEST_TYPE,
 	type SubagentCommunication,
+	supervisorProtocolAvailable,
 } from "./communication.ts";
-import { renderCommunicationCall, renderCommunicationCard, renderCommunicationResult } from "../tui/communication.ts";
-import { stopRequestPath } from "../runs/background/control-channel.ts";
-import { readStatus } from "../shared/utils.ts";
+import { askRunningAsyncChild, reconcileAsyncQuestion } from "./supervisor-ask.ts";
 import {
 	answerSupervisorQuestion,
 	cancelPendingSupervisorQuestionsForOwner,
@@ -58,10 +57,10 @@ import {
 	SUBAGENT_QUESTION_EVENT,
 	SUBAGENT_SUPERVISOR_ANSWER_TYPE,
 	SUPERVISOR_CHANNEL_ROOT,
-	supervisorQuestionIsTerminal,
-	supervisorQuestionPublicState,
 	type SupervisorQuestion,
 	type SupervisorQuestionOwner,
+	supervisorQuestionIsTerminal,
+	supervisorQuestionPublicState,
 } from "./supervisor-questions.ts";
 
 const REQUESTS_DIR = "requests";

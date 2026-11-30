@@ -1,9 +1,9 @@
+import { randomUUID } from "crypto";
 import { EventEmitter } from "events";
 import net from "net";
-import { randomUUID } from "crypto";
-import { writeMessage, createMessageReader } from "./framing.ts";
-import { getBrokerConnectTarget, type BrokerConnectTarget } from "./paths.ts";
-import type { SessionInfo, Message, Attachment, SessionRegistration } from "../types.ts";
+import type { Attachment, Message, SessionInfo, SessionRegistration } from "../types.ts";
+import { createMessageReader, writeMessage } from "./framing.ts";
+import { type BrokerConnectTarget, getBrokerConnectTarget } from "./paths.ts";
 
 interface SendOptions {
 	text: string;

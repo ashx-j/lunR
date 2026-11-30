@@ -1,10 +1,10 @@
-import type { DirectToolSpec, McpConfig } from "./types.ts";
-import type { MetadataCache } from "./metadata-cache.ts";
-import { isServerCacheValid } from "./metadata-cache.ts";
-import { formatToolName, isToolExcluded } from "./types.ts";
-import { resourceNameToToolName } from "./resource-tools.ts";
 import { REVIEW_FREE_TOOLS } from "../../core/auto-review.ts";
 import { READ_ONLY_TOOLS } from "../../core/permissions.ts";
+import type { MetadataCache } from "./metadata-cache.ts";
+import { isServerCacheValid } from "./metadata-cache.ts";
+import { resourceNameToToolName } from "./resource-tools.ts";
+import type { DirectToolSpec, McpConfig } from "./types.ts";
+import { formatToolName, isToolExcluded } from "./types.ts";
 
 const BUILTIN_NAMES = new Set(["read", "bash", "edit", "write", "grep", "find", "ls", "mcp"]);
 

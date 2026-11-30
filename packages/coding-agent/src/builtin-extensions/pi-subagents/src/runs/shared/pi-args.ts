@@ -2,27 +2,27 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { snapshotParentAutoReview, SUBAGENT_CHILD_AUTO_REVIEW_ENV } from "../../../../../core/auto-review.ts";
+import { SUBAGENT_CHILD_AUTO_REVIEW_ENV, snapshotParentAutoReview } from "../../../../../core/auto-review.ts";
 import { subagentCommunicationEnabled } from "../../../../../core/settings-manager.ts";
-import { getAgentDir } from "../../shared/utils.ts";
-import { encodeNestedPathEnv, parseNestedPathEnv, type NestedPathEntry } from "./nested-path.ts";
-import { resolveMcpDirectToolNames } from "./mcp-direct-tool-allowlist.ts";
-import { STRUCTURED_OUTPUT_CAPTURE_ENV, STRUCTURED_OUTPUT_SCHEMA_ENV } from "./structured-output.ts";
-import { TEMP_ROOT_DIR, type JsonSchemaObject, type ResolvedToolBudget } from "../../shared/types.ts";
-import { THINKING_LEVELS } from "../../shared/model-info.ts";
-import { TOOL_BUDGET_ENV, encodeToolBudgetEnv } from "./tool-budget.ts";
-import { CHILD_TOOL_DIAGNOSTIC_PATH_ENV, REQUIRED_CHILD_TOOLS_ENV } from "./tool-availability.ts";
-import {
-	CHILD_WATCHDOG_CONFIG_ENV,
-	encodeChildWatchdogConfig,
-	type ChildWatchdogConfig,
-} from "../../watchdog/child-status.ts";
-import { WAIT_TOOL_ENABLED_ENV } from "../background/wait-config.ts";
 import {
 	CHILD_DESCRIPTION_ENV,
 	SUPERVISOR_PROTOCOL_ENV,
 	SUPERVISOR_PROTOCOL_VERSION,
 } from "../../intercom/communication.ts";
+import { THINKING_LEVELS } from "../../shared/model-info.ts";
+import { type JsonSchemaObject, type ResolvedToolBudget, TEMP_ROOT_DIR } from "../../shared/types.ts";
+import { getAgentDir } from "../../shared/utils.ts";
+import {
+	CHILD_WATCHDOG_CONFIG_ENV,
+	type ChildWatchdogConfig,
+	encodeChildWatchdogConfig,
+} from "../../watchdog/child-status.ts";
+import { WAIT_TOOL_ENABLED_ENV } from "../background/wait-config.ts";
+import { resolveMcpDirectToolNames } from "./mcp-direct-tool-allowlist.ts";
+import { encodeNestedPathEnv, type NestedPathEntry, parseNestedPathEnv } from "./nested-path.ts";
+import { STRUCTURED_OUTPUT_CAPTURE_ENV, STRUCTURED_OUTPUT_SCHEMA_ENV } from "./structured-output.ts";
+import { CHILD_TOOL_DIAGNOSTIC_PATH_ENV, REQUIRED_CHILD_TOOLS_ENV } from "./tool-availability.ts";
+import { encodeToolBudgetEnv, TOOL_BUDGET_ENV } from "./tool-budget.ts";
 
 const TASK_ARG_LIMIT = 8000;
 // lunr: the bake-in compiles extensions to dist/*.js only; upstream dev mode ships .ts.

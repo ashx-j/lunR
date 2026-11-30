@@ -5,7 +5,7 @@
  * Uses Node.js http module for compatibility.
  */
 
-import { createServer, type Server, type IncomingMessage, type ServerResponse } from "http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "http";
 import { throwIfAborted } from "./abort.ts";
 import {
 	DEFAULT_OAUTH_CALLBACK_PATH,

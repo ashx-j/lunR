@@ -19,10 +19,10 @@
 
 import {
 	ChainItem,
-	ParallelTaskSchema,
-	DynamicParallelTemplateSchema,
-	DynamicExpandSchema,
 	DynamicCollectSchema,
+	DynamicExpandSchema,
+	DynamicParallelTemplateSchema,
+	ParallelTaskSchema,
 } from "./schemas.ts";
 
 type ObjectSchema = {

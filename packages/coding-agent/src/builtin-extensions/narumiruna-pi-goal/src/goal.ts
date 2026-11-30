@@ -1,11 +1,12 @@
 // lunr: defineTool imported from the concrete module, NOT the package barrel —
 // the barrel re-exports main.ts which imports this extension (cycle).
-import { defineTool } from "../../../core/extensions/types.js";
-import { isCronFire } from "../../../core/cron/fire-guard.js";
-import { getMarkdownTheme } from "../../../core/theme/theme.js";
+
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
 import { Container, Markdown, Text } from "@earendil-works/pi-tui";
+import { Type } from "typebox";
+import { isCronFire } from "../../../core/cron/fire-guard.js";
+import { defineTool } from "../../../core/extensions/types.js";
+import { getMarkdownTheme } from "../../../core/theme/theme.js";
 import { currentTokenTotal } from "./accounting.js";
 import { completeGoalArguments, parseCommand } from "./command.js";
 import { GoalCommandController } from "./commands.js";

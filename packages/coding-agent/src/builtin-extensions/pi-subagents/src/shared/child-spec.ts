@@ -4,12 +4,13 @@
  */
 
 import {
+	type ChildPermission,
 	READ_ONLY_WRITE_SPAWN_ERROR,
 	resolveChildPermissions,
-	type ChildPermission,
 } from "../../../../core/subagent-permission-inherit.ts";
 import { resolveChildExcludeTools } from "../runs/shared/child-tools.ts";
 import { captureModelSelection, INHERIT_MODEL } from "../runs/shared/model-fallback.ts";
+import { THINKING_LEVELS } from "./model-info.ts";
 import type {
 	AcceptanceInput,
 	ChildSpec,
@@ -18,7 +19,6 @@ import type {
 	ModelSelection,
 	ToolBudgetConfig,
 } from "./types.ts";
-import { THINKING_LEVELS } from "./model-info.ts";
 
 export type { ChildSpec, ChildTier, ModelSelection } from "./types.ts";
 

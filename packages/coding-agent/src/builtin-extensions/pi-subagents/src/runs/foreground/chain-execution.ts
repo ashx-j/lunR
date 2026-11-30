@@ -6,37 +6,52 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ChildRuntimeConfig } from "../../shared/types.ts";
-import { normalizeChildSpec } from "../../shared/child-spec.ts";
 import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { ChainClarifyComponent, type ChainClarifyResult, type BehaviorOverride } from "./chain-clarify.ts";
-import { toModelInfo, type ModelInfo } from "../../shared/model-info.ts";
+import { discoverAvailableSkills, normalizeSkillInput } from "../../agents/skills.ts";
+import { INTERCOM_BRIDGE_MARKER } from "../../intercom/intercom-bridge.ts";
+import { normalizeChildSpec } from "../../shared/child-spec.ts";
+import { buildChainSummary } from "../../shared/formatters.ts";
+import { type ModelInfo, toModelInfo } from "../../shared/model-info.ts";
 import {
-	resolveChainTemplates,
+	aggregateParallelOutputs,
+	buildChainInstructions,
 	chainDirPath,
 	createChainDir,
-	removeChainDir,
-	resolveStepBehavior,
-	resolveParallelBehaviors,
-	buildChainInstructions,
-	writeInitialProgressFile,
 	createParallelDirs,
-	suppressProgressForReadOnlyTask,
-	aggregateParallelOutputs,
 	isDynamicParallelStep,
 	isParallelStep,
-	type StepOverrides,
 	type MaterializedChainStep,
 	type MaterializedParallelStep,
 	type MaterializedSequentialStep,
 	type ParallelTaskResult,
 	type ResolvedStepBehavior,
 	type ResolvedTemplates,
+	removeChainDir,
+	resolveChainTemplates,
+	resolveParallelBehaviors,
+	resolveStepBehavior,
+	type StepOverrides,
+	suppressProgressForReadOnlyTask,
+	writeInitialProgressFile,
 } from "../../shared/settings.ts";
-import { discoverAvailableSkills, normalizeSkillInput } from "../../agents/skills.ts";
-import { INTERCOM_BRIDGE_MARKER } from "../../intercom/intercom-bridge.ts";
-import { runSync } from "./execution.ts";
-import { buildChainSummary } from "../../shared/formatters.ts";
+import type { ChainOutputMap, ChildRuntimeConfig } from "../../shared/types.ts";
+import {
+	type ActivityState,
+	type AgentProgress,
+	type ArtifactConfig,
+	type ArtifactPaths,
+	type ControlEvent,
+	type Details,
+	type IntercomEventBus,
+	MAX_CONCURRENCY,
+	type NestedRouteInfo,
+	type ResolvedControlConfig,
+	type ResolvedToolBudget,
+	type ResolvedTurnBudget,
+	resolveChildMaxSubagentDepth,
+	type SingleResult,
+	type ToolBudgetConfig,
+} from "../../shared/types.ts";
 import {
 	compactForegroundDetails,
 	getSingleResultOutput,
@@ -45,8 +60,39 @@ import {
 	sumResultsCost,
 	sumResultsUsage,
 } from "../../shared/utils.ts";
+import {
+	acceptanceFailureMessage,
+	aggregateAcceptanceReport,
+	evaluateAcceptance,
+	resolveEffectiveAcceptance,
+} from "../shared/acceptance.ts";
+import {
+	ChainOutputValidationError,
+	outputEntryFromResult,
+	resolveOutputReferences,
+	validateChainOutputBindings,
+	withChainHandoff,
+} from "../shared/chain-outputs.ts";
+import {
+	collectDynamicResults,
+	type DynamicCollectedResult,
+	DynamicFanoutError,
+	materializeDynamicParallelStep,
+	validateDynamicCollection,
+} from "../shared/dynamic-fanout.ts";
+import { captureModelSelection, resolveExecutableChildModel } from "../shared/model-fallback.ts";
+import type { ModelScopeConfig } from "../shared/model-scope.ts";
 import { DEFAULT_GLOBAL_CONCURRENCY_LIMIT, Semaphore } from "../shared/parallel-utils.ts";
 import { recordRun } from "../shared/run-history.ts";
+import {
+	injectSingleOutputInstruction,
+	outputTargetError,
+	readOnlyOutputError,
+	validateFileOnlyOutputMode,
+} from "../shared/single-output.ts";
+import { createStructuredOutputRuntime } from "../shared/structured-output.ts";
+import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
+import { buildWorkflowGraphSnapshot } from "../shared/workflow-graph.ts";
 import {
 	cleanupWorktrees,
 	createWorktrees,
@@ -56,55 +102,8 @@ import {
 	formatWorktreeTaskCwdConflict,
 	type WorktreeSetup,
 } from "../shared/worktree.ts";
-import {
-	type ActivityState,
-	type AgentProgress,
-	type ArtifactConfig,
-	type ArtifactPaths,
-	type ControlEvent,
-	type Details,
-	type IntercomEventBus,
-	type NestedRouteInfo,
-	type ResolvedControlConfig,
-	type ResolvedTurnBudget,
-	type ResolvedToolBudget,
-	type SingleResult,
-	type ToolBudgetConfig,
-	MAX_CONCURRENCY,
-	resolveChildMaxSubagentDepth,
-} from "../../shared/types.ts";
-import { captureModelSelection, resolveExecutableChildModel } from "../shared/model-fallback.ts";
-import type { ModelScopeConfig } from "../shared/model-scope.ts";
-import {
-	injectSingleOutputInstruction,
-	outputTargetError,
-	readOnlyOutputError,
-	validateFileOnlyOutputMode,
-} from "../shared/single-output.ts";
-import { buildWorkflowGraphSnapshot } from "../shared/workflow-graph.ts";
-import {
-	ChainOutputValidationError,
-	outputEntryFromResult,
-	resolveOutputReferences,
-	validateChainOutputBindings,
-	withChainHandoff,
-} from "../shared/chain-outputs.ts";
-import { createStructuredOutputRuntime } from "../shared/structured-output.ts";
-import {
-	collectDynamicResults,
-	DynamicFanoutError,
-	materializeDynamicParallelStep,
-	validateDynamicCollection,
-	type DynamicCollectedResult,
-} from "../shared/dynamic-fanout.ts";
-import {
-	acceptanceFailureMessage,
-	aggregateAcceptanceReport,
-	evaluateAcceptance,
-	resolveEffectiveAcceptance,
-} from "../shared/acceptance.ts";
-import type { ChainOutputMap } from "../../shared/types.ts";
-import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
+import { type BehaviorOverride, ChainClarifyComponent, type ChainClarifyResult } from "./chain-clarify.ts";
+import { runSync } from "./execution.ts";
 
 interface ChainExecutionDetailsInput {
 	results: SingleResult[];

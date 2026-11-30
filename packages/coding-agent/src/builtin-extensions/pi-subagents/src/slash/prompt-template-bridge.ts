@@ -8,8 +8,11 @@ import {
 	type SubagentDelegationRequest,
 	type SubagentDelegationResponse,
 } from "../api/delegation.ts";
-import { parseSubagentDelegationRequest } from "./delegation-request.ts";
 import {
+	type DelegatedSubagentExecutionParams,
+	type PromptTemplateBridgeResult,
+	type PromptTemplateDelegationRequest,
+	type PromptTemplateDelegationResponse,
 	parsePromptTemplateRequest,
 	toDelegationUpdate,
 	toLegacyExecutionParams,
@@ -17,11 +20,8 @@ import {
 	toSubagentDelegationExecutionParams,
 	toSubagentDelegationResponse,
 	toSubagentDelegationUpdate,
-	type DelegatedSubagentExecutionParams,
-	type PromptTemplateBridgeResult,
-	type PromptTemplateDelegationRequest,
-	type PromptTemplateDelegationResponse,
 } from "./delegation-adapters.ts";
+import { parseSubagentDelegationRequest } from "./delegation-request.ts";
 
 export const PROMPT_TEMPLATE_SUBAGENT_REQUEST_EVENT = SUBAGENT_DELEGATION_REQUEST_EVENT;
 export const PROMPT_TEMPLATE_SUBAGENT_STARTED_EVENT = SUBAGENT_DELEGATION_STARTED_EVENT;

@@ -2,15 +2,15 @@
  * lsp_references — Find all references to a symbol.
  */
 
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import { Type } from "@sinclair/typebox";
 import type { Location } from "vscode-languageserver-protocol";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { truncateHead, DEFAULT_MAX_LINES, DEFAULT_MAX_BYTES } from "../../../../core/tools/truncate.js";
-import { Text } from "@earendil-works/pi-tui";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "../../../../core/tools/truncate.js";
 import type { LspManager } from "../lsp-manager.js";
-import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 import { formatLocation } from "../shared/format.js";
-import { resolveSymbolPosition, getSymbolNames } from "../shared/resolve-position.js";
+import { getSymbolNames, resolveSymbolPosition } from "../shared/resolve-position.js";
+import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 
 const ReferencesParams = Type.Object({
 	path: Type.String({ description: "File path" }),

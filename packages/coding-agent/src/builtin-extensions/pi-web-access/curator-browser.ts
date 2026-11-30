@@ -1,13 +1,13 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { CuratorServerHandle } from "./curator-server.ts";
-import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { platform } from "node:os";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { CuratorServerHandle } from "./curator-server.ts";
 import { loadCuratorServer } from "./lazy.ts";
-import { normalizeProviderInput, saveConfig, type PendingCurate } from "./web-config.ts";
+import { normalizeProviderInput, type PendingCurate, saveConfig } from "./web-config.ts";
 import { extractDomain } from "./web-format.ts";
 import {
 	buildCurationCancelledReturn,

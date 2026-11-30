@@ -1,7 +1,7 @@
+import { validateChildDescription } from "../../shared/child-spec.ts";
 import type { DynamicParallelStep, Materialized, ParallelTaskItem } from "../../shared/settings.ts";
 import type { ArtifactPaths, ChainOutputMap, JsonSchemaObject, SingleResult } from "../../shared/types.ts";
 import { getSingleResultOutput } from "../../shared/utils.ts";
-import { validateChildDescription } from "../../shared/child-spec.ts";
 import { validateStructuredOutputValue } from "./structured-output.ts";
 
 export class DynamicFanoutError extends Error {}
@@ -154,7 +154,7 @@ export function resolveJsonPointer(value: unknown, pointer: string, label: strin
 			throw new DynamicFanoutError(`${label} does not exist.`);
 		}
 		const record = current as Record<string, unknown>;
-		if (!Object.prototype.hasOwnProperty.call(record, segment)) {
+		if (!Object.hasOwn(record, segment)) {
 			throw new DynamicFanoutError(`${label} does not exist.`);
 		}
 		current = record[segment];
@@ -244,7 +244,7 @@ export function hasDynamicFanoutFields(step: unknown): boolean {
 		!!step &&
 		typeof step === "object" &&
 		!Array.isArray(step) &&
-		(Object.prototype.hasOwnProperty.call(step, "expand") || Object.prototype.hasOwnProperty.call(step, "collect"))
+		(Object.hasOwn(step, "expand") || Object.hasOwn(step, "collect"))
 	);
 }
 

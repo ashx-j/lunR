@@ -7,12 +7,13 @@ import * as path from "node:path";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { normalizeSkillInput } from "../agents/skills.ts";
 import {
-	CHAIN_RUNS_DIR,
 	type AcceptanceInput,
+	CHAIN_RUNS_DIR,
 	type JsonSchemaObject,
 	type OutputMode,
 	type ToolBudgetConfig,
 } from "./types.ts";
+
 const CHAIN_DIR_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 const INITIAL_PROGRESS_CONTENT = "# Progress\n\n## Status\nIn Progress\n\n## Tasks\n\n## Files Changed\n\n## Notes\n";
 

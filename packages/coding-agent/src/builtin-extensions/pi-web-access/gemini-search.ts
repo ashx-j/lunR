@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { activityMonitor } from "./activity.ts";
-import type { SearchResult, SearchResponse, SearchOptions } from "./perplexity.ts";
+import { withGeminiWebRemovedNotice } from "./gemini-web-removed.ts";
 import {
 	loadBrave,
 	loadExa,
@@ -11,8 +11,8 @@ import {
 	loadPerplexity,
 	loadTavily,
 } from "./lazy.ts";
+import type { SearchOptions, SearchResponse, SearchResult } from "./perplexity.ts";
 import { getWebSearchConfigPath } from "./utils.ts";
-import { withGeminiWebRemovedNotice } from "./gemini-web-removed.ts";
 
 export type SearchProvider = "auto" | "openai" | "brave" | "parallel" | "tavily" | "perplexity" | "gemini" | "exa";
 export type ResolvedSearchProvider = Exclude<SearchProvider, "auto">;

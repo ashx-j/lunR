@@ -2,16 +2,16 @@
  * lsp_hover — Get type information and documentation at a position.
  */
 
-import { Type } from "@sinclair/typebox";
-import type { Hover, MarkupContent } from "vscode-languageserver-protocol";
+import { readFile } from "node:fs/promises";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { Type } from "@sinclair/typebox";
+import type { Hover, MarkupContent } from "vscode-languageserver-protocol";
 import type { LspManager } from "../lsp-manager.js";
-import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 import { resolveProvider } from "../resolve-provider.js";
+import { getSymbolNames, resolveSymbolPosition } from "../shared/resolve-position.js";
+import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
 import { getEnclosingDeclaration, getSignatureText } from "../tree-sitter/symbol-extractor.js";
-import { resolveSymbolPosition, getSymbolNames } from "../shared/resolve-position.js";
-import { readFile } from "node:fs/promises";
 
 function formatHoverContent(hover: Hover): string {
 	const contents = hover.contents;

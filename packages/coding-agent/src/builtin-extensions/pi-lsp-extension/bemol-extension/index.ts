@@ -9,8 +9,8 @@
  * Requires: bemol on PATH (toolbox install bemol)
  */
 
-import type { EventBus, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
+import type { EventBus, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { BemolManager } from "./bemol.js";
 
 /**

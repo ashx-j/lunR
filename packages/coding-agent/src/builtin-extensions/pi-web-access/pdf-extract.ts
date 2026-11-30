@@ -5,10 +5,10 @@
  * Uses unpdf (pdfjs-dist wrapper) for text extraction.
  */
 
-import { getDocumentProxy } from "unpdf";
-import { writeFile, mkdir } from "node:fs/promises";
-import { join, basename } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import { getDocumentProxy } from "unpdf";
 
 export interface PDFExtractResult {
 	title: string;

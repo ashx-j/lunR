@@ -1,5 +1,5 @@
-import { getPromptResources } from "../../core/prompt-resource-bridge.ts";
 import type { ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getPromptResources } from "../../core/prompt-resource-bridge.ts";
 import {
 	extractChainContextFlag,
 	extractLoopCount,
@@ -11,7 +11,7 @@ import {
 import { parseChainDeclaration, parseChainSteps } from "./chain-parser.ts";
 import { runSharedChainExecution } from "./chain-run.ts";
 import { runComparePrompt } from "./compare-prompt.ts";
-import { getCurrentModel, shouldDelegatePrompt, waitForTurnStart, type PromptModelState } from "./extension-state.ts";
+import { getCurrentModel, type PromptModelState, shouldDelegatePrompt, waitForTurnStart } from "./extension-state.ts";
 import { diagnosticsFingerprint, notify, summarizePromptDiagnostics } from "./notifications.ts";
 import {
 	buildPromptCommandDescription,

@@ -1,7 +1,7 @@
-import { chmodSync, lstatSync, mkdirSync, readFileSync } from "fs";
 import { createHash } from "crypto";
-import { dirname, isAbsolute, join, resolve } from "path";
+import { chmodSync, lstatSync, mkdirSync, readFileSync } from "fs";
 import { homedir } from "os";
+import { dirname, isAbsolute, join, resolve } from "path";
 
 export const INTERCOM_DIR_MODE = 0o700;
 export const INTERCOM_RUNTIME_FILE_MODE = 0o600;

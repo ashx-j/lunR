@@ -1,20 +1,21 @@
 // npx-resolver.ts - Resolve npx/npm exec binaries to avoid npm parent processes
+
+import { spawn, spawnSync } from "node:child_process";
 import {
+	closeSync,
 	existsSync,
-	readFileSync,
-	realpathSync,
-	readdirSync,
-	statSync,
-	writeFileSync,
-	renameSync,
 	mkdirSync,
 	openSync,
+	readdirSync,
+	readFileSync,
 	readSync,
-	closeSync,
+	realpathSync,
+	renameSync,
+	statSync,
+	writeFileSync,
 } from "node:fs";
-import { join, dirname, extname, resolve, sep } from "node:path";
+import { dirname, extname, join, resolve, sep } from "node:path";
 import { getAgentPath } from "./agent-dir.ts";
-import { spawn, spawnSync } from "node:child_process";
 
 const CACHE_VERSION = 1;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -402,7 +403,7 @@ function saveCacheEntry(key: string, entry: NpxCacheEntry): void {
 	const dir = dirname(cachePath);
 	mkdirSync(dir, { recursive: true });
 
-	let merged: NpxCache = { version: CACHE_VERSION, entries: {} };
+	const merged: NpxCache = { version: CACHE_VERSION, entries: {} };
 	try {
 		if (existsSync(cachePath)) {
 			const existing = JSON.parse(readFileSync(cachePath, "utf-8")) as NpxCache;

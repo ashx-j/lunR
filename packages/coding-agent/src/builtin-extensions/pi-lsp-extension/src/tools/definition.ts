@@ -2,19 +2,19 @@
  * lsp_definition — Go to the definition of a symbol.
  */
 
-import { Type } from "@sinclair/typebox";
-import type { Location, LocationLink } from "vscode-languageserver-protocol";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { Text } from "@earendil-works/pi-tui";
-import type { LspManager } from "../lsp-manager.js";
-import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
-import type { WorkspaceIndex } from "../tree-sitter/workspace-index.js";
-import { resolveProvider } from "../resolve-provider.js";
-import { getNodeAtPosition, findDefinition } from "../tree-sitter/symbol-extractor.js";
-import { formatLocation, formatLocationLink } from "../shared/format.js";
-import { resolveSymbolPosition, getSymbolNames } from "../shared/resolve-position.js";
 import { readFile } from "node:fs/promises";
 import { relative } from "node:path";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
+import { Type } from "@sinclair/typebox";
+import type { Location, LocationLink } from "vscode-languageserver-protocol";
+import type { LspManager } from "../lsp-manager.js";
+import { resolveProvider } from "../resolve-provider.js";
+import { formatLocation, formatLocationLink } from "../shared/format.js";
+import { getSymbolNames, resolveSymbolPosition } from "../shared/resolve-position.js";
+import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
+import { findDefinition, getNodeAtPosition } from "../tree-sitter/symbol-extractor.js";
+import type { WorkspaceIndex } from "../tree-sitter/workspace-index.js";
 
 type DefinitionResult = Location | Location[] | LocationLink[] | null;
 

@@ -1,9 +1,12 @@
-import net from "net";
-import { writeFileSync, unlinkSync } from "fs";
-import { join } from "path";
 import { randomUUID } from "crypto";
-import { writeMessage, createMessageReader } from "./framing.ts";
+import { unlinkSync, writeFileSync } from "fs";
+import net from "net";
+import { join } from "path";
+import { getAskTimeoutMs } from "../config.ts";
+import type { Attachment, BrokerMessage, Message, SessionInfo, SessionRegistration } from "../types.ts";
+import { createMessageReader, writeMessage } from "./framing.ts";
 import {
+	type BrokerConnectTarget,
 	ensureIntercomRuntimeDir,
 	ensurePrivateSocketDir,
 	getBrokerListenTarget,
@@ -13,10 +16,7 @@ import {
 	INTERCOM_PROTOCOL_VERSION,
 	INTERCOM_RUNTIME_FILE_MODE,
 	restrictIntercomRuntimeFile,
-	type BrokerConnectTarget,
 } from "./paths.ts";
-import { getAskTimeoutMs } from "../config.ts";
-import type { SessionInfo, Message, Attachment, BrokerMessage, SessionRegistration } from "../types.ts";
 
 const INTERCOM_DIR = getIntercomDirPath();
 const LISTEN_TARGET = getBrokerListenTarget();
@@ -505,7 +505,7 @@ class IntercomBroker {
 					writeMessage(socket, {
 						type: "delivery_failed",
 						messageId: message.id,
-						reason: `Multiple sessions named \"${clientMessage.to}\" are connected. Use the session ID instead.`,
+						reason: `Multiple sessions named "${clientMessage.to}" are connected. Use the session ID instead.`,
 					});
 					break;
 				}

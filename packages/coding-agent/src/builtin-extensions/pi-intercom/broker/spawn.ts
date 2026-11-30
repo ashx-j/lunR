@@ -1,13 +1,14 @@
-import { spawn, spawnSync } from "child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { spawn, spawnSync } from "child_process";
+import { randomUUID } from "crypto";
 import { closeSync, existsSync, openSync, readFileSync, unlinkSync, writeFileSync } from "fs";
-import { join, dirname } from "path";
-import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import net from "net";
-import { randomUUID } from "crypto";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { createMessageReader, writeMessage } from "./framing.ts";
 import {
+	type BrokerConnectTarget,
 	ensureIntercomRuntimeDir,
 	getAgentDirPath,
 	getBrokerConnectTarget,
@@ -16,7 +17,6 @@ import {
 	INTERCOM_PROTOCOL_VERSION,
 	INTERCOM_RUNTIME_FILE_MODE,
 	restrictIntercomRuntimeFile,
-	type BrokerConnectTarget,
 } from "./paths.ts";
 
 const INTERCOM_DIR = getIntercomDirPath();

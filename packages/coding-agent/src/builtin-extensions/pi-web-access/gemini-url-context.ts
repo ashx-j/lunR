@@ -1,13 +1,13 @@
 import { activityMonitor } from "./activity.ts";
+import { type ExtractedContent, extractHeadingTitle } from "./extract.ts";
 import {
+	buildAuthHeaders,
+	buildKeyParam,
+	DEFAULT_MODEL,
 	getApiKey,
 	getVersionedApiBase,
-	buildKeyParam,
-	buildAuthHeaders,
 	isGatewayConfigured,
-	DEFAULT_MODEL,
 } from "./gemini-api.ts";
-import { extractHeadingTitle, type ExtractedContent } from "./extract.ts";
 
 const EXTRACTION_PROMPT = `Extract the complete readable content from this URL as clean markdown.
 Include the page title, all text content, code blocks, and tables.

@@ -2,14 +2,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { TurnBudgetState } from "../../shared/types.ts";
-import {
-	buildControlEvent,
-	deriveActivityState,
-	claimControlNotification,
-	formatControlIntercomMessage,
-	formatControlNoticeMessage,
-} from "../shared/subagent-control.ts";
 import { extractTextFromContent, extractToolArgsPreview } from "../../shared/utils.ts";
+import { acceptChildWatchdogEvent, isChildWatchdogStatusEvent } from "../../watchdog/child-status.ts";
+import { stripAcceptanceReport } from "../shared/acceptance.ts";
 import {
 	didMutatingToolFail,
 	isMutatingTool,
@@ -20,19 +15,24 @@ import {
 	shouldEscalateMutatingFailures,
 	summarizeRecentMutatingFailures,
 } from "../shared/long-running-guard.ts";
-import { stripAcceptanceReport } from "../shared/acceptance.ts";
+import {
+	buildControlEvent,
+	claimControlNotification,
+	deriveActivityState,
+	formatControlIntercomMessage,
+	formatControlNoticeMessage,
+} from "../shared/subagent-control.ts";
+import { toolBudgetState } from "../shared/tool-budget.ts";
 import {
 	shouldAbortForTurnBudget,
 	turnBudgetExceededMessage,
 	turnBudgetSoftNote,
 	turnBudgetState,
 } from "../shared/turn-budget.ts";
-import { toolBudgetState } from "../shared/tool-budget.ts";
-import { acceptChildWatchdogEvent, isChildWatchdogStatusEvent } from "../../watchdog/child-status.ts";
 import { type ChildEvent, isTerminalAssistantStop } from "./child-stream.ts";
 import { appendJsonl } from "./runner-event-log.ts";
-import { appendRecentStepOutput } from "./runner-status.ts";
 import { type RunState, writeStatusPayload } from "./runner-state.ts";
+import { appendRecentStepOutput } from "./runner-status.ts";
 
 const mutatingFailureWindowMs = 5 * 60_000;
 

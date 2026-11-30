@@ -8,14 +8,14 @@
  */
 
 import { createHash } from "node:crypto";
-import { relative, resolve } from "node:path";
 import { readdir, readFile, stat } from "node:fs/promises";
+import { relative, resolve } from "node:path";
 import type Parser from "web-tree-sitter";
-import type { TreeSitterManager } from "./parser-manager.js";
-import { PARSE_TIMEOUT_SECONDS } from "../shared/timing.js";
-import type { CompiledPattern, PatternNode } from "./pattern-compiler.js";
-import { SKIP_DIRS, MAX_FILE_SIZE, MAX_INDEX_FILES } from "../shared/constants.js";
 import { credentialWalkFilter } from "../../../../core/credential-files.js";
+import { MAX_FILE_SIZE, MAX_INDEX_FILES, SKIP_DIRS } from "../shared/constants.js";
+import { PARSE_TIMEOUT_SECONDS } from "../shared/timing.js";
+import type { TreeSitterManager } from "./parser-manager.js";
+import type { CompiledPattern, PatternNode } from "./pattern-compiler.js";
 
 type SyntaxNode = Parser.SyntaxNode;
 

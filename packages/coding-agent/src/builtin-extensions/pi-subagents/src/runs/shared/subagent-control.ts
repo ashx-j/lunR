@@ -1,10 +1,10 @@
-import {
-	type ActivityState,
-	type ControlConfig,
-	type ControlEvent,
-	type ControlEventType,
-	type ControlNotificationChannel,
-	type ResolvedControlConfig,
+import type {
+	ActivityState,
+	ControlConfig,
+	ControlEvent,
+	ControlEventType,
+	ControlNotificationChannel,
+	ResolvedControlConfig,
 } from "../../shared/types.ts";
 
 const CONTROL_EVENT_TYPES: ControlEventType[] = ["active_long_running", "needs_attention"];

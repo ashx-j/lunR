@@ -6,11 +6,11 @@
  * root folders for multi-root LSP support.
  */
 
-import { spawn, execSync, type ChildProcess } from "node:child_process";
+import { type ChildProcess, execSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { acquireLock, releaseLock, isLockedByOther } from "./locks.js";
+import { acquireLock, isLockedByOther, releaseLock } from "./locks.js";
 
 export interface BemolStatus {
 	isBrazilWorkspace: boolean;

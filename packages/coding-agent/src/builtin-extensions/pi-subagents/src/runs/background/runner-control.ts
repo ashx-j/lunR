@@ -1,5 +1,12 @@
 // Run-level control of a background run: interrupt, stop and timeout of the run, its active children and its nested runs,
 // and the signal, control inbox and timers that trigger them.
+
+import {
+	type NestedRunSummary,
+	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
+	type TurnBudgetState,
+} from "../../shared/types.ts";
+import { projectNestedEvents, resolveNestedAsyncDir } from "../shared/nested-events.ts";
 import {
 	consumeInterruptRequest,
 	deliverInterruptRequest,
@@ -7,16 +14,10 @@ import {
 	deliverTimeoutRequest,
 	watchAsyncControlInbox,
 } from "./control-channel.ts";
-import {
-	type NestedRunSummary,
-	type TurnBudgetState,
-	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
-} from "../../shared/types.ts";
-import { projectNestedEvents, resolveNestedAsyncDir } from "../shared/nested-events.ts";
-import { appendJsonl } from "./runner-event-log.ts";
 import { updateRunnerActivityState } from "./runner-child-events.ts";
-import { consumeSteerAck, handleSteerCapability, handleSteerRequest } from "./runner-steering.ts";
+import { appendJsonl } from "./runner-event-log.ts";
 import { type RunState, writeStatusPayload } from "./runner-state.ts";
+import { consumeSteerAck, handleSteerCapability, handleSteerRequest } from "./runner-steering.ts";
 
 const ASYNC_INTERRUPT_SIGNAL: NodeJS.Signals = process.platform === "win32" ? "SIGBREAK" : "SIGUSR2";
 

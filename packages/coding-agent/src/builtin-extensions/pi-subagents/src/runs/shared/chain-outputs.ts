@@ -1,10 +1,10 @@
-import { isDynamicParallelStep, isParallelStep, type ChainStep, type SequentialStep } from "../../shared/settings.ts";
+import { type ChainStep, isDynamicParallelStep, isParallelStep, type SequentialStep } from "../../shared/settings.ts";
 import type { ChainOutputMap, ChainOutputMapEntry, SingleResult } from "../../shared/types.ts";
 import { getSingleResultOutput } from "../../shared/utils.ts";
 import {
+	type DynamicFanoutConfig,
 	DynamicFanoutError,
 	hasDynamicFanoutFields,
-	type DynamicFanoutConfig,
 	validateDynamicStepShape,
 } from "./dynamic-fanout.ts";
 

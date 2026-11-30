@@ -18,6 +18,7 @@ import Parser from "web-tree-sitter";
 import { getPackageDir } from "../../../../config.js";
 
 const require = createRequire(import.meta.url);
+
 import { getLanguageIdFromPath } from "../shared/language-map.js";
 import { PARSE_TIMEOUT_SECONDS } from "../shared/timing.js";
 

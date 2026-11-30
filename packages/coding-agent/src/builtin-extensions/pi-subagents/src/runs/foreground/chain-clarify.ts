@@ -7,16 +7,16 @@
 
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, TUI } from "@earendil-works/pi-tui";
-import { matchesKey, visibleWidth, truncateToWidth } from "@earendil-works/pi-tui";
-import type { ChildRuntimeConfig } from "../../shared/types.ts";
-import type { ResolvedStepBehavior } from "../../shared/settings.ts";
-import { resolveModelCandidate, splitThinkingSuffix } from "../shared/model-fallback.ts";
+import { matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import {
 	findModelInfo,
 	getSupportedThinkingLevels,
 	type ModelInfo,
 	type ThinkingLevel,
 } from "../../shared/model-info.ts";
+import type { ResolvedStepBehavior } from "../../shared/settings.ts";
+import type { ChildRuntimeConfig } from "../../shared/types.ts";
+import { resolveModelCandidate, splitThinkingSuffix } from "../shared/model-fallback.ts";
 
 type ClarifyMode = "single" | "parallel" | "chain";
 

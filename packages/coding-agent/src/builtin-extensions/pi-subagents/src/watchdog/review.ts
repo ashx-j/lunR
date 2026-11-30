@@ -1,10 +1,10 @@
 import { Agent, type AgentTool, type StreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { createReadOnlyTools } from "../../../../core/tools/index.ts";
-import { convertToLlm } from "../../../../core/messages.ts";
 import type { Api } from "@earendil-works/pi-ai";
-import { streamSimple, type Model } from "@earendil-works/pi-ai/compat";
-import { Type, type Static } from "typebox";
+import { type Model, streamSimple } from "@earendil-works/pi-ai/compat";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type Static, Type } from "typebox";
+import { convertToLlm } from "../../../../core/messages.ts";
+import { createReadOnlyTools } from "../../../../core/tools/index.ts";
 import { resolveModelCandidate } from "../runs/shared/model-fallback.ts";
 import {
 	resolveEffectiveThinking,
@@ -14,10 +14,10 @@ import {
 } from "../shared/model-info.ts";
 import type { WatchdogReviewFunction, WatchdogReviewRequest } from "./runtime.ts";
 import {
+	type ResolvedWatchdogConfig,
 	WATCHDOG_WARNING_CATEGORIES,
 	WATCHDOG_WARNING_CONFIDENCES,
 	WATCHDOG_WARNING_SEVERITIES,
-	type ResolvedWatchdogConfig,
 	type WatchdogCategory,
 	type WatchdogConfidence,
 	type WatchdogSeverity,

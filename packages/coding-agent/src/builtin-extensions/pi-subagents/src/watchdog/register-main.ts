@@ -8,9 +8,9 @@ import {
 } from "../shared/model-info.ts";
 import { SLASH_TEXT_RESULT_TYPE } from "../shared/types.ts";
 import {
+	parseWatchdogThinkingInput,
 	recommendStrongWatchdogModel,
 	resolveWatchdogModelInput,
-	parseWatchdogThinkingInput,
 } from "./model-selection.ts";
 import { renderWatchdogWarning } from "./render.ts";
 import { createMainWatchdogReview } from "./review.ts";

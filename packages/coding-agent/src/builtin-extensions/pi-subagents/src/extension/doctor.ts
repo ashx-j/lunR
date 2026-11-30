@@ -1,15 +1,15 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { isAsyncAvailable } from "../runs/background/async-execution.ts";
-import { diagnoseIntercomBridge, type IntercomBridgeDiagnostic } from "../intercom/intercom-bridge.ts";
 import { discoverAvailableSkills, type SkillSource } from "../agents/skills.ts";
+import { diagnoseIntercomBridge, type IntercomBridgeDiagnostic } from "../intercom/intercom-bridge.ts";
+import { isAsyncAvailable } from "../runs/background/async-execution.ts";
 import {
 	ASYNC_DIR,
 	CHAIN_RUNS_DIR,
-	RESULTS_DIR,
-	TEMP_ROOT_DIR,
 	type ExtensionConfig,
+	RESULTS_DIR,
 	type SubagentState,
+	TEMP_ROOT_DIR,
 } from "../shared/types.ts";
 
 interface DoctorPaths {

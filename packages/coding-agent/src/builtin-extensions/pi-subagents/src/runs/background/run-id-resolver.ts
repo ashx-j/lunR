@@ -1,7 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ASYNC_DIR, RESULTS_DIR, type SubagentState } from "../../shared/types.ts";
-import { findAsyncRunPrefixMatches, type AsyncRunLocation } from "./async-resume.ts";
 import {
 	assertSafeNestedId,
 	findNestedRunMatchesById,
@@ -9,6 +8,7 @@ import {
 	type NestedRunMatch,
 	type NestedRunResolutionScope,
 } from "../shared/nested-events.ts";
+import { type AsyncRunLocation, findAsyncRunPrefixMatches } from "./async-resume.ts";
 
 export type ResolvedSubagentRunId =
 	| { kind: "foreground"; id: string }

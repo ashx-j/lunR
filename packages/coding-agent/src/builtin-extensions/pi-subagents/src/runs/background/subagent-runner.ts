@@ -3,17 +3,18 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
 import {
-	type BuiltRunnerSubagentStep as SubagentStep,
 	isDynamicRunnerGroup,
 	isParallelGroup,
+	type BuiltRunnerSubagentStep as SubagentStep,
 } from "../shared/parallel-utils.ts";
 import { acquireSessionLease } from "../shared/session-lease.ts";
-import { type SubagentRunConfig, consumePendingAppendRequests, createRunState } from "./runner-state.ts";
 import { startRunControl } from "./runner-control.ts";
 import { runDynamicGroupStep } from "./runner-dynamic-step.ts";
+import { finalizeRun } from "./runner-finalize.ts";
 import { runParallelGroupStep } from "./runner-parallel-step.ts";
 import { runSequentialStep } from "./runner-sequential-step.ts";
-import { finalizeRun } from "./runner-finalize.ts";
+import { consumePendingAppendRequests, createRunState, type SubagentRunConfig } from "./runner-state.ts";
+
 export { runSingleStep } from "./runner-single-step.ts";
 
 /** Runs one background run: setup, then each step in order (appended chain steps included), then finalization. */

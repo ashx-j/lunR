@@ -1,23 +1,23 @@
+import { StringEnum } from "@earendil-works/pi-ai/compat";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { StringEnum } from "@earendil-works/pi-ai/compat";
-import type { ExtractedContent } from "./extract.ts";
-import type { QueryResultData } from "./storage.ts";
-import type { SummaryGenerationContext, SummaryMeta } from "./summary-review.ts";
-import { buildSearchErrorPlan, type SearchErrorDetails } from "./render-search-error.ts";
-import {
-	collectSearchQueries,
-	formatSearchCallTitle,
-	formatSearchChrome,
-	formatSearchDetail,
-} from "./render-search-chrome.ts";
 import {
 	GroupedCallText,
 	toolGroupTree,
 	toolStatusDotFromContext,
 } from "../../modes/interactive/tool-renderers/render-utils.ts";
 import { openCuratorBrowser } from "./curator-browser.ts";
+import type { ExtractedContent } from "./extract.ts";
+import {
+	collectSearchQueries,
+	formatSearchCallTitle,
+	formatSearchChrome,
+	formatSearchDetail,
+} from "./render-search-chrome.ts";
+import { buildSearchErrorPlan, type SearchErrorDetails } from "./render-search-error.ts";
+import type { QueryResultData } from "./storage.ts";
+import type { SummaryGenerationContext, SummaryMeta } from "./summary-review.ts";
 import {
 	type CuratorWorkflow,
 	loadConfig,

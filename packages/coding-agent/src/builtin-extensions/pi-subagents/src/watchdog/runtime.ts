@@ -9,22 +9,22 @@ import { WatchdogEmissionGuard } from "./emission-guard.ts";
 import {
 	collectWatchdogLspDiagnostics,
 	formatWatchdogLspDiagnosticsBlock,
+	type WatchdogLspDiagnosticsFunction,
 	WatchdogLspDiagnosticsLedger,
 	watchdogWarningFromLspDiagnostics,
-	type WatchdogLspDiagnosticsFunction,
 } from "./lsp-diagnostics.ts";
 import { resolveWatchdogConfig } from "./settings.ts";
 import { formatWatchdogTurnDelta } from "./turn-delta.ts";
-import {
-	type ResolvedWatchdogConfig,
-	type WatchdogEndpointConfig,
-	type WatchdogLspRuntimeSnapshot,
-	type WatchdogRuntimeStatus,
-	type WatchdogSettingsError,
-	type WatchdogSettingsResult,
-	type WatchdogSettingsSource,
-	type WatchdogWarning,
-	type WatchdogWarningDetails,
+import type {
+	ResolvedWatchdogConfig,
+	WatchdogEndpointConfig,
+	WatchdogLspRuntimeSnapshot,
+	WatchdogRuntimeStatus,
+	WatchdogSettingsError,
+	WatchdogSettingsResult,
+	WatchdogSettingsSource,
+	WatchdogWarning,
+	WatchdogWarningDetails,
 } from "./types.ts";
 import { normalizeWatchdogWarningDetails } from "./warning-format.ts";
 

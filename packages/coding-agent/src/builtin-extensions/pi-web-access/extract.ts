@@ -1,10 +1,11 @@
+import { existsSync, readFileSync } from "node:fs";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
-import TurndownService from "turndown";
 import pLimit from "p-limit";
-import { readBoundedBody } from "./bounded-body.ts";
+import TurndownService from "turndown";
 import { activityMonitor } from "./activity.ts";
-import { extractRSCContent } from "./rsc-extract.ts";
+import { readBoundedBody } from "./bounded-body.ts";
+import { withGeminiWebRemovedNotice } from "./gemini-web-removed.ts";
 import {
 	loadGeminiUrlContext,
 	loadGithubExtract,
@@ -13,10 +14,9 @@ import {
 	loadVideoExtract,
 	loadYoutubeExtract,
 } from "./lazy.ts";
-import { existsSync, readFileSync } from "node:fs";
-import { fetchRemoteUrl, validateRemoteUrl, type Lookup } from "./ssrf-protection.ts";
+import { extractRSCContent } from "./rsc-extract.ts";
+import { fetchRemoteUrl, type Lookup, validateRemoteUrl } from "./ssrf-protection.ts";
 import { formatSeconds, getWebSearchConfigPath } from "./utils.ts";
-import { withGeminiWebRemovedNotice } from "./gemini-web-removed.ts";
 
 const YOUTUBE_URL_RE =
 	/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?.*v=|shorts\/|live\/|embed\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;

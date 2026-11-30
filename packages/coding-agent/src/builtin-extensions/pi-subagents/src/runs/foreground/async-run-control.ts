@@ -4,24 +4,24 @@ import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { readStatus } from "../../shared/utils.ts";
-import { toModelInfo } from "../../shared/model-info.ts";
 import { normalizeSkillInput } from "../../agents/skills.ts";
+import { toModelInfo } from "../../shared/model-info.ts";
+import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
+import { type Details, resolveCurrentMaxSubagentDepth, type SubagentState } from "../../shared/types.ts";
+import { readStatus } from "../../shared/utils.ts";
 import { buildAsyncRunnerSteps } from "../background/async-execution.ts";
 import {
+	enqueueChainAppendRequest,
 	readPendingChainAppendRequests,
 	runnerStepOutputNames,
-	enqueueChainAppendRequest,
 } from "../background/chain-append.ts";
-import { validateChainOutputBindingsWithContext, ChainOutputValidationError } from "../shared/chain-outputs.ts";
-import { validateExecutionAcceptance } from "../shared/acceptance.ts";
-import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
 import { deliverInterruptRequest, deliverStopRequest } from "../background/control-channel.ts";
-import { reconcileAsyncRun } from "../background/stale-run-reconciler.ts";
 import { type ResolvedSubagentRunId, resolveSubagentRunId } from "../background/run-id-resolver.ts";
-import { type SubagentState, type Details, resolveCurrentMaxSubagentDepth } from "../../shared/types.ts";
+import { reconcileAsyncRun } from "../background/stale-run-reconciler.ts";
+import { validateExecutionAcceptance } from "../shared/acceptance.ts";
+import { ChainOutputValidationError, validateChainOutputBindingsWithContext } from "../shared/chain-outputs.ts";
 import { internalizePromptDrivenChildren } from "./execution-input.ts";
-import type { SubagentParamsLike, ExecutorDeps, MaterializedParams } from "./executor-types.ts";
+import type { ExecutorDeps, MaterializedParams, SubagentParamsLike } from "./executor-types.ts";
 import { resolveExplicitContextPolicy, wrapChainTasksForFork } from "./fork-policy.ts";
 import { nestedResolutionScopeForExecutor } from "./nested-run-control.ts";
 

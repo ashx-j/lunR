@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { UrlElicitationRequiredError, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { type CallToolResult, UrlElicitationRequiredError } from "@modelcontextprotocol/sdk/types.js";
+import { isGlimpseAvailable, openGlimpseWindow } from "./glimpse-ui.ts";
+import { logger } from "./logger.ts";
 import type { McpExtensionState } from "./state.ts";
 import {
 	extractUiPromptText,
@@ -8,14 +10,12 @@ import {
 	type UiModelContextParams,
 	type UiStreamMode,
 } from "./types.ts";
+import { startUiServer, type UiServerHandle } from "./ui-server.ts";
 import {
 	UI_STREAM_HOST_CONTEXT_KEY,
 	UI_STREAM_REQUEST_META_KEY,
 	UI_STREAM_STRUCTURED_CONTENT_KEY,
 } from "./ui-stream-types.ts";
-import { logger } from "./logger.ts";
-import { startUiServer, type UiServerHandle } from "./ui-server.ts";
-import { isGlimpseAvailable, openGlimpseWindow } from "./glimpse-ui.ts";
 
 let activeGlimpseWindow: { close(): void } | null = null;
 

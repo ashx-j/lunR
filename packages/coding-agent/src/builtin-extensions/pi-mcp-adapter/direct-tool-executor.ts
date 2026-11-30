@@ -1,14 +1,14 @@
 import type { AgentToolResult, AgentToolUpdateCallback, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { UrlElicitationRequiredError } from "@modelcontextprotocol/sdk/types.js";
-import type { McpExtensionState } from "./state.ts";
-import type { DirectToolSpec, McpContent } from "./types.ts";
-import { lazyConnect, getFailureAgeSeconds } from "./init.ts";
 import { abortable, throwIfAborted } from "./abort.ts";
+import { getFailureAgeSeconds, lazyConnect } from "./init.ts";
+import { supportsOAuth } from "./mcp-auth-flow.ts";
+import { guardedMcpDetails, guardMcpOutput, resolveMcpOutputGuardOptions } from "./mcp-output-guard.ts";
+import type { McpExtensionState } from "./state.ts";
 import { formatSchema } from "./tool-metadata.ts";
 import { resolveMcpResultContent, transformMcpContent } from "./tool-registrar.ts";
-import { guardMcpOutput, guardedMcpDetails, resolveMcpOutputGuardOptions } from "./mcp-output-guard.ts";
+import type { DirectToolSpec, McpContent } from "./types.ts";
 import { maybeStartUiSession, type UiSessionRuntime } from "./ui-session.ts";
-import { supportsOAuth } from "./mcp-auth-flow.ts";
 import { formatAuthRequiredMessage } from "./utils.ts";
 
 type DirectAutoAuthResult = { status: "skipped" } | { status: "success" } | { status: "failed"; message: string };

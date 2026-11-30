@@ -1,10 +1,10 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
+import type { ActivityEntry } from "./activity.ts";
 import type { ExtractedContent } from "./extract.ts";
 import type { SearchResult } from "./perplexity.ts";
-import type { QueryResultData } from "./storage.ts";
-import type { ActivityEntry } from "./activity.ts";
 import type { SearchErrorPlan } from "./render-search-error.ts";
+import type { QueryResultData } from "./storage.ts";
 import type { SummaryWorkflow } from "./web-config.ts";
 
 /** Shared collapsed/expanded renderer for an error/cancel plan produced by

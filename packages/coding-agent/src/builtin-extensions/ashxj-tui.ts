@@ -937,7 +937,7 @@ function installFooter(ctx: ExtensionContextLike, setRequestor: (r: () => void) 
 
 export default function (pi: ExtensionAPI): void {
 	let unbindEditor: (() => void) | undefined;
-	let renderRequestor: (() => void) | undefined = undefined;
+	let renderRequestor: (() => void) | undefined;
 	const requestRender = (): void => {
 		try {
 			renderRequestor?.();

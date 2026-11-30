@@ -1,11 +1,11 @@
-import {
-	collectUsageRequests,
-	totalRequestUsage,
-	collectChildUsage,
-	totalChildUsage,
-} from "../../../core/usage-accounting.ts";
 import type { Usage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "../../../core/session-manager.ts";
+import {
+	collectChildUsage,
+	collectUsageRequests,
+	totalChildUsage,
+	totalRequestUsage,
+} from "../../../core/usage-accounting.ts";
 
 export interface GoalAccountingState {
 	status: string;

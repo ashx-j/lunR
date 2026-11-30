@@ -7,18 +7,18 @@
  * - Dependency manifests
  */
 
-import { Type } from "@sinclair/typebox";
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { truncateHead, DEFAULT_MAX_LINES, DEFAULT_MAX_BYTES } from "../../../../core/tools/truncate.js";
-import { CREDENTIAL_SKIP_NOTE, credentialWalkFilter } from "../../../../core/credential-files.js";
-import { Text } from "@earendil-works/pi-tui";
-import { resolve, relative } from "node:path";
-import { readdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
-import type { WorkspaceIndex } from "../tree-sitter/workspace-index.js";
-import { extractSymbols } from "../tree-sitter/symbol-extractor.js";
+import { readdir, readFile } from "node:fs/promises";
+import { relative, resolve } from "node:path";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
+import { Type } from "@sinclair/typebox";
+import { CREDENTIAL_SKIP_NOTE, credentialWalkFilter } from "../../../../core/credential-files.js";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "../../../../core/tools/truncate.js";
 import { SKIP_DIRS } from "../shared/constants.js";
+import type { TreeSitterManager } from "../tree-sitter/parser-manager.js";
+import { extractSymbols } from "../tree-sitter/symbol-extractor.js";
+import type { WorkspaceIndex } from "../tree-sitter/workspace-index.js";
 
 // Shared constant imported from ../shared/constants.ts
 

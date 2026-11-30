@@ -130,7 +130,6 @@ function extractStepFlags(segment: string): {
 			if (loopCount === undefined) {
 				loopCount = null;
 			}
-			continue;
 		}
 	}
 

@@ -6,10 +6,10 @@
  */
 
 import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { protectedTargetWriteReason } from "../../../../core/protected-targets.js";
 import { withFileMutationQueue } from "../../../../core/tools/file-mutation-queue.js";
-import { readFile, writeFile } from "node:fs/promises";
 import type { SearchMatch } from "./search-engine.js";
 
 // ── Result types ────────────────────────────────────────────────────────────

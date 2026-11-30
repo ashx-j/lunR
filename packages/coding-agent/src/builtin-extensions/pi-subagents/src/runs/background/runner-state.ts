@@ -2,54 +2,54 @@
 // plus the helpers that write that state to status.json.
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
-import type { SteerCapability, SteerRequest } from "./control-channel.ts";
 import {
 	type AcceptanceLedger,
 	type ActivityState,
 	type ArtifactConfig,
 	type ChainOutputMap,
+	type MaxOutputConfig,
 	type NestedRouteInfo,
 	type ResolvedControlConfig,
-	type ResolvedTurnBudget,
 	type ResolvedToolBudget,
+	type ResolvedTurnBudget,
+	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
 	type SubagentRunMode,
+	type TokenUsage,
 	type TurnBudgetState,
 	type WorkflowGraphSnapshot,
-	type MaxOutputConfig,
-	type TokenUsage,
-	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
 } from "../../shared/types.ts";
-import { DEFAULT_CONTROL_CONFIG } from "../shared/subagent-control.ts";
+import { createMutatingFailureState } from "../shared/long-running-guard.ts";
+import { nestedSummaryFromAsyncStatus, writeNestedEvent } from "../shared/nested-events.ts";
 import {
-	type BuiltRunnerSubagentStep as SubagentStep,
-	type BuiltRunnerStep as RunnerStep,
+	DEFAULT_GLOBAL_CONCURRENCY_LIMIT,
+	flattenSteps,
 	isDynamicRunnerGroup,
 	isParallelGroup,
-	flattenSteps,
-	DEFAULT_GLOBAL_CONCURRENCY_LIMIT,
+	type BuiltRunnerStep as RunnerStep,
 	Semaphore,
+	type BuiltRunnerSubagentStep as SubagentStep,
 } from "../shared/parallel-utils.ts";
-import { nestedSummaryFromAsyncStatus, writeNestedEvent } from "../shared/nested-events.ts";
-import { createSteeringStatus } from "./steering.ts";
-import { createMutatingFailureState } from "../shared/long-running-guard.ts";
-import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
+import type { SessionLeaseRequest } from "../shared/session-lease.ts";
+import { DEFAULT_CONTROL_CONFIG } from "../shared/subagent-control.ts";
+import { initialToolBudgetState } from "../shared/tool-budget.ts";
+import { initialTurnBudgetState } from "../shared/turn-budget.ts";
 import {
 	appendRunnerStepsToStatus,
 	consumeChainAppendRequests,
 	countPendingChainAppendRequests,
 } from "./chain-append.ts";
-import { initialTurnBudgetState } from "../shared/turn-budget.ts";
-import { initialToolBudgetState } from "../shared/tool-budget.ts";
-import type { SessionLeaseRequest } from "../shared/session-lease.ts";
+import type { SteerCapability, SteerRequest } from "./control-channel.ts";
 import { appendJsonl } from "./runner-event-log.ts";
-import { type runSingleStep, combinedAbortSignal } from "./runner-single-step.ts";
+import { combinedAbortSignal, type runSingleStep } from "./runner-single-step.ts";
 import {
-	type StepResult,
+	type RunnerStatusPayload,
 	type RunnerStatusStep,
 	resolveAsyncStepTranscriptPath,
-	type RunnerStatusPayload,
+	type StepResult,
 } from "./runner-status.ts";
+import { createSteeringStatus } from "./steering.ts";
 
 export interface SubagentRunConfig {
 	id: string;

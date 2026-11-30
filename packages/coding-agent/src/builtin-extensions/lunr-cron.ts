@@ -28,9 +28,9 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "@sinclair/typebox";
 import { beginCronFire, endCronFire, isCronFire } from "../core/cron/fire-guard.ts";
 import {
-	createJob,
 	type CreateJobInput,
 	type CronJob,
+	createJob,
 	getJob,
 	listJobs,
 	parseSchedule,

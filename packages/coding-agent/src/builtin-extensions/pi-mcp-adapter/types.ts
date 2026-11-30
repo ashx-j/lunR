@@ -1,8 +1,9 @@
 // types.ts - Core type definitions
-import type { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
+import type { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { TextContent, ImageContent } from "@earendil-works/pi-ai";
 import type { UiStreamMode } from "./ui-stream-types.ts";
 
 // Transport type (stdio + HTTP)
@@ -102,16 +103,16 @@ export type UiDisplayMode = "inline" | "fullscreen" | "pip";
 // Stream types only. The schema values stay in ui-stream-types.ts, which imports zod; a value
 // re-export here would load zod for every importer of types.ts, including tool registration.
 export type {
-	UiStreamMode,
-	VisualizationStreamPhase,
-	VisualizationStreamFrameType,
-	VisualizationStreamStatus,
-	UiStreamHostContext,
-	VisualizationStreamEnvelope,
-	UiStreamCallToolResult,
-	UiStreamResultPatchNotification,
 	ServerStreamResultPatchNotification,
+	UiStreamCallToolResult,
+	UiStreamHostContext,
+	UiStreamMode,
+	UiStreamResultPatchNotification,
 	UiStreamSummary,
+	VisualizationStreamEnvelope,
+	VisualizationStreamFrameType,
+	VisualizationStreamPhase,
+	VisualizationStreamStatus,
 } from "./ui-stream-types.ts";
 
 export interface UiMessageParams {

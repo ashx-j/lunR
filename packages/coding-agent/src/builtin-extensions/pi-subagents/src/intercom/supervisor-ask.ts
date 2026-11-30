@@ -1,22 +1,22 @@
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { readSteerCapability, requestAsyncSteer } from "../runs/background/control-channel.ts";
 import { resolveSubagentRunId } from "../runs/background/run-id-resolver.ts";
-import { readStatus } from "../shared/utils.ts";
 import type { AsyncStatus, SubagentState } from "../shared/types.ts";
+import { readStatus } from "../shared/utils.ts";
 import { resolveCommunicationPeer } from "./communication.ts";
 import {
 	cancelSupervisorQuestion,
 	createSupervisorQuestion,
-	formatParentQuestionForChild,
 	expireSupervisorQuestion,
-	hasOutstandingQuestionForChild,
+	formatParentQuestionForChild,
 	hasBlockingSupervisorRequest,
+	hasOutstandingQuestionForChild,
 	incarnationMatches,
 	readSupervisorQuestion,
-	supervisorQuestionIsTerminal,
 	resolveSupervisorChannelDir,
 	type SupervisorChildIncarnation,
 	type SupervisorQuestion,
+	supervisorQuestionIsTerminal,
 } from "./supervisor-questions.ts";
 
 export interface ParentAskParams {
