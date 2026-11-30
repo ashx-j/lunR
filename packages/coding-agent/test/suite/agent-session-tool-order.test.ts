@@ -87,6 +87,17 @@ describe("AgentSession tool call order", () => {
 		expect(mutates("edit", { path: "a.txt", edits: [] })).toBe(true);
 	});
 
+	it("orders the tools that switch the permission mode, so later calls are decided after them", async () => {
+		const harness = await createHarness();
+		harnesses.push(harness);
+		for (const name of ["present_plan", "goal_complete", "goal_blocked"]) {
+			expect(
+				harness.session.agent.toolCallMutates?.({ type: "toolCall", id: name, name, arguments: {} }, {}),
+				name,
+			).toBe(true);
+		}
+	});
+
 	it("runs a bash read after an earlier bash write in the same message", async () => {
 		const harness = await createHarness();
 		harnesses.push(harness);

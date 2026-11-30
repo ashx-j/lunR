@@ -140,6 +140,12 @@ export const APPROVAL_TIMEOUT_REASON = "Approval request timed out";
 
 /** Tools that only update lunR's own state: auto mode doesn't review them and ask mode doesn't ask. */
 export const REVIEW_FREE_TOOLS: ReadonlySet<string> = new Set(["todo", "goal_complete", "goal_blocked"]);
+/**
+ * Tools whose own run can change the permission mode (a plan approval leaves read-only mode, a
+ * finished goal restores the mode it started in). They are ordered like state-changing calls, so
+ * every later call in the same message is decided under the mode they leave behind.
+ */
+export const MODE_SWITCHING_TOOLS: ReadonlySet<string> = new Set(["present_plan", "goal_complete", "goal_blocked"]);
 export const NO_LARGE_SUBAGENT_LAUNCH_HANDLER_REASON = "Large subagent launch blocked: no approval channel available.";
 const LARGE_SUBAGENT_LAUNCH_ACTION = "large-subagent-launch";
 
