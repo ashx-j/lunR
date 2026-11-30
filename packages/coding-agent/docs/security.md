@@ -51,11 +51,20 @@ The `bash` tool refuses a command that names one of the locations as a word, suc
 
 This stops an accidental read, or a web page telling the model to read the files. It is not a sandbox. Bash still reads them through:
 
-- a variable (`cat "$HOME/.lunr/agent/auth.json"`), a glob (`cat ~/.lunr/agent/a*.json`) or a script
+- a variable other than `$HOME` (`cat "$D/auth.json"`), a glob (`cat ~/.lunr/agent/a*.json`) or a script
 - a symlink or hard link under another name (`cat notes.json` where `notes.json -> auth.json`)
 - a command that reads the whole profile directory, such as `grep -r`, `find -exec cat`, `tar` or `cp -r`
 - a relative name after a directory change bash can't be read from the command text, such as `cd "$D"`, `pushd` or `cd -`
 - a symlink to a directory inside `mcp-oauth/`, used by a path that doesn't name `mcp-oauth`
+
+The saved values still don't reach the model through those routes. Before a tool result is stored in the session or sent to a provider, lunR replaces every API key, OAuth token and pool key saved in `auth.json` and `subscriptions.json` with `[saved login removed by lunR]`. This covers every tool (built-in, extension, MCP, subagent), output of your own `!` commands, and messages extensions add, such as background subagent results. It follows logins added, refreshed or removed in this session and by another lunR process. It matches exact values of 16 characters or more, so it does not remove:
+
+- an encoded or transformed value (base64, hex, gzip, a reversed string) or a value split across 2 results
+- a command that sends the file somewhere itself, such as `curl -d @auth.json`, without printing it
+- the MCP tokens in `mcp-oauth/`, and a key saved as a `!command` or `$VARIABLE` reference, whose value lunR only resolves at request time
+- values already stored by an older lunR version in a session you resume
+
+Output a command shows on your screen while it runs is not changed.
 
 The guard covers tool calls the model makes. Text you add yourself, such as `@~/.lunr/agent/auth.json` in a prompt, goes to the model as you wrote it. With `MCP_OAUTH_DIR` set, the MCP tokens live outside the profile and are not covered. Other secrets on the machine, such as `~/.ssh`, `.env` files and cloud credentials, are not covered either. lunR itself (login, `lunr doctor`) reads the files directly and is not affected.
 

@@ -726,6 +726,9 @@ export class AgentSession {
 			get bashJobs() {
 				return session.bashJobs;
 			},
+			get savedLogins() {
+				return session._modelRuntime.savedLogins;
+			},
 			permissionRules: () => this._permissionRules(),
 			reviewAutoAction: (toolName, args, toolCallId) => this._reviewAutoAction(toolName, args, toolCallId),
 		};
@@ -2018,13 +2021,15 @@ export class AgentSession {
 			this._baseSystemPromptOptions,
 		);
 		if (result?.messages) {
+			const savedLogins = this._modelRuntime.savedLogins;
 			for (const msg of result.messages) {
+				const content = msg.content ?? [];
 				messages.push({
 					role: "custom",
 					customType: msg.customType,
-					content: msg.content ?? [],
+					content: savedLogins ? savedLogins.redactMessageContent(content) : content,
 					display: msg.display,
-					details: msg.details,
+					details: savedLogins ? savedLogins.redactValue(msg.details) : msg.details,
 					timestamp: Date.now(),
 				});
 			}
@@ -2310,13 +2315,16 @@ export class AgentSession {
 		options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
 	): Promise<void> {
 		this.assertCanStartWork();
+		// Extensions relay subagent results and other tool output here, so saved logins are removed too.
+		const savedLogins = this._modelRuntime.savedLogins;
+		const content = message.content ?? [];
 		const appMessage = {
 			role: "custom" as const,
 			customType: message.customType,
 			// Untyped extensions can pass null/missing content; normalize at ingestion.
-			content: message.content ?? [],
+			content: savedLogins ? savedLogins.redactMessageContent(content) : content,
 			display: message.display,
-			details: message.details,
+			details: savedLogins ? savedLogins.redactValue(message.details) : message.details,
 			timestamp: Date.now(),
 		} satisfies CustomMessage<T>;
 		if (options?.deliverAs === "nextTurn") {
@@ -2332,10 +2340,10 @@ export class AgentSession {
 		} else {
 			this.agent.state.messages.push(appMessage);
 			this.sessionManager.appendCustomMessageEntry(
-				message.customType,
-				message.content,
-				message.display,
-				message.details,
+				appMessage.customType,
+				appMessage.content,
+				appMessage.display,
+				appMessage.details,
 			);
 			this._emit({ type: "message_start", message: appMessage });
 			this._emit({ type: "message_end", message: appMessage });
@@ -2395,6 +2403,8 @@ export class AgentSession {
 			if (images.length === 0) images = undefined;
 		}
 
+		// Extensions relay tool and subagent output this way too; the user's own typing never comes here.
+		text = this._modelRuntime.savedLogins?.redactText(text) ?? text;
 		// Use prompt() with expandPromptTemplates: false to skip command handling and template expansion
 		await this.prompt(text, {
 			expandPromptTemplates: false,
@@ -3099,7 +3109,8 @@ export class AgentSession {
 		const bashMessage: BashExecutionMessage = {
 			role: "bashExecution",
 			command,
-			output: result.output,
+			// The output goes into the model's context unless excluded, and always into the session file.
+			output: this._modelRuntime.savedLogins?.redactText(result.output) ?? result.output,
 			exitCode: result.exitCode,
 			cancelled: result.cancelled,
 			truncated: result.truncated,
