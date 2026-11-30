@@ -3,8 +3,8 @@ import { type Component, truncateToWidth, visibleWidth } from "@earendil-works/p
 import type { AgentSession } from "../../../core/agent-session.ts";
 import { areExperimentalFeaturesEnabled } from "../../../core/experimental.ts";
 import type { ReadonlyFooterDataProvider } from "../../../core/footer-data-provider.ts";
+import { theme } from "../../../core/theme/theme.ts";
 import { collectUsageRequests, totalRequestUsage } from "../../../core/usage-accounting.ts";
-import { theme } from "../theme/theme.ts";
 
 /**
  * Sanitize text for display in a single-line status.

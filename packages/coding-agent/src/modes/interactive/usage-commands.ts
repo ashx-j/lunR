@@ -12,12 +12,12 @@ import { computeCacheWaste } from "../../core/cache-stats.ts";
 import { computeContextBreakdown } from "../../core/context-breakdown.ts";
 import { getGlobalInstructionsPath, getModelInstructionsPath } from "../../core/model-instructions.ts";
 import type { SessionManager } from "../../core/session-manager.ts";
+import { theme } from "../../core/theme/theme.ts";
 import { collectUsageRequests, usageTokens } from "../../core/usage-accounting.ts";
 import { getAllPlanUsageResults } from "../../core/usage-service.ts";
 import { renderContextBox } from "./components/context-view.ts";
 import { formatTokens } from "./components/footer.ts";
 import { renderUsageBox } from "./components/usage-view.ts";
-import { theme } from "./theme/theme.ts";
 
 /** What /usage, /context and /session need from InteractiveMode. InteractiveMode builds one in `createChatViewHost`. */
 export interface UsageCommandHost {

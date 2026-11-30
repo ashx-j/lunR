@@ -5,7 +5,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getSubagentSpinnerDefinition, type SubagentSpinnerName } from "../../../../core/subagent-spinner.ts";
-import { getMarkdownTheme } from "../../../../modes/interactive/theme/theme.ts";
+import { getMarkdownTheme } from "../../../../core/theme/theme.ts";
 import { keyText } from "../../../../modes/interactive/components/keybinding-hints.ts";
 import { Container, Markdown, Spacer, Text, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import {

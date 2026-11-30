@@ -1,5 +1,5 @@
 import { Container, Markdown, type MarkdownTheme, Text } from "@earendil-works/pi-tui";
-import { getMarkdownTheme, theme } from "../theme/theme.ts";
+import { getMarkdownTheme, theme } from "../../../core/theme/theme.ts";
 
 /** Markdown source for the live plan chat card. Full summary, no 500-char slice. */
 export function planMessageMarkdown(summary: string): string {

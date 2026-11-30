@@ -3,12 +3,12 @@ import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { Text } from "@earendil-works/pi-tui";
 import { getReadmePath } from "../../../config.ts";
 import type { ToolRenderResultOptions } from "../../../core/extensions/types.ts";
+import { getLanguageFromPath, highlightCode, type Theme } from "../../../core/theme/theme.ts";
 import { resolveToCwd } from "../../../core/tools/path-utils.ts";
 import type { createReadToolDefinition, ReadToolDetails } from "../../../core/tools/read.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize } from "../../../core/tools/truncate.ts";
 import { formatPathRelativeToCwdOrAbsolute } from "../../../utils/paths.ts";
 import { keyHint } from "../components/keybinding-hints.ts";
-import { getLanguageFromPath, highlightCode, type Theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	getTextOutput,

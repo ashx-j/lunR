@@ -46,7 +46,7 @@ import {
 	parseAutoThemeSetting,
 	type TerminalTheme,
 	theme,
-} from "../theme/theme.ts";
+} from "../../../core/theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { keyDisplayText } from "./keybinding-hints.ts";
 

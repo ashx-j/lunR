@@ -2,9 +2,9 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { type Component, Container, Markdown, type MarkdownTheme, Spacer, Text } from "@earendil-works/pi-tui";
 import { describeProviderError } from "../../../core/provider-error-display.ts";
 import type { ReasoningDisplay } from "../../../core/settings-manager.ts";
+import { getMarkdownTheme, theme } from "../../../core/theme/theme.ts";
 import { copyToClipboard } from "../../../utils/clipboard.ts";
 import { sanitizeTerminalText } from "../../../utils/sanitize-terminal-text.ts";
-import { getMarkdownTheme, theme } from "../theme/theme.ts";
 import { CopyableTextBlockComponent, type CopyableTextStatus, parseCopyableTextSegments } from "./copyable-text.ts";
 import { expandKeyText } from "./keybinding-hints.ts";
 import {

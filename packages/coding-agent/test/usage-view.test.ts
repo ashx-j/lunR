@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { computeContextBreakdown } from "../src/core/context-breakdown.ts";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { renderUsageBox } from "../src/modes/interactive/components/usage-view.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 beforeEach(() => {
 	initTheme("moon");

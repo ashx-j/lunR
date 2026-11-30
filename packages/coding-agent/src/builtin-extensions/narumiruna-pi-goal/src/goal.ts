@@ -2,7 +2,7 @@
 // the barrel re-exports main.ts which imports this extension (cycle).
 import { defineTool } from "../../../core/extensions/types.js";
 import { isCronFire } from "../../../core/cron/fire-guard.js";
-import { getMarkdownTheme } from "../../../modes/interactive/theme/theme.js";
+import { getMarkdownTheme } from "../../../core/theme/theme.js";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Container, Markdown, Text } from "@earendil-works/pi-tui";

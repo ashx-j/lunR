@@ -77,6 +77,18 @@ import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.ts";
 import type { SourceInfo } from "../../core/source-info.ts";
 import { getSubagentCancellation, SubagentEscapeSequence } from "../../core/subagent-cancellation.ts";
 import { sweepStaleTempFiles } from "../../core/temp-files.ts";
+import {
+	getAvailableThemesWithPaths,
+	getEditorTheme,
+	getMarkdownTheme,
+	getThemeByName,
+	getThemeName,
+	onThemeChange,
+	setRegisteredThemes,
+	stopThemeWatcher,
+	Theme,
+	theme,
+} from "../../core/theme/theme.ts";
 import { time } from "../../core/timings.ts";
 import type { TruncationResult } from "../../core/tools/truncate.ts";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "../../core/trust-manager.ts";
@@ -195,18 +207,6 @@ import {
 	sliceMessageContent,
 } from "./smooth-streaming.ts";
 import { logStrayOutput } from "./stray-output.ts";
-import {
-	getAvailableThemesWithPaths,
-	getEditorTheme,
-	getMarkdownTheme,
-	getThemeByName,
-	getThemeName,
-	onThemeChange,
-	setRegisteredThemes,
-	stopThemeWatcher,
-	Theme,
-	theme,
-} from "./theme/theme.ts";
 import { InteractiveThemeController } from "./theme/theme-controller.ts";
 import {
 	handleContextCommand,
