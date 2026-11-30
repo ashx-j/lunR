@@ -96,7 +96,7 @@ export const findToolRenderer: ToolRendererFor<ReturnType<typeof createFindToolD
 			text.setText("");
 			return text;
 		}
-		text.setText(formatFindResult(result as any, options, theme, context.showImages));
+		text.setText(formatFindResult(result, options, theme, context.showImages));
 		return text;
 	},
 };

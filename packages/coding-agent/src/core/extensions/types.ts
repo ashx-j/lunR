@@ -781,6 +781,7 @@ export interface ToolExecutionStartEvent {
 	type: "tool_execution_start";
 	toolCallId: string;
 	toolName: string;
+	// Kept `any` for compatibility: published extensions read `event.args.path` without narrowing.
 	args: any;
 }
 
@@ -789,6 +790,7 @@ export interface ToolExecutionUpdateEvent {
 	type: "tool_execution_update";
 	toolCallId: string;
 	toolName: string;
+	// Kept `any` for compatibility: published extensions read these payloads without narrowing.
 	args: any;
 	partialResult: any;
 }
@@ -798,6 +800,7 @@ export interface ToolExecutionEndEvent {
 	type: "tool_execution_end";
 	toolCallId: string;
 	toolName: string;
+	// Kept `any` for compatibility: published extensions read `event.result.content` without narrowing.
 	result: any;
 	isError: boolean;
 }

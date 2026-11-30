@@ -89,7 +89,7 @@ export const lsToolRenderer: ToolRendererFor<ReturnType<typeof createLsToolDefin
 			text.setText("");
 			return text;
 		}
-		text.setText(formatLsResult(result as any, options, theme, context.showImages));
+		text.setText(formatLsResult(result, options, theme, context.showImages));
 		return text;
 	},
 };

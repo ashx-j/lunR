@@ -11,6 +11,7 @@ Read before building, testing, packaging or publishing lunR.
 - Lint: `biome check packages/` (excludes `builtin-extensions/` and `*.generated.ts`).
 - Pre-commit runs `scripts/check-lockfile-commit.mjs` then `npm run check` (Biome `--write` plus `check:repo`: pinned deps, relative imports and core-to-modes imports, `@ts-nocheck` count, shrinkwrap, installer lock, publish-workflow policy, browser smoke), so it needs installed dependencies. CI runs `check:ci`, the same without `--write`, so unformatted code fails.
 - `@ts-nocheck` count: `docs/agents/architecture.md` (the Features line) keeps the number and its breakdown. `npm run check:ts-nocheck` fails if the count rises; lower its constant when the count drops.
+- `any` sites: `scripts/check-ts-relative-imports.mjs` (`check:ts-imports`, also `npm run check:any-count`) counts the parser's `any` keywords per non-declaration `.ts` file under coding-agent `core/` and `modes/` against its `permittedAnyKeywords` list. A file above its count fails, and so does a file below it: lower the entry in the same change, so the freed count cannot move to another file. A failure lists the lines of that file's `any` sites. The listed sites are published types kept as on dev (the "any tool" generics, `Tool`, the definition wrappers, the `tool_execution_*` payloads) and `ToolExecutionComponent`'s result content; each entry says why.
 
 ## Test
 

@@ -9,7 +9,7 @@
  * Requires: bemol on PATH (toolbox install bemol)
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { EventBus, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
 import { BemolManager } from "./bemol.js";
 
@@ -74,7 +74,8 @@ export default function bemolExtension(pi: ExtensionAPI) {
   if (bemol.isBrazilWorkspace) {
     provider = new BemolWorkspaceProvider(bemol);
     // Store on event bus so the LSP extension can find it regardless of load order
-    (pi.events as any)["lsp:workspace-provider"] = provider;
+    const bus: EventBus & { "lsp:workspace-provider"?: WorkspaceProvider } = pi.events;
+    bus["lsp:workspace-provider"] = provider;
     pi.events.emit("lsp:register-workspace-provider", provider);
   }
 

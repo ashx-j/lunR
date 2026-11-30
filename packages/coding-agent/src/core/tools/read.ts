@@ -217,11 +217,11 @@ export function createReadToolDefinition(
 							if (aborted) return;
 							signal?.removeEventListener("abort", onAbort);
 							resolve({ content, details });
-						} catch (error: any) {
+						} catch (error) {
 							signal?.removeEventListener("abort", onAbort);
 							if (aborted) return;
 							reject(
-								error?.code === "EISDIR"
+								(error as NodeJS.ErrnoException | undefined)?.code === "EISDIR"
 									? new Error(`${path} is a directory. Use ls to list its contents.`)
 									: error,
 							);

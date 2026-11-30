@@ -49,9 +49,9 @@ export function createCodeSearchTool(
       let compiled;
       try {
         compiled = await compilePattern(patternStr, language, treeSitter);
-      } catch (e: any) {
+      } catch (e) {
         return {
-          content: [{ type: "text", text: `Error: ${e.message}` }],
+          content: [{ type: "text", text: `Error: ${(e as Error).message}` }],
           details: { matchCount: 0, filesSearched: 0 },
         };
       }
