@@ -15,17 +15,6 @@ const writeSchema = Type.Object({
 
 export type WriteToolInput = Static<typeof writeSchema>;
 
-// Sonnet 5.5 sometimes sends `file_text`, the content field of Anthropic's text editor tool.
-function prepareWriteArguments(input: unknown): WriteToolInput {
-	// Untyped model input: the schema validator checks what this returns.
-	const args = input as WriteToolInput & { file_text?: unknown };
-	if (args && typeof args === "object" && args.content === undefined && typeof args.file_text === "string") {
-		const { file_text, ...rest } = args;
-		return { ...rest, content: file_text };
-	}
-	return args;
-}
-
 /**
  * Pluggable operations for the write tool.
  * Override these to delegate file writing to remote systems (for example SSH).
@@ -60,7 +49,6 @@ export function createWriteToolDefinition(
 		promptSnippet: "Create or overwrite files",
 		promptGuidelines: ["Use write only for new files or complete rewrites."],
 		parameters: writeSchema,
-		prepareArguments: prepareWriteArguments,
 		async execute(
 			_toolCallId,
 			{ path, content }: { path: string; content: string },

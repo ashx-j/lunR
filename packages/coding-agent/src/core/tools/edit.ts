@@ -1,4 +1,5 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { validateToolArguments } from "@earendil-works/pi-ai";
 import { constants } from "fs";
 import { access as fsAccess, readFile as fsReadFile, writeFile as fsWriteFile } from "fs/promises";
 import { type Static, Type } from "typebox";
@@ -69,96 +70,54 @@ export interface EditToolOptions {
 	operations?: EditOperations;
 }
 
-// Sent to the model in place of the schema validator's message, so every rejected call names the fix.
-function invalidEditArguments(problem: string): Error {
+const FLAT_FORM_HINT =
+	'For one replacement, send top-level strings: {"path": "...", "oldText": "...", "newText": "..."}';
+
+function invalidEditArguments(problem: string, args: unknown): Error {
 	return new Error(
-		`Invalid edit arguments: ${problem}. For one replacement, pass top-level strings: {"path": "...", "oldText": "...", "newText": "..."}`,
+		`Validation failed for tool "edit":\n  - ${problem}\n\nReceived arguments:\n${JSON.stringify(args, null, 2)}\n\n${FLAT_FORM_HINT}`,
 	);
 }
 
-function isEdit(value: unknown): value is Edit {
-	return (
-		typeof value === "object" &&
-		value !== null &&
-		"oldText" in value &&
-		typeof value.oldText === "string" &&
-		"newText" in value &&
-		typeof value.newText === "string"
-	);
-}
-
-/** Decodes the body of a JSON string literal whose control characters the model left unescaped. */
-function decodeJsonStringBody(body: string): string | undefined {
-	const escaped = body.replace(/\p{Cc}/gu, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
-	try {
-		const value: unknown = JSON.parse(`"${escaped}"`);
-		return typeof value === "string" ? value : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-// Sonnet 5.5 mixes its XML parameter syntax into the edits JSON: `[{"oldText">A","newText":"B"}]`.
-const XML_KEY_EDITS = /^\s*\[\s*\{\s*"oldText">([\s\S]*)"\s*,\s*"newText"\s*:\s*"([\s\S]*)"\s*\}\s*\]\s*$/;
-const NEW_TEXT_KEY = /"\s*,\s*"newText"\s*:\s*"/g;
-// Or it closes edits after the oldText value and sends newText at the top level, with edits
-// `\n<parameter name="oldText">A` or `[{"oldText">A`. The value is raw text, as in an XML parameter.
-const LEAKED_OLD_TEXT = /^\s*(?:<parameter name="oldText">|\[\{"oldText">)([\s\S]*)$/;
-
 /**
- * Parses an `edits` string. Repairs run only on strings JSON.parse rejects, so they never change a
- * well-formed call, and only when the whole string fits one known malformed shape.
+ * Folds the flat form (top-level oldText/newText) into `edits`. Any other call is returned as it came,
+ * so the agent loop's validation, its coercions and extra fields reach hooks exactly as before. This
+ * runs that validation once first only to add the flat form to its error, which the model reads.
  */
-function parseEditsString(raw: string): unknown {
-	try {
-		return JSON.parse(raw);
-	} catch {
-		const match = XML_KEY_EDITS.exec(raw);
-		if (!match || raw.match(NEW_TEXT_KEY)?.length !== 1) return raw;
-		const oldText = decodeJsonStringBody(match[1]);
-		const newText = decodeJsonStringBody(match[2]);
-		return oldText === undefined || newText === undefined ? raw : [{ oldText, newText }];
-	}
-}
-
-/**
- * Folds the flat form (top-level oldText/newText) into `edits` and repairs the edits strings models
- * have sent. Runs before schema validation; it throws for anything the schema would reject, so the
- * model gets the fix in one line instead of a TypeBox path.
- */
-function prepareEditArguments(input: unknown): EditToolInput {
-	if (!input || typeof input !== "object") throw invalidEditArguments("expected an object");
+function prepareEditArguments(input: unknown): Static<typeof editSchema> {
+	// Untyped model input: the validator below checks it.
 	const args = input as Record<string, unknown>;
-	if (typeof args.path !== "string") throw invalidEditArguments("path must be a string");
 
-	let { oldText, edits } = args;
-	const { newText } = args;
-	if (typeof edits === "string") {
-		const raw = edits;
-		edits = parseEditsString(raw);
-		const leaked =
-			typeof edits === "string" && oldText === undefined && typeof newText === "string"
-				? LEAKED_OLD_TEXT.exec(raw)
-				: null;
-		if (leaked) {
-			oldText = leaked[1];
-			edits = undefined;
+	// Some models (Opus 4.6, GLM-5.1) send edits as a JSON string instead of an array
+	if (args && typeof args === "object" && typeof args.edits === "string") {
+		try {
+			const parsed = JSON.parse(args.edits);
+			if (Array.isArray(parsed)) args.edits = parsed;
+		} catch {
+			// Not JSON: leave the string so schema validation reports the bad edits argument.
 		}
 	}
 
-	if (edits !== undefined && !Array.isArray(edits)) {
-		throw invalidEditArguments("edits must be an array of {oldText, newText} objects");
+	let valid: Static<typeof editSchema>;
+	try {
+		valid = validateToolArguments(
+			{ name: "edit", description: "", parameters: editSchema },
+			{ type: "toolCall", id: "", name: "edit", arguments: args },
+		);
+	} catch (error) {
+		throw new Error(`${error instanceof Error ? error.message : String(error)}\n\n${FLAT_FORM_HINT}`);
 	}
-	const list: unknown[] = edits ? [...edits] : [];
-	if (oldText !== undefined || newText !== undefined) {
-		if (typeof oldText !== "string" || typeof newText !== "string") {
-			throw invalidEditArguments("oldText and newText must both be strings");
-		}
-		list.push({ oldText, newText });
+
+	const { oldText, newText, edits, ...rest } = valid;
+	if (oldText === undefined && newText === undefined) {
+		if (edits === undefined) throw invalidEditArguments("send oldText and newText, or edits", args);
+		return args as Static<typeof editSchema>;
 	}
-	if (list.length === 0) throw invalidEditArguments("give oldText and newText, or a non-empty edits array");
-	if (!list.every(isEdit)) throw invalidEditArguments("each edits entry needs string oldText and newText");
-	return { path: args.path, edits: list };
+	if (edits !== undefined) throw invalidEditArguments("send oldText and newText, or edits, not both", args);
+	if (oldText === undefined || newText === undefined) {
+		throw invalidEditArguments("send oldText and newText together", args);
+	}
+	return { ...rest, edits: [{ oldText, newText }] };
 }
 
 function validateEditInput(input: Static<typeof editSchema>): EditToolInput {
@@ -181,7 +140,7 @@ export function createEditToolDefinition(
 		promptSnippet:
 			"Make precise file edits with exact text replacement, including multiple disjoint edits in one call",
 		promptGuidelines: [
-			"Use edit for precise changes (oldText must match exactly). Use top-level oldText/newText for one replacement, edits[] for several",
+			"Use edit for precise changes (edits[].oldText must match exactly)",
 			"When changing multiple separate locations in one file, use one edit call with multiple entries in edits[] instead of multiple edit calls",
 			"Each edits[].oldText is matched against the original file, not after earlier edits are applied. Do not emit overlapping or nested edits. Merge nearby changes into one edit.",
 			"Keep edits[].oldText as small as possible while still being unique in the file. Do not pad with large unchanged regions.",

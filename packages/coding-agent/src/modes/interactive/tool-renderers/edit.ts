@@ -74,6 +74,11 @@ function getRenderablePreviewInput(args: RenderableEditArgs | undefined): { path
 		return null;
 	}
 
+	// The tool rejects a call that sends both forms, so it gets no preview.
+	if (args.edits !== undefined && (args.oldText !== undefined || args.newText !== undefined)) {
+		return null;
+	}
+
 	if (
 		Array.isArray(args.edits) &&
 		args.edits.length > 0 &&
