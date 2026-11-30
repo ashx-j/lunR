@@ -45,8 +45,8 @@ export interface PermissionControllerHost {
 const MODE_SELECTOR_ROWS: Record<PermissionMode, string> = {
 	yolo: "YOLO — auto-approve tools, agent may still ask",
 	auto: "Auto — a review model checks risky actions",
-	ask: "Ask — you approve each change before it runs",
-	"read-only": "Read — inspect without making changes",
+	ask: "Ask — you approve each change and web request before it runs",
+	"read-only": "Read — inspect without making changes; web requests still run",
 };
 
 export class PermissionModeController {
@@ -227,9 +227,11 @@ export class PermissionModeController {
 			const by = reviewer.kind === "ready" ? reviewer.ref : "the review model";
 			this.host.showStatus(`Auto mode active. ${by} checks risky actions. Rollback enabled for this session.`);
 		} else if (mode === "read-only") {
-			this.host.showStatus("Read mode active. Changes are blocked.");
+			this.host.showStatus("Read mode active. Changes are blocked; web requests still run.");
 		} else if (mode === "ask") {
-			this.host.showStatus("Ask mode active. lunR asks before each change; reads run straight away.");
+			this.host.showStatus(
+				"Ask mode active. lunR asks before each change and web request; reads run straight away.",
+			);
 		} else {
 			this.host.showStatus(`Permission mode: ${mode}`);
 		}

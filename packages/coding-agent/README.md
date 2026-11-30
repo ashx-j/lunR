@@ -175,7 +175,7 @@ Type `/` in the editor to trigger commands. [Extensions](#extensions) can regist
 | `/scoped-models` | Enable/disable models for Ctrl+P cycling |
 | `/settings` | Theme, thinking, agent memory, message delivery; Advanced holds transport, prompt cache and terminal layout |
 | `/thinking [level]` | Set thinking level, for example `/thinking high` (`xhigh`/`max` are opt-in when the model supports them) |
-| `/mode` | Set permission mode: `yolo`, `auto` (a review model checks risky actions), `ask` (you approve each change), or `read-only` (Shift+Tab cycles) |
+| `/mode` | Set permission mode: `yolo`, `auto` (a review model checks risky actions), `ask` (you approve each change and web request), or `read-only` (Shift+Tab cycles) |
 | `/plan` | Switch to read-only mode for planning, or `/plan <task>` to plan a task |
 | `/cron` | Scheduled prompts (`~/.lunr/agent/cron/`) |
 | `/goal` | Session goal (works without asking questions, in your current mode) |

@@ -6,8 +6,9 @@
  * - yolo: auto-approve tools; the agent may still ask questions.
  * - auto: like yolo, but AgentSession sends risky calls to a review model
  *         first (see auto-review.ts), and rollback is force-enabled for the session.
- * - ask: asks the user before every call read-only mode would block. Without
- *        an approval channel such calls are blocked.
+ * - ask: asks the user before every call read-only mode would block, and before
+ *        fetch_content, web_search and browser navigation send a URL or query out.
+ *        Without an approval channel such calls are blocked.
  * - read-only: mutating tools are hard-blocked.
  *
  * Allow and deny rules (permission-rules.ts) arrive through GateOptions. Deny
@@ -479,19 +480,103 @@ function sanitizeDetail(value: unknown): string {
 	return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 
+/** The non-empty trimmed strings among `values` and the arrays in it, without repeats. */
+function texts(...values: unknown[]): string[] {
+	const found = values.flat().filter((value): value is string => typeof value === "string");
+	return [...new Set(found.map((value) => value.trim()).filter(Boolean))];
+}
+
 /**
- * What a session approval covers: the exact command or the exact file. Other tools get no session
- * answer, because one subagent, browser, MCP or cron call says nothing about the next one.
+ * What a web call sends off the machine, read the way the tool reads its arguments: fetch_content's
+ * URLs (`urls` wins over `url`), web_search's queries (`queries` wins over `query`), or the URL a
+ * browser navigation or new tab opens. Undefined for any other call. Read-only mode lets these run.
  */
-function askApprovalKey(toolName: string, input: Record<string, unknown>, cwd: string): string | undefined {
-	if (toolName === "bash" && typeof input.command === "string") return `ask:bash:${input.command.trim()}`;
-	if (PATH_TOOLS.has(toolName) && typeof input.path === "string" && input.path) {
-		return `ask:${toolName}:${resolveToCwd(input.path, cwd)}`;
+function webRequest(toolName: string, input: Record<string, unknown>): string[] | undefined {
+	let sent: string[] = [];
+	if (toolName === "fetch_content") {
+		sent = texts(input.urls);
+		if (sent.length === 0) sent = texts(input.url);
+	} else if (toolName === "web_search") {
+		sent = Array.isArray(input.queries) ? texts(input.queries) : texts(input.query);
+	} else if (
+		toolName === "browser" &&
+		(input.action === "navigate" || (input.action === "tabs" && input.operation === "create"))
+	) {
+		sent = texts(input.url);
 	}
-	return undefined;
+	return sent.length > 0 ? sent : undefined;
+}
+
+/** `text` as an http(s) URL, else undefined (a local path, `file://`, no scheme). */
+function webUrl(text: string): URL | undefined {
+	try {
+		const url = new URL(text);
+		return url.protocol === "http:" || url.protocol === "https:" ? url : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * What a session approval covers, as keys that must all be approved: the exact command, the exact
+ * file, every origin a fetch_content or browser call opens, or web_search as a whole. Empty means no
+ * session answer: one subagent, browser action, MCP or cron call says nothing about the next one,
+ * and a fetch_content entry that is not an http(s) URL (a local video goes to a video service) has
+ * no host to approve, nor does a fetch_content `prompt`.
+ */
+function askApprovalKeys(toolName: string, input: Record<string, unknown>, cwd: string): string[] {
+	if (toolName === "bash" && typeof input.command === "string") return [`ask:bash:${input.command.trim()}`];
+	if (PATH_TOOLS.has(toolName) && typeof input.path === "string" && input.path) {
+		return [`ask:${toolName}:${resolveToCwd(input.path, cwd)}`];
+	}
+	if (toolName === "web_search") return ["ask:web_search"];
+	const sent = webRequest(toolName, input);
+	// A video prompt is free text sent to a video service, so an answer for the host can't cover it.
+	if (!sent || (toolName === "fetch_content" && texts(input.prompt).length > 0)) return [];
+	// `origin` is scheme, host and port, so a session answer for one port doesn't cover another.
+	const origins = sent.flatMap((text) => webUrl(text)?.origin ?? []);
+	return origins.length === sent.length ? origins.map((origin) => `ask:${toolName}:${origin}`) : [];
+}
+
+/** Characters of a web question's detail shown before the count of the rest; the TUI dialog cuts at 500. */
+const WEB_DETAIL_SHOWN = 400;
+
+/**
+ * What a web call sends besides its URLs or queries: fetch_content's video `prompt` and `model`, and
+ * web_search's `domainFilter`.
+ */
+function webExtras(toolName: string, input: Record<string, unknown>): string[] {
+	if (toolName === "fetch_content") {
+		return [
+			...texts(input.prompt).map((text) => `prompt: ${text}`),
+			...texts(input.model).map((text) => `model: ${text}`),
+		];
+	}
+	const domains = toolName === "web_search" ? texts(input.domainFilter) : [];
+	return domains.length > 0 ? [`domains: ${domains.join(", ")}`] : [];
+}
+
+/**
+ * The start of what a web call sends and how many characters are not shown, short enough that the
+ * dialog keeps the title (with the hosts) and the start of the first URL or query on one screen.
+ */
+function webQuestionDetail(lines: string[]): string {
+	const text = lines.join("\n");
+	const hidden = text.length - WEB_DETAIL_SHOWN;
+	return hidden > 0 ? `${text.slice(0, WEB_DETAIL_SHOWN)}… (${hidden} more characters not shown)` : text;
 }
 
 function askQuestion(toolName: string, input: Record<string, unknown>): { title: string; detail: string } {
+	const sent = webRequest(toolName, input);
+	if (sent) {
+		const hosts = [...new Set(sent.flatMap((text) => webUrl(text)?.host ?? []))];
+		const to = hosts.length > 0 ? ` to ${hosts.join(", ")}` : "";
+		const title =
+			toolName === "web_search"
+				? `Allow web_search? It sends ${sent.length === 1 ? "this query" : `these ${sent.length} queries`} to the search provider. Approving for this session allows every later search.`
+				: `Allow ${toolName}? It sends ${sent.length === 1 ? "this URL" : `these ${sent.length} URLs`}${to}.`;
+		return { title, detail: webQuestionDetail([...sent, ...webExtras(toolName, input)]) };
+	}
 	if (toolName === "subagent") {
 		const launches = getRequestedChildLaunches(input);
 		const children = launches.filter((child) => child.permissions === "full");
@@ -541,12 +626,14 @@ function askUnansweredReason(toolName: string, why: string, rule: string | undef
  * that says how to proceed. lunR's bookkeeping tools never ask.
  */
 /**
- * True when ask mode asks before this call: whatever read-only mode would block, and a launch whose
- * read-only child saves `output`, a write lunR makes for it.
+ * True when ask mode asks before this call: whatever read-only mode would block, a web call that
+ * sends a URL or query off the machine (`webRequest`), and a launch whose read-only child saves
+ * `output`, a write lunR makes for it.
  */
 function askModeAsks(toolName: string, input: Record<string, unknown>, cwd: string): boolean {
 	if (REVIEW_FREE_TOOLS.has(toolName)) return false;
 	if (readOnlyModeBlock(toolName, input, cwd)) return true;
+	if (webRequest(toolName, input)) return true;
 	return toolName === "subagent" && getRequestedChildLaunches(input).some((child) => child.writesOutput);
 }
 
@@ -559,8 +646,8 @@ async function gateAskMode(
 ): Promise<{ block: true; reason: string } | undefined> {
 	if (!askModeAsks(toolName, input, cwd)) return undefined;
 	if (options?.rules?.allowed(toolName, input)) return undefined;
-	const key = askApprovalKey(toolName, input, cwd);
-	if (key && ctx.approvals.has(key)) return undefined;
+	const keys = askApprovalKeys(toolName, input, cwd);
+	if (keys.length > 0 && keys.every((key) => ctx.approvals.has(key))) return undefined;
 	const rule = suggestAllowRule(toolName, input, cwd);
 	if (!approvalHandler || ctx.allowApprovals === false) {
 		return { block: true, reason: askUnansweredReason(toolName, "nobody can answer in this session", rule) };
@@ -574,7 +661,7 @@ async function gateAskMode(
 			kind: "tool",
 			title: question.title,
 			detail: question.detail,
-			allowSession: key !== undefined,
+			allowSession: keys.length > 0,
 			...(rule && options?.saveAllowRule ? { rule } : {}),
 		});
 	} catch (err) {
@@ -598,13 +685,14 @@ async function gateAskMode(
 		};
 	}
 	if (decision === "always" && rule) options?.saveAllowRule?.(rule);
-	if (key && (decision === "session" || decision === "always")) ctx.approvals.add(key);
+	if (decision === "session" || decision === "always") for (const key of keys) ctx.approvals.add(key);
 	return undefined;
 }
 
 /**
  * Returns a block result when the tool call should be blocked, else undefined.
- * Protected targets and deny rules block first. Read-only tools always pass.
+ * Protected targets and deny rules block first. Read-only tools pass, except
+ * that ask mode asks before a web call sends a URL or query out.
  * YOLO and Auto pass mutating tools. Ask mode asks before them. Read-only
  * mode hard-blocks mutating tools without prompting.
  */
@@ -638,7 +726,8 @@ export async function gateToolCall(
 				: `The deny rule "${denial.rule}" in settings blocks this call. Don't reach the same result another way; tell the user what you need.`,
 		};
 	}
-	if (READ_ONLY_TOOLS.has(toolName)) return undefined;
+	// Ask mode also asks before the web tools on this list send a URL or query out.
+	if (READ_ONLY_TOOLS.has(toolName) && !(ctx.mode === "ask" && webRequest(toolName, input))) return undefined;
 
 	if (ctx.mode === "read-only") return readOnlyModeBlock(toolName, input, cwd);
 	if (ctx.mode === "ask") {
