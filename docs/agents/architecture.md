@@ -2,7 +2,7 @@
 
 Read before adding features, extensions or bridges, or before syncing from upstream pi.
 
-- **Features = baked-in extensions + bridges.** `builtin-extensions/` (factories registered in `builtin-extensions/index.ts`; hidden; vendored; 1 file still `// @ts-nocheck`, pi-mcp-adapter `server-manager.ts`, because the MCP SDK's types expect its own zod 3.25.76 and the adapter's schemas use zod 4.4.3; biome-excluded).
+- **Features = baked-in extensions + bridges.** `builtin-extensions/` (factories registered in `builtin-extensions/index.ts`; hidden; vendored; no `// @ts-nocheck` files; biome-excluded). The MCP SDK's `setNotificationHandler` types accept only schemas from the SDK's own zod (3.25.76), so `pi-mcp-adapter/server-manager.ts` handles its zod 4 result-patch notification through the client's `fallbackNotificationHandler`, which nothing else may set on those clients.
   - Light roster: simple-pi-memory, pi-tps, ashxj-tui, ashxj-spinners, ashxj-thinking, lunr-local-providers, lunr-todos, lunr-plan-tools, lunr-tool-loader, lunr-skill-creator.
   - Deferred (interactive after paint; print/RPC/gateway before first turn): pi-ollama-cloud, narumiruna-pi-goal, lunr-cron, lunr-pr-watch, pi-intercom, pi-prompt-template-model, pi-subagents, pi-web-access, lunr-browser, pi-lsp-extension, pi-mcp-adapter, lunr-computer-use.
   - pi-web-access has no Gemini Web route: lunR never reads browser cookies or profiles, because Google bans accounts used from automated tools. Do not bring back upstream's `gemini-web.ts` or `chrome-cookies.ts`. Gemini search uses an API key only. `gemini-web-removed.ts` gives users with the old `allowBrowserCookies` setting one notice and leaves the setting on disk.
