@@ -131,6 +131,21 @@ export function isCommandConfigValue(config: string): boolean {
 	return parseConfigValueReference(config).type === "command";
 }
 
+/**
+ * The value a config string stands for when it is a plain literal (`$$` and `$!` unescaped), or
+ * undefined when it runs a command or reads an environment variable.
+ */
+export function literalConfigValue(config: string): string | undefined {
+	const reference = parseConfigValueReference(config);
+	if (reference.type === "command") return undefined;
+	let value = "";
+	for (const part of reference.parts) {
+		if (part.type === "env") return undefined;
+		value += part.value;
+	}
+	return value;
+}
+
 export function isConfigValueConfigured(config: string, env?: Record<string, string>): boolean {
 	return getMissingConfigValueEnvVarNames(config, env).length === 0;
 }
