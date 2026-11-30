@@ -2,7 +2,7 @@ import { lstatSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getAgentDir } from "../config.ts";
+import { ENV_AGENT_DIR, getAgentDir } from "../config.ts";
 import { canonicalizeTargetPath } from "../utils/paths.ts";
 import { resolveToCwd } from "./tools/path-utils.ts";
 
@@ -131,8 +131,9 @@ export function credentialArgsReason(input: Record<string, unknown>, cwd: string
  * The refusal when a bash command names a credential location as a literal word or `--opt=` value
  * (`cat ~/.lunr/agent/auth.json`, `jq . <auth.json`), also relative to a literal `cd <dir>` before
  * it (`cd ~/.lunr/agent && cat auth.json`). A word or value that starts with `$HOME` or `${HOME}`
- * is read with the home directory in its place. Commands without one of the names return after
- * one regex test.
+ * is read with the home directory in its place, and one that starts with `$PI_CODING_AGENT_DIR`
+ * or `${PI_CODING_AGENT_DIR}` with the profile directory. Commands without one of the names
+ * return after one regex test.
  */
 export function credentialBashReason(command: string, cwd: string): string | undefined {
 	if (!CREDENTIAL_NAME.test(command)) return undefined;
@@ -154,8 +155,10 @@ export function credentialBashReason(command: string, cwd: string): string | und
 
 const HOME_VARIABLE = /^\$(?:HOME|\{HOME\})(?=\/|$)/;
 
+const AGENT_DIR_VARIABLE = /^\$(?:PI_CODING_AGENT_DIR|\{PI_CODING_AGENT_DIR\})(?=\/|$)/;
+
 function asBashPath(word: string): string {
-	return fromMsysPath(expandHome(word));
+	return fromMsysPath(expandAgentDir(expandHome(word)));
 }
 
 /**
@@ -166,6 +169,11 @@ function asBashPath(word: string): string {
  */
 function expandHome(word: string): string {
 	return word.replace(HOME_VARIABLE, () => process.env.HOME || homedir());
+}
+
+/** `$PI_CODING_AGENT_DIR/x` as bash expands it: config.ts sets that variable for every lunR process. */
+function expandAgentDir(word: string): string {
+	return word.replace(AGENT_DIR_VARIABLE, () => process.env[ENV_AGENT_DIR] || getAgentDir());
 }
 
 /**
