@@ -208,7 +208,9 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServerH
 		for (const client of sseClients) {
 			try {
 				client.end();
-			} catch {}
+			} catch {
+				// The SSE client may already be closed.
+			}
 		}
 		sseClients.clear();
 	};
@@ -460,7 +462,9 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServerH
 				setTimeout(() => {
 					try {
 						server.close();
-					} catch {}
+					} catch {
+						// The server may already be closed.
+					}
 					closeSse();
 				}, 20).unref();
 				return;
@@ -493,7 +497,9 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServerH
 		markCompleted("stale");
 		try {
 			server.close();
-		} catch {}
+		} catch {
+			// The server may already be closed.
+		}
 		closeSse();
 	}, WATCHDOG_INTERVAL_MS);
 	watchdog.unref();
@@ -527,7 +533,9 @@ export async function startUiServer(options: UiServerOptions): Promise<UiServerH
 					markCompleted(reason ?? "closed");
 					try {
 						server.close();
-					} catch {}
+					} catch {
+						// The server may already be closed.
+					}
 					closeSse();
 				},
 				sendToolInput: (args: Record<string, unknown>) => {

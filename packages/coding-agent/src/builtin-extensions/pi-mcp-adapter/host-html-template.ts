@@ -310,7 +310,9 @@ export function buildHostHtmlTemplate(input: HostHtmlTemplateInput): string {
     eventSource.addEventListener("host-context", (event) => {
       try {
         bridge.setHostContext(JSON.parse(event.data));
-      } catch {}
+      } catch {
+        // Ignore a malformed host-context event; the next one replaces it.
+      }
     });
     eventSource.addEventListener("session-complete", async () => {
       await bridge.teardownResource({}).catch(() => {});
@@ -328,10 +330,14 @@ export function buildHostHtmlTemplate(input: HostHtmlTemplateInput): string {
     const complete = async (reason) => {
       try {
         await post("/proxy/ui/complete", { reason });
-      } catch {}
+      } catch {
+        // Best effort: the host server may already be closed.
+      }
       try {
         await bridge.teardownResource({});
-      } catch {}
+      } catch {
+        // Best effort: the resource may already be torn down.
+      }
       clearInterval(heartbeat);
       eventSource.close();
       window.close();

@@ -69,33 +69,43 @@ export function closeCurator(state: WebAccessState, callId?: string): void {
 		state.glimpseWins.delete(callId);
 		try {
 			win?.close();
-		} catch {}
+		} catch {
+			// Best-effort close: the window may already be closed.
+		}
 		state.pendingCurates.get(callId)?.cancel("stale");
 		state.pendingCurates.delete(callId);
 		const curator = state.activeCurators.get(callId);
 		state.activeCurators.delete(callId);
 		try {
 			curator?.close();
-		} catch {}
+		} catch {
+			// Best-effort close: the curator may already be closed.
+		}
 		return;
 	}
 
 	for (const win of state.glimpseWins.values()) {
 		try {
 			win.close();
-		} catch {}
+		} catch {
+			// Best-effort close: the window may already be closed.
+		}
 	}
 	state.glimpseWins.clear();
 	for (const pending of state.pendingCurates.values()) {
 		try {
 			pending.cancel("stale");
-		} catch {}
+		} catch {
+			// Best-effort cancel during cleanup.
+		}
 	}
 	state.pendingCurates.clear();
 	for (const curator of state.activeCurators.values()) {
 		try {
 			curator.close();
-		} catch {}
+		} catch {
+			// Best-effort close: the curator may already be closed.
+		}
 	}
 	state.activeCurators.clear();
 }

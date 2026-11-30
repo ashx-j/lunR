@@ -659,7 +659,9 @@ export function getServerProvenance(
 							provenance.set(name, { path: userPath, kind: "import", importKind });
 						}
 					}
-				} catch {}
+				} catch {
+					// expandImports already warns about this file; provenance skips it.
+				}
 			}
 		}
 

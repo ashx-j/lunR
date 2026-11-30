@@ -69,7 +69,9 @@ export function createJsonlWriter(
 						if (!closed) source.resume();
 					});
 				}
-			} catch {}
+			} catch {
+				// Log writes are best effort, like the no-op writer above.
+			}
 		},
 		async close() {
 			if (!stream || closed) return;

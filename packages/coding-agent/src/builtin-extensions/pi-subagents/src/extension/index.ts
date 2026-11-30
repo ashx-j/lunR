@@ -299,7 +299,9 @@ function ensureSubagentResultAnimation(context: {
 			} else {
 				context.invalidate?.();
 			}
-		} catch {}
+		} catch {
+			// Skip a failed animation frame; the next tick repaints.
+		}
 	}, SUBAGENT_PAINT_INTERVAL_MS);
 }
 

@@ -204,7 +204,9 @@ export async function callExaMcp(
 				parsed = candidate;
 				break;
 			}
-		} catch {}
+		} catch {
+			// Not a JSON-RPC payload: try the next line.
+		}
 	}
 
 	if (!parsed) {
@@ -213,7 +215,9 @@ export async function callExaMcp(
 			if (candidate?.result || candidate?.error) {
 				parsed = candidate;
 			}
-		} catch {}
+		} catch {
+			// Not JSON: the empty-response error below reports it.
+		}
 	}
 
 	if (!parsed) {

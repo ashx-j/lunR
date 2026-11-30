@@ -137,7 +137,9 @@ function removeClone(key: string, entry: CachedClone): void {
 	if (cloneCache.get(key) !== entry) return;
 	try {
 		rmSync(entry.localPath, { recursive: true, force: true });
-	} catch {}
+	} catch {
+		// Best-effort cleanup of the clone directory.
+	}
 	cloneCache.delete(key);
 	if (cloneCache.size === 0) cachedConfig = null;
 }
@@ -366,11 +368,15 @@ function execClone(args: string[], localPath: string, timeoutMs: number, signal?
 			escalation = setTimeout(() => {
 				try {
 					child.kill("SIGKILL");
-				} catch {}
+				} catch {
+					// The child may already have exited.
+				}
 			}, CLONE_TERMINATION_GRACE_MS);
 			try {
 				child.kill("SIGTERM");
-			} catch {}
+			} catch {
+				// The child may already have exited.
+			}
 		};
 		const timeout = setTimeout(stop, timeoutMs);
 		child.once("exit", () => {
@@ -386,7 +392,9 @@ function execClone(args: string[], localPath: string, timeoutMs: number, signal?
 			if (failed || stopping) {
 				try {
 					rmSync(localPath, { recursive: true, force: true });
-				} catch {}
+				} catch {
+					// Best-effort cleanup of the failed clone.
+				}
 				resolve(null);
 			} else {
 				resolve(localPath);
@@ -407,7 +415,9 @@ async function cloneRepo(
 
 	try {
 		rmSync(localPath, { recursive: true, force: true });
-	} catch {}
+	} catch {
+		// Clearing a stale clone is best effort; the clone below reports real failures.
+	}
 
 	const timeoutMs = config.cloneTimeoutSeconds * 1000;
 	const hasGh = await checkGhAvailable();
@@ -584,7 +594,9 @@ function readReadme(localPath: string): string | null {
 			try {
 				const content = readFileSync(readmePath, "utf-8");
 				return content.length > 8192 ? content.slice(0, 8192) + "\n\n[README truncated at 8K chars]" : content;
-			} catch {}
+			} catch {
+				// Unreadable README: try the next name.
+			}
 		}
 	}
 	return null;

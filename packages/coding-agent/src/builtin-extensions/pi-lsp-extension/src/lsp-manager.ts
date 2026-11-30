@@ -760,10 +760,14 @@ export class LspManager {
 			const socketPath = join(stateDir, "sockets", `lsp-${languageId}.sock`);
 			try {
 				unlinkSync(socketPath);
-			} catch {}
+			} catch {
+				// Best-effort cleanup: the daemon may have removed its socket.
+			}
 			try {
 				unlinkSync(pidPath);
-			} catch {}
+			} catch {
+				// Best-effort cleanup: the pid file may already be gone.
+			}
 		} catch {
 			// Process may already be dead
 		}

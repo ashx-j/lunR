@@ -27,7 +27,9 @@ function isYouTubeURL(url: string): { isYouTube: boolean; videoId: string | null
 		if (parsed.pathname === "/playlist") {
 			return { isYouTube: false, videoId: null };
 		}
-	} catch {}
+	} catch {
+		// Not a parseable URL: the regex below decides.
+	}
 	const match = url.match(YOUTUBE_URL_RE);
 	if (!match) return { isYouTube: false, videoId: null };
 	return { isYouTube: true, videoId: match[1] };

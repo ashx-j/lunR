@@ -103,7 +103,9 @@ export class ActivityMonitor {
 		for (const cb of this.listeners) {
 			try {
 				cb();
-			} catch {}
+			} catch {
+				// One failing listener must not stop the others.
+			}
 		}
 	}
 }

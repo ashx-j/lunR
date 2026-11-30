@@ -139,7 +139,9 @@ export async function resolveOpenAIAuth(ctx?: ExtensionContext): Promise<OpenAIA
 							headers: resolved.headers ?? {},
 						};
 					}
-				} catch {}
+				} catch {
+					// Probe: this login cannot give a key, try the next one.
+				}
 			}
 		}
 	}
@@ -221,7 +223,9 @@ async function parseOpenAIResponse(response: Response): Promise<Record<string, u
 			) {
 				completedResponse = parsed.response as Record<string, unknown>;
 			}
-		} catch {}
+		} catch {
+			// Skip a stream line that is not JSON.
+		}
 	}
 
 	if (completedResponse) {

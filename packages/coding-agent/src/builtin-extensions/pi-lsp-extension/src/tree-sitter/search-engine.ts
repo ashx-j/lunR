@@ -182,7 +182,9 @@ export async function collectFilesByLanguage(
 						if (s.size <= MAX_FILE_SIZE) {
 							collected.push(filePath);
 						} else oversized.push(filePath);
-					} catch {}
+					} catch {
+						// The file vanished or became unreadable after readdir: skip it.
+					}
 				}
 			}
 		}

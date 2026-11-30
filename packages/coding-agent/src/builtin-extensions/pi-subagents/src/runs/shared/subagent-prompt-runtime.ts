@@ -385,7 +385,9 @@ export function registerSteeringInbox(
 		disposed = true;
 		try {
 			watcher?.close();
-		} catch {}
+		} catch {
+			// Best-effort cleanup at shutdown.
+		}
 		if (interval) clearInterval(interval);
 	});
 }

@@ -233,7 +233,9 @@ export function startCuratorServer(
 		if (sseResponse) {
 			try {
 				sseResponse.end();
-			} catch {}
+			} catch {
+				// The SSE client may already be gone.
+			}
 			sseResponse = null;
 		}
 		return true;
@@ -279,7 +281,9 @@ export function startCuratorServer(
 			try {
 				res.write(payload);
 				return;
-			} catch {}
+			} catch {
+				// A failed write falls through to the buffer below.
+			}
 		}
 		sseBuffer.push(payload);
 	}
@@ -330,7 +334,9 @@ export function startCuratorServer(
 				if (sseResponse) {
 					try {
 						sseResponse.end();
-					} catch {}
+					} catch {
+						// The SSE client may already be gone.
+					}
 				}
 				res.writeHead(200, {
 					"Content-Type": "text/event-stream",
@@ -358,7 +364,9 @@ export function startCuratorServer(
 					if (sseResponse) {
 						try {
 							sseResponse.write(":keepalive\n\n");
-						} catch {}
+						} catch {
+							// The SSE client may already be gone.
+						}
 					}
 				}, 15000);
 				req.on("close", () => {
@@ -662,7 +670,9 @@ export function startCuratorServer(
 					const wasOpen = markCompleted();
 					try {
 						server.close();
-					} catch {}
+					} catch {
+						// The server may already be closed.
+					}
 					if (wasOpen) {
 						setImmediate(() => callbacks.onCancel("stale"));
 					}

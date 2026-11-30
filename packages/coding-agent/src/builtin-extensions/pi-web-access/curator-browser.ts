@@ -71,7 +71,9 @@ export async function getGlimpseOpen() {
 		try {
 			glimpseOpen = (await import(resolved)).open;
 			return glimpseOpen;
-		} catch {}
+		} catch {
+			// Probe: glimpse failed to load, so the caller falls back to the browser.
+		}
 	}
 	glimpseOpen = null;
 	return glimpseOpen;

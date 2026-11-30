@@ -159,6 +159,8 @@ export class LspRuntimeHost {
 		await services.manager.shutdownAll().catch(() => {});
 		try {
 			services.treeSitter.shutdown();
-		} catch {}
+		} catch {
+			// Best-effort shutdown: the session is ending.
+		}
 	}
 }

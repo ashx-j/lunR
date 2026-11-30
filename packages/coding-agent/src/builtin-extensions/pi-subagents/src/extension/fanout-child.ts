@@ -135,7 +135,9 @@ function startNestedControlInboxListener(pi: ExtensionAPI, state: SubagentState)
 						seen.add(request.requestId);
 						try {
 							fs.unlinkSync(request.filePath);
-						} catch {}
+						} catch {
+							// Best-effort cleanup: `seen` already blocks a second delivery.
+						}
 					} finally {
 						inFlight.delete(request.requestId);
 					}

@@ -55,7 +55,9 @@ export function loadRunsForAgent(agent: string): RunEntry[] {
 		lines = lines.slice(-ROTATE_KEEP);
 		try {
 			fs.writeFileSync(historyPath, `${lines.join("\n")}\n`, "utf-8");
-		} catch {}
+		} catch {
+			// Rotation is best effort; the lines read above are still returned.
+		}
 	}
 
 	return lines

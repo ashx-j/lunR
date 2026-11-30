@@ -516,7 +516,9 @@ export function findNestedRouteForRootId(rootRunId: string): NestedRoute | undef
 			};
 			validateRouteShape(route);
 			return route;
-		} catch {}
+		} catch {
+			// Skip a route that is unreadable or malformed.
+		}
 	}
 	return undefined;
 }
@@ -553,7 +555,9 @@ export function buildNestedRouteIndex(): Map<string, NestedRoute> {
 			};
 			validateRouteShape(route);
 			index.set(metadata.rootRunId, route);
-		} catch {}
+		} catch {
+			// Skip a route that is unreadable or malformed.
+		}
 	}
 	return index;
 }
@@ -653,7 +657,9 @@ function listNestedRoutes(): NestedRoute[] {
 			};
 			validateRouteShape(route);
 			routes.push(route);
-		} catch {}
+		} catch {
+			// Skip a route that is unreadable or malformed.
+		}
 	}
 	return routes;
 }
@@ -671,7 +677,9 @@ export function findNestedRunMatchesById(
 				if (options.prefix ? run.id.startsWith(id) : run.id === id)
 					matches.push({ rootRunId: route.rootRunId, route, run });
 			}
-		} catch {}
+		} catch {
+			// Skip a route whose events cannot be read.
+		}
 	}
 	return matches;
 }
@@ -869,7 +877,9 @@ export function readNestedControlRequests(
 			if (!stat.isFile() || stat.size > MAX_EVENT_BYTES) continue;
 			const request = parseControlRequest(fs.readFileSync(filePath, "utf-8"), route);
 			if (request) requests.push({ ...request, filePath });
-		} catch {}
+		} catch {
+			// Skip a request file that vanished or is malformed.
+		}
 	}
 	return requests;
 }
@@ -916,7 +926,9 @@ export function readNestedControlResults(route: NestedRoute): NestedControlResul
 				const result = parseControlResult(line, route);
 				if (result) results.push(result);
 			}
-		} catch {}
+		} catch {
+			// Skip an event file that vanished or is malformed.
+		}
 	}
 	return results;
 }

@@ -35,12 +35,16 @@ export function attachPostExitStdioGuard(child: ChildWithPipedStdio, options: Po
 		if (!stdoutEnded) {
 			try {
 				child.stdout?.destroy();
-			} catch {}
+			} catch {
+				// The child exited; its stream may already be destroyed.
+			}
 		}
 		if (!stderrEnded) {
 			try {
 				child.stderr?.destroy();
-			} catch {}
+			} catch {
+				// The child exited; its stream may already be destroyed.
+			}
 		}
 	};
 

@@ -288,14 +288,18 @@ export default function computerUse(pi: ExtensionAPI): void {
 					) {
 						try {
 							await close();
-						} catch {}
+						} catch {
+							// Best-effort close: the result already carries the workflow state.
+						}
 					}
 					return result;
 				} catch (error) {
 					try {
 						if (workflow === active) await close();
 						else await active.close();
-					} catch {}
+					} catch {
+						// Best-effort close: the caller needs the original error.
+					}
 					throw error;
 				}
 			},

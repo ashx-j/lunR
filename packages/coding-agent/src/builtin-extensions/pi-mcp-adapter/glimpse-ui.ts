@@ -31,14 +31,18 @@ function getGlimpseBinaryPath(): string | null {
 		const glimpseuiPath = require.resolve("glimpseui");
 		const binaryPath = join(dirname(glimpseuiPath), "glimpse");
 		if (existsSync(binaryPath)) return binaryPath;
-	} catch {}
+	} catch {
+		// Probe: glimpseui is not installed locally.
+	}
 
 	// Global npm install
 	try {
 		const globalRoot = execFileSync("npm", ["root", "-g"], { encoding: "utf-8" }).trim();
 		const binaryPath = join(globalRoot, "glimpseui", "src", "glimpse");
 		if (existsSync(binaryPath)) return binaryPath;
-	} catch {}
+	} catch {
+		// Probe: npm or a global glimpseui is not available.
+	}
 
 	return null;
 }

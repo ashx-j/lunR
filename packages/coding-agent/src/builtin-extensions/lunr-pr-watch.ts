@@ -132,7 +132,9 @@ function registerPrWatchExtension(pi: ExtensionAPI, options: PrWatchExtensionOpt
 								if (generation === activeGeneration && context) {
 									try {
 										received = notificationReceipts(ctx).has(deliveryId);
-									} catch {}
+									} catch {
+										// Unreadable receipts count as not received, which permits replay.
+									}
 								}
 								deliveries.delete(deliveryId);
 								resolve(received);
