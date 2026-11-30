@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { existsSync, readFileSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { activityMonitor } from "./activity.ts";
@@ -118,10 +117,11 @@ function extractAccountId(token: string): string | undefined {
 
 export async function resolveOpenAIAuth(ctx?: ExtensionContext): Promise<OpenAIAuth | undefined> {
 	if (ctx) {
-		const { getModel } = await import("@earendil-works/pi-ai/compat");
+		const { getModels } = await import("@earendil-works/pi-ai/compat");
 		for (const candidate of AUTH_MODEL_CANDIDATES) {
 			for (const modelId of candidate.models) {
-				const model = getModel(candidate.provider, modelId);
+				// Bug: no openai-codex id here is in the catalog any more, so search never uses a Codex login.
+				const model = getModels(candidate.provider).find((entry) => entry.id === modelId);
 				if (!model) continue;
 				try {
 					const resolved = await ctx.modelRegistry.getApiKeyAndHeaders(model);
