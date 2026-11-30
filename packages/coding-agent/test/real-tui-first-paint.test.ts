@@ -111,7 +111,7 @@ describe("real TUI first paint", () => {
 		const cursor = view.editor.getCursor();
 		const text = view.editor.getText();
 		const { default: installTui } = await import("../src/builtin-extensions/ashxj-tui.ts");
-		const { getEditorTheme, theme } = await import("../src/modes/interactive/theme/theme.ts");
+		const { getEditorTheme, theme } = await import("../src/core/theme/theme.ts");
 		const handlers = new Map<string, (event: unknown, ctx: unknown) => void>();
 		const setEditorComponent = vi.fn((factory) => {
 			const editor = factory(view!.ui, getEditorTheme(), view!.keybindings);
@@ -154,7 +154,7 @@ describe("real TUI first paint", () => {
 	it("keeps the retained chatbox renderable after its session context is invalidated", async () => {
 		view = new InteractiveView();
 		const { default: installTui } = await import("../src/builtin-extensions/ashxj-tui.ts");
-		const { getEditorTheme, theme } = await import("../src/modes/interactive/theme/theme.ts");
+		const { getEditorTheme, theme } = await import("../src/core/theme/theme.ts");
 		let active = true;
 		const assertActive = () => {
 			if (!active) throw new Error("disposed session");

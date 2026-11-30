@@ -10,8 +10,8 @@ import {
 	Spacer,
 	Text,
 } from "@earendil-works/pi-tui";
+import { theme } from "../../../core/theme/theme.ts";
 import { getModelSearchText } from "../model-search.ts";
-import { theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { keyText } from "./keybinding-hints.ts";
 

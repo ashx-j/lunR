@@ -22,10 +22,10 @@ import {
 } from "../../core/model-config-writer.ts";
 import { defaultModelPerProvider, findSignedOutScopePatterns } from "../../core/model-resolver.ts";
 import type { ModelRuntime } from "../../core/model-runtime.ts";
+import { theme } from "../../core/theme/theme.ts";
 import { ExtensionSelectorComponent } from "./components/extension-selector.ts";
 import { LoginDialogComponent } from "./components/login-dialog.ts";
 import { type AuthSelectorProvider, OAuthSelectorComponent } from "./components/oauth-selector.ts";
-import { theme } from "./theme/theme.ts";
 
 // lunr: pre-connection ToS disclaimer for Anthropic subscription (OAuth) accounts.
 const ANTHROPIC_TOS_DISCLAIMER =

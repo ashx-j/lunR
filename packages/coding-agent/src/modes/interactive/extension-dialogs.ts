@@ -10,10 +10,10 @@ import type { ExtensionUIDialogOptions } from "../../core/extensions/index.ts";
 import type { KeybindingsManager } from "../../core/keybindings.ts";
 import { formatMissingSessionCwdPrompt, type MissingSessionCwdError } from "../../core/session-cwd.ts";
 import type { SettingsManager } from "../../core/settings-manager.ts";
+import { type Theme, theme } from "../../core/theme/theme.ts";
 import { ExtensionEditorComponent } from "./components/extension-editor.ts";
 import { ExtensionInputComponent } from "./components/extension-input.ts";
 import { ExtensionSelectorComponent } from "./components/extension-selector.ts";
-import { type Theme, theme } from "./theme/theme.ts";
 
 /** What the dialogs need from InteractiveMode. InteractiveMode builds one in `createExtensionDialogsHost`. */
 export interface ExtensionDialogsHost {

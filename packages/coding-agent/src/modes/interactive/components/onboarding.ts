@@ -8,7 +8,7 @@ import type { CredentialInfo } from "@earendil-works/pi-ai";
 import { type Component, getKeybindings, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { LOCAL_SERVERS } from "../../../builtin-extensions/lunr-local-providers/local-servers.ts";
 import { PERMISSION_MODES, type PermissionMode } from "../../../core/permissions.ts";
-import { theme } from "../theme/theme.ts";
+import { theme } from "../../../core/theme/theme.ts";
 import { keyHint, rawKeyHint } from "./keybinding-hints.ts";
 import type { AuthSelectorProvider } from "./oauth-selector.ts";
 

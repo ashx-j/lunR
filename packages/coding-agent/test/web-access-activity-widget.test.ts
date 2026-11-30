@@ -2,8 +2,8 @@ import type { TUI } from "@earendil-works/pi-tui";
 import { beforeAll, expect, it, vi } from "vitest";
 import webAccessExtension from "../src/builtin-extensions/pi-web-access/index.ts";
 import type { ExtensionAPI, ExtensionContext } from "../src/core/extensions/index.ts";
+import { initTheme, theme } from "../src/core/theme/theme.ts";
 import { ExtensionWidgets } from "../src/modes/interactive/extension-widgets.ts";
-import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
 
 beforeAll(() => initTheme("moon"));
 

@@ -1,7 +1,7 @@
 import type { TUI } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { IdleStatus, RetryStatusIndicator } from "../src/modes/interactive/components/status-indicator.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 describe("status indicators", () => {
 	afterEach(() => {

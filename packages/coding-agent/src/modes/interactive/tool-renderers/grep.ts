@@ -1,9 +1,9 @@
 import { Text } from "@earendil-works/pi-tui";
 import type { ToolRenderResultOptions } from "../../../core/extensions/types.ts";
+import type { Theme } from "../../../core/theme/theme.ts";
 import type { createGrepToolDefinition, GrepToolDetails } from "../../../core/tools/grep.ts";
 import { DEFAULT_MAX_BYTES, formatSize } from "../../../core/tools/truncate.ts";
 import { keyHint } from "../components/keybinding-hints.ts";
-import type { Theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	getTextOutput,

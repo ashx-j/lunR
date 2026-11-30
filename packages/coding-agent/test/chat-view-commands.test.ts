@@ -2,8 +2,8 @@ import { Container, type MarkdownTheme, type TUI } from "@earendil-works/pi-tui"
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgentSession } from "../src/core/agent-session.ts";
 import { KeybindingsManager } from "../src/core/keybindings.ts";
+import { getMarkdownTheme, initTheme } from "../src/core/theme/theme.ts";
 import { type HelpCommandHost, handleHotkeysCommand } from "../src/modes/interactive/help-commands.ts";
-import { getMarkdownTheme, initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { handleContextCommand, type UsageCommandHost } from "../src/modes/interactive/usage-commands.ts";
 
 const ui = { terminal: { columns: 120 }, requestRender: vi.fn() } as unknown as TUI;

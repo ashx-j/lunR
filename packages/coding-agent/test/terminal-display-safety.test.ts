@@ -1,10 +1,10 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { encodeKitty, resetCapabilitiesCache, setCapabilities, type Terminal, TUI } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getMarkdownTheme, initTheme } from "../src/core/theme/theme.ts";
 import { AssistantMessageComponent } from "../src/modes/interactive/components/assistant-message.ts";
 import { CopyableTextBlockComponent } from "../src/modes/interactive/components/copyable-text.ts";
 import { sliceMessageContent } from "../src/modes/interactive/smooth-streaming.ts";
-import { getMarkdownTheme, initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 const attacks = [
 	"\x1b]52;c;aW5lcnQ=\x07",

@@ -1,6 +1,6 @@
 import { type Component, truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { theme } from "../../../core/theme/theme.ts";
 import { sanitizeTerminalText } from "../../../utils/sanitize-terminal-text.ts";
-import { theme } from "../theme/theme.ts";
 
 export type CopyableTextSegment =
 	| { type: "markdown"; text: string }

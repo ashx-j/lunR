@@ -1,8 +1,8 @@
 import { Box, Container, Spacer, Text } from "@earendil-works/pi-tui";
+import type { Theme } from "../../../core/theme/theme.ts";
 import type { createEditToolDefinition, EditToolDetails } from "../../../core/tools/edit.ts";
 import { computeEditsDiff, type Edit, type EditDiffError, type EditDiffResult } from "../../../core/tools/edit-diff.ts";
 import { renderDiff } from "../components/diff.ts";
-import type { Theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	renderToolFileName,

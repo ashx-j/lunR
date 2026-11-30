@@ -17,7 +17,7 @@ Read before changing startup, rendering, input, slash commands, `/settings` or o
 
 ## Look
 
-- Theme: `moon.json` is the builtin; `default.json` is untracked and unwired. Themes are JSON in `coding-agent/src/modes/interactive/theme/`. The chatbox uses `promptArrow`; legacy `promptMoon` is accepted but ignored. Body lines keep `│` side rails with the rounded top/bottom rules and thinking chip. Do not clobber `ChatboxEditor.borderColor`.
+- Theme: `moon.json` is the builtin; `default.json` is untracked and unwired. Themes are JSON in `coding-agent/src/modes/interactive/theme/`; the code that loads them is `core/theme/theme.ts`. The chatbox uses `promptArrow`; legacy `promptMoon` is accepted but ignored. Body lines keep `│` side rails with the rounded top/bottom rules and thinking chip. Do not clobber `ChatboxEditor.borderColor`.
 - Chatbox thinking chip prints the effective level including `xhigh`/`max`; `/thinking` and its completions offer only `getSupportedThinkingLevels`; `/thinking <level>` is the only level command. Ctrl+T cycles levels; `/thinking hide` hides blocks. Model and level changes print no status.
 - Live thinking uses `reasoningDisplay`: auto is one line for `openai-codex`, four lines otherwise. One-line mode leaves its bottom unpadded because the working Loader already prepends a blank row; four-line tails do not pad. Both use the revealed prefix when smoothing; collapse needs provider completion and full reveal. Collapsed Codex snippets strip `**` at display only.
 - Smooth streaming is interactive-TUI only (`smooth-streaming.ts` + timer in `interactive-mode.ts`). Segment state lives on content-block objects, not the shallow-copied AssistantMessage, because providers append into the same block instances.

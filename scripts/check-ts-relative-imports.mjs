@@ -3,18 +3,9 @@ import { dirname, join, relative } from "node:path";
 import ts from "typescript";
 
 // Fails on relative `.js` specifiers in .ts files, and on imports from coding-agent `core/` into `modes/`
-// (core must load without the TUI). The pairs below are the only core-to-modes imports allowed.
+// (core must load without the TUI). The pair below is the only core-to-modes import allowed.
 const codingAgentSrc = "packages/coding-agent/src";
-const themeReason =
-	"the theme is shared state: the extension API exposes Theme and ctx.ui.theme in every mode, and the " +
-	"resource loader and HTML export read it. It stays in modes/ because user theme files link theme-schema.json by that path";
 const allowedCoreToModes = new Map([
-	["core/agent-session.ts -> modes/interactive/theme/theme.ts", themeReason],
-	["core/resource-loader.ts -> modes/interactive/theme/theme.ts", themeReason],
-	["core/extensions/runner.ts -> modes/interactive/theme/theme.ts", themeReason],
-	["core/extensions/types.ts -> modes/interactive/theme/theme.ts", themeReason],
-	["core/export-html/index.ts -> modes/interactive/theme/theme.ts", themeReason],
-	["core/export-html/tool-renderer.ts -> modes/interactive/theme/theme.ts", themeReason],
 	[
 		"core/agent-session.ts -> modes/interactive/tool-renderers/index.ts",
 		"HTML export draws built-in tools with the TUI renderers; exportToHtml imports them lazily",

@@ -12,11 +12,11 @@ import {
 } from "@earendil-works/pi-tui";
 import chalk from "chalk";
 import type { Static } from "typebox";
-import { getCustomThemesDir, getThemesDir } from "../../../config.ts";
-import { globalBridge } from "../../../core/global-bridge.ts";
-import type { SourceInfo } from "../../../core/source-info.ts";
-import { closeWatcher, watchWithErrorHandler } from "../../../utils/fs-watch.ts";
-import { highlight, supportsLanguage } from "../../../utils/syntax-highlight.ts";
+import { getCustomThemesDir, getThemesDir } from "../../config.ts";
+import { closeWatcher, watchWithErrorHandler } from "../../utils/fs-watch.ts";
+import { highlight, supportsLanguage } from "../../utils/syntax-highlight.ts";
+import { globalBridge } from "../global-bridge.ts";
+import type { SourceInfo } from "../source-info.ts";
 
 // ============================================================================
 // Types & Schema
