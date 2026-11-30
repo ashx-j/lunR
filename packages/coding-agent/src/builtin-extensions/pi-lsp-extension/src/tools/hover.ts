@@ -95,7 +95,6 @@ export function createHoverTool(
           const text = resolvedFrom ? `${resolvedFrom}\n\n${hoverText}` : hoverText;
           return { content: [{ type: "text", text }], details: { hasResult: true } };
         } catch (err) {
-          // Kept as on dev: reads `.message` of whatever was thrown.
           return { content: [{ type: "text", text: `LSP hover request failed: ${(err as Error).message}` }], details: { hasResult: false } };
         }
       }

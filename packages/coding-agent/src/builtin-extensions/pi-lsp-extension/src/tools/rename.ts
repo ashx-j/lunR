@@ -134,7 +134,6 @@ export function createRenameTool(
 
         return { content: [{ type: "text", text }], details: { fileCount, editCount } };
       } catch (err) {
-        // Kept as on dev: reads `.message` of whatever was thrown.
         return { content: [{ type: "text", text: `LSP rename request failed: ${(err as Error).message}` }], details: { fileCount: 0, editCount: 0 } };
       }
     },

@@ -182,7 +182,6 @@ export default function lspExtension(pi: ExtensionAPI) {
     try {
       fn(ctx);
     } catch (err) {
-      // Kept as on dev: reads `.message` of whatever was thrown.
       if (typeof (err as Error | undefined)?.message === "string" && (err as Error).message.includes("stale after session")) {
         // Session was replaced/reloaded — drop the stale ctx and move on.
         latestCtx = null;
@@ -207,7 +206,6 @@ export default function lspExtension(pi: ExtensionAPI) {
   pi.events.on("lsp:register-workspace-provider", applyProvider);
 
   // Check for provider registered before our listener existed
-  // The bemol extension stores its provider on the bus object as well as emitting it.
   const bus: EventBus & { "lsp:workspace-provider"?: WorkspaceProvider } = pi.events;
   const existing = bus["lsp:workspace-provider"];
   if (existing) applyProvider(existing);
@@ -382,7 +380,6 @@ export default function lspExtension(pi: ExtensionAPI) {
       if (isReadToolResult(event) && !event.isError) {
         const services = host.getServicesIfReady();
         if (services) {
-          // Kept as on dev: the tool input's path is not checked here.
           const path = (event.input as { path?: string })?.path;
           if (path) await services.fileSync.handleFileRead(path);
           if (host.getGeneration() !== generation) return;
@@ -390,7 +387,6 @@ export default function lspExtension(pi: ExtensionAPI) {
       }
 
       if ((isWriteToolResult(event) || isEditToolResult(event)) && !event.isError) {
-        // Kept as on dev: the tool input's path is not checked here.
         const path = (event.input as { path?: string })?.path;
         if (path) {
           const services = await ensureRuntime();
@@ -552,7 +548,6 @@ export default function lspExtension(pi: ExtensionAPI) {
         ctx.ui.notify(`${languageId} server restarted successfully.${lombokNote}`, "info");
         ctx.ui.setStatus("lsp", ctx.ui.theme.fg("accent", `LSP: ${languageId} ready`));
       } catch (err) {
-        // Kept as on dev: reads `.message` of whatever was thrown.
         ctx.ui.notify(`Failed to restart ${languageId}: ${(err as Error).message}`, "error");
         ctx.ui.setStatus("lsp", ctx.ui.theme.fg("error", `LSP: ${languageId} restart failed`));
       }

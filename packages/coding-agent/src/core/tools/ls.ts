@@ -95,7 +95,6 @@ export function createLsToolDefinition(
 						try {
 							entries = await ops.readdir(dirPath);
 						} catch (e) {
-							// Kept as on dev: reads `.message` of whatever was thrown.
 							reject(new Error(`Cannot read directory: ${(e as Error).message}`));
 							return;
 						}

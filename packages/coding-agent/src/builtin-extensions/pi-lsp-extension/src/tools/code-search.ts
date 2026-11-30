@@ -50,7 +50,6 @@ export function createCodeSearchTool(
       try {
         compiled = await compilePattern(patternStr, language, treeSitter);
       } catch (e) {
-        // Kept as on dev: reads `.message` of whatever was thrown.
         return {
           content: [{ type: "text", text: `Error: ${(e as Error).message}` }],
           details: { matchCount: 0, filesSearched: 0 },

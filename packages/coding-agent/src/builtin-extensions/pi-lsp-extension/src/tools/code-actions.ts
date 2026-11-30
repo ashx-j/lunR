@@ -248,7 +248,6 @@ export function createCodeActionsTool(
           details: { count: totalCount, preferredCount },
         };
       } catch (err) {
-        // Kept as on dev: reads `.message` of whatever was thrown.
         return {
           content: [{ type: "text", text: `LSP code action request failed: ${(err as Error).message}` }],
           details: { count: 0, preferredCount: 0 },

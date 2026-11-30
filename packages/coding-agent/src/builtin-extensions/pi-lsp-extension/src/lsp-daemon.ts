@@ -526,7 +526,6 @@ async function main() {
   try {
     await initializeLsp();
   } catch (err) {
-    // Kept as on dev: reads `.message` of whatever was thrown.
     log(`Failed to initialize LSP server: ${(err as Error).message}`);
     shutdown(1);
   }

@@ -221,7 +221,6 @@ export function createReadToolDefinition(
 							signal?.removeEventListener("abort", onAbort);
 							if (aborted) return;
 							reject(
-								// Kept as on dev: reads `.code` of whatever was thrown.
 								(error as NodeJS.ErrnoException | undefined)?.code === "EISDIR"
 									? new Error(`${path} is a directory. Use ls to list its contents.`)
 									: error,

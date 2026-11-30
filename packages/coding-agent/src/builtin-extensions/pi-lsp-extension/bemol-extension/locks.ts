@@ -75,7 +75,6 @@ export function acquireLock(workspaceRoot: string, name: string, sessionId: stri
     }
     return true;
   } catch (err) {
-    // Kept as on dev: reads `.code` of whatever openSync threw.
     if ((err as NodeJS.ErrnoException).code === "EEXIST") {
       // Another process acquired the lock between our unlink and open — that's fine
       return false;

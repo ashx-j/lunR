@@ -80,7 +80,6 @@ function createMutableAgentState(
 		get tools() {
 			return tools;
 		},
-		// Matches the published AgentState type, which keeps AgentTool<any>.
 		set tools(nextTools: AgentTool<any>[]) {
 			tools = nextTools.slice();
 		},

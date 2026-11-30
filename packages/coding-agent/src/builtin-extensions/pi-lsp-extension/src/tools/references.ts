@@ -91,7 +91,6 @@ export function createReferencesTool(
 
         return { content: [{ type: "text", text: resultText }], details: { count: locations.length } };
       } catch (err) {
-        // Kept as on dev: reads `.message` of whatever was thrown.
         return { content: [{ type: "text", text: `LSP references request failed: ${(err as Error).message}` }], details: { count: 0 } };
       }
     },

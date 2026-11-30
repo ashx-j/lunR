@@ -375,7 +375,6 @@ export function createCompletionsTool(
           details: { count: resolvedItems.length, total },
         };
       } catch (err) {
-        // Kept as on dev: reads `.message` of whatever was thrown.
         return {
           content: [
             {

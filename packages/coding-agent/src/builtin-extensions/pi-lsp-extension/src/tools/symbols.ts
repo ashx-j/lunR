@@ -128,7 +128,6 @@ export function createSymbolsTool(
 
             return { content: [{ type: "text", text }], details: { count: lines.length } };
           } catch (err) {
-            // Kept as on dev: reads `.message` of whatever was thrown.
             return { content: [{ type: "text", text: `LSP document symbols request failed: ${(err as Error).message}` }], details: { count: 0 } };
           }
         }
@@ -186,7 +185,6 @@ export function createSymbolsTool(
 
             return { content: [{ type: "text", text }], details: { count: result.length } };
           } catch (err) {
-            // Kept as on dev: reads `.message` of whatever was thrown.
             return { content: [{ type: "text", text: `LSP workspace symbols request failed: ${(err as Error).message}` }], details: { count: 0 } };
           }
         }
