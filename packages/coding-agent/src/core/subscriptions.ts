@@ -16,7 +16,7 @@ import type { Credential, CredentialStore } from "@earendil-works/pi-ai";
 import { join } from "path";
 import { getAgentDir } from "../config.ts";
 import { type AuthStorageBackend, FileAuthStorageBackend, InMemoryAuthStorageBackend } from "./auth-storage.ts";
-import { savedLoginValuesOf } from "./saved-login-redaction.ts";
+import { poolValuesOf } from "./saved-login-redaction.ts";
 import { parseResetTimeMs } from "./usage-limit.ts";
 import { clearPlanUsageCache } from "./usage-service.ts";
 
@@ -63,7 +63,7 @@ export class SubscriptionManager {
 
 	/** The pool keys loaded so far, for `SavedLoginRedactor`; the same array until they change. */
 	savedLoginValues(): readonly string[] {
-		return savedLoginValuesOf(this.data);
+		return poolValuesOf(this.data);
 	}
 
 	static create(authStorage: CredentialStore, path?: string): SubscriptionManager {

@@ -6,7 +6,7 @@
  */
 
 import { dirname, join } from "node:path";
-import type { AfterToolCallContext, AfterToolCallResult, Agent } from "@earendil-works/pi-agent-core";
+import type { Agent } from "@earendil-works/pi-agent-core";
 import { getAgentDir } from "../config.ts";
 import { needsAutoReview } from "./auto-review.ts";
 import type { ExtensionRunner } from "./extensions/index.ts";
@@ -14,7 +14,6 @@ import type { CompiledPermissionRules } from "./permission-rules.ts";
 import { gateToolCall, type PermissionMode } from "./permissions.ts";
 import { readOnlyModeBlockReason } from "./plan-mode.ts";
 import { rollbackSnapshotBeforeWrite } from "./rollback.ts";
-import type { SavedLoginRedactor } from "./saved-login-redaction.ts";
 import type { SettingsManager } from "./settings-manager.ts";
 import type { BashJobs } from "./tools/bash-jobs.ts";
 import { resolveToCwd } from "./tools/path-utils.ts";
@@ -43,8 +42,6 @@ export interface ToolCallHooksHost {
 	/** Read at each call, so an extension reload swaps in the new runner without reinstalling hooks. */
 	readonly extensionRunner: ExtensionRunner;
 	readonly bashJobs: BashJobs;
-	/** Undefined only for test doubles of the model runtime. */
-	readonly savedLogins: SavedLoginRedactor | undefined;
 	permissionRules(): CompiledPermissionRules;
 	reviewAutoAction(toolName: string, args: unknown, toolCallId: string): Promise<string | undefined>;
 }
@@ -138,13 +135,7 @@ export function installToolCallHooks(agent: Agent, host: ToolCallHooksHost): voi
 		}
 	};
 
-	// The job notice and the extension tool_result handlers; their update, if any, is redacted below.
-	const afterToolCallHandlers = async ({
-		toolCall,
-		args,
-		result,
-		isError,
-	}: AfterToolCallContext): Promise<AfterToolCallResult | undefined> => {
+	agent.afterToolCall = async ({ toolCall, args, result, isError }) => {
 		// A job that exited during the run is announced in the next tool result, which the
 		// next request carries anyway. Steering would cost an extra request after a final answer.
 		const jobNotice = host.bashJobs.takeExitNotices();
@@ -174,17 +165,5 @@ export function installToolCallHooks(agent: Agent, host: ToolCallHooksHost): voi
 			details: hookResult.details,
 			isError: hookResult.isError ?? isError,
 		};
-	};
-
-	agent.afterToolCall = async (context) => {
-		const update = await afterToolCallHandlers(context);
-		// Last, after every handler: nothing that reads the result later sees a saved-login value.
-		const savedLogins = host.savedLogins;
-		if (!savedLogins) return update;
-		const content = savedLogins.redactContent(update?.content ?? context.result.content);
-		const details = update?.details ?? context.result.details;
-		const redactedDetails = savedLogins.redactValue(details);
-		if (!content && redactedDetails === details) return update;
-		return { ...update, ...(content ? { content } : {}), details: redactedDetails };
 	};
 }

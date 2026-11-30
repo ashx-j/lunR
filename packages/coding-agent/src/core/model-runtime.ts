@@ -217,7 +217,7 @@ export class ModelRuntime implements Models {
 			(subscriptionsOnDisk
 				? SubscriptionManager.create(baseStore, subscriptionsPath)
 				: SubscriptionManager.inMemory(baseStore));
-		// The files are watched too, so a login another lunR process writes is removed as well.
+		// The files are checked too, so a login another lunR process writes is removed as well.
 		const savedLogins = new SavedLoginRedactor(
 			rawStore instanceof DefaultAuthStorage ? [rawStore, subscriptionManager] : [subscriptionManager],
 			[

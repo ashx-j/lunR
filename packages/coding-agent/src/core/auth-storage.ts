@@ -10,7 +10,7 @@ import lockfile from "proper-lockfile";
 import { getAgentDir } from "../config.ts";
 import { normalizePath } from "../utils/paths.ts";
 import { resolveConfigValue } from "./resolve-config-value.ts";
-import { savedLoginValuesOf } from "./saved-login-redaction.ts";
+import { authValuesOf } from "./saved-login-redaction.ts";
 
 type AuthStorageData = Record<string, Credential>;
 
@@ -291,7 +291,7 @@ export class AuthStorage implements CredentialStore {
 
 	/** The credential strings this store holds, for `SavedLoginRedactor`; the same array until they change. */
 	savedLoginValues(): readonly string[] {
-		return savedLoginValuesOf(this.data);
+		return authValuesOf(this.data);
 	}
 
 	/** List credential metadata without resolving configured key values. */

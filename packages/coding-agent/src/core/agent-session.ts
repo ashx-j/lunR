@@ -121,6 +121,7 @@ import { READ_ONLY_MODE_ADDENDUM } from "./plan-mode.ts";
 import { expandPromptTemplate, type PromptTemplate } from "./prompt-templates.ts";
 import { withoutDeletedHeaders } from "./provider-headers.ts";
 import type { ResourceExtensionPaths, ResourceLoader } from "./resource-loader.ts";
+import { SAVED_LOGIN_WITHHELD } from "./saved-login-redaction.ts";
 import { SessionCompaction, type SessionCompactionHost } from "./session-compaction.ts";
 import type { SessionEntry, SessionManager } from "./session-manager.ts";
 import { CURRENT_SESSION_VERSION, getLatestCompactionEntry, type SessionHeader } from "./session-manager.ts";
@@ -726,9 +727,6 @@ export class AgentSession {
 			get bashJobs() {
 				return session.bashJobs;
 			},
-			get savedLogins() {
-				return session._modelRuntime.savedLogins;
-			},
 			permissionRules: () => this._permissionRules(),
 			reviewAutoAction: (toolName, args, toolCallId) => this._reviewAutoAction(toolName, args, toolCallId),
 		};
@@ -941,6 +939,9 @@ export class AgentSession {
 
 		// Emit to extensions first
 		await this._emitExtensionEvent(event);
+		// After any extension replacement and before listeners, persistence and the next request: the loop
+		// adds this same object to its context only after message_end listeners return.
+		if (event.type === "message_end") this._scrubSavedLogins(event.message);
 
 		// Notify all listeners
 		this._emit(event.type === "agent_end" ? { ...event, willRetry: this._willRetryAfterAgentEnd(event) } : event);
@@ -1023,6 +1024,46 @@ export class AgentSession {
 			}
 		}
 		return undefined;
+	}
+
+	/**
+	 * Replaces saved-login values (`core/saved-login-redaction.ts`) in a message entering history, in
+	 * place, so agent state, the loop's context, the session file and every later request share the
+	 * redacted object. Every message the agent loop produces passes here at message_end, including its
+	 * own error and refusal results; `sendCustomMessage` and `recordBashResult` call it for the messages
+	 * they add outside the loop. Assistant messages and the user's own prompts are left alone. If
+	 * redaction throws, the message's text is replaced with SAVED_LOGIN_WITHHELD instead of going on raw.
+	 */
+	private _scrubSavedLogins(message: AgentMessage): void {
+		const savedLogins = this._modelRuntime.savedLogins;
+		// Undefined only for test doubles of the model runtime.
+		if (!savedLogins) return;
+		try {
+			if (message.role === "toolResult") {
+				message.content = savedLogins.redactContent(message.content) ?? message.content;
+				message.details = savedLogins.redactValue(message.details);
+			} else if (message.role === "custom") {
+				message.content = savedLogins.redactMessageContent(message.content);
+				message.details = savedLogins.redactValue(message.details);
+			} else if (message.role === "bashExecution") {
+				message.output = savedLogins.redactText(message.output);
+			} else if (message.role === "user" && this._extensionUserMessages.has(message)) {
+				message.content = savedLogins.redactMessageContent(message.content);
+			}
+		} catch {
+			if (message.role === "toolResult") {
+				message.content = [{ type: "text", text: SAVED_LOGIN_WITHHELD }];
+				message.details = undefined;
+				message.isError = true;
+			} else if (message.role === "custom") {
+				message.content = SAVED_LOGIN_WITHHELD;
+				message.details = undefined;
+			} else if (message.role === "bashExecution") {
+				message.output = SAVED_LOGIN_WITHHELD;
+			} else if (message.role === "user") {
+				message.content = SAVED_LOGIN_WITHHELD;
+			}
+		}
 	}
 
 	private _replaceMessageInPlace(target: AgentMessage, replacement: AgentMessage): void {
@@ -2021,15 +2062,13 @@ export class AgentSession {
 			this._baseSystemPromptOptions,
 		);
 		if (result?.messages) {
-			const savedLogins = this._modelRuntime.savedLogins;
 			for (const msg of result.messages) {
-				const content = msg.content ?? [];
 				messages.push({
 					role: "custom",
 					customType: msg.customType,
-					content: savedLogins ? savedLogins.redactMessageContent(content) : content,
+					content: msg.content ?? [],
 					display: msg.display,
-					details: savedLogins ? savedLogins.redactValue(msg.details) : msg.details,
+					details: msg.details,
 					timestamp: Date.now(),
 				});
 			}
@@ -2315,16 +2354,13 @@ export class AgentSession {
 		options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
 	): Promise<void> {
 		this.assertCanStartWork();
-		// Extensions relay subagent results and other tool output here, so saved logins are removed too.
-		const savedLogins = this._modelRuntime.savedLogins;
-		const content = message.content ?? [];
 		const appMessage = {
 			role: "custom" as const,
 			customType: message.customType,
 			// Untyped extensions can pass null/missing content; normalize at ingestion.
-			content: savedLogins ? savedLogins.redactMessageContent(content) : content,
+			content: message.content ?? [],
 			display: message.display,
-			details: savedLogins ? savedLogins.redactValue(message.details) : message.details,
+			details: message.details,
 			timestamp: Date.now(),
 		} satisfies CustomMessage<T>;
 		if (options?.deliverAs === "nextTurn") {
@@ -2338,6 +2374,9 @@ export class AgentSession {
 		} else if (options?.triggerTurn) {
 			await this._runAgentPrompt(appMessage);
 		} else {
+			// Queued messages above keep the sender's details object for hasQueuedCustomMessage; the
+			// loop scrubs them at message_end. This one enters history here.
+			this._scrubSavedLogins(appMessage);
 			this.agent.state.messages.push(appMessage);
 			this.sessionManager.appendCustomMessageEntry(
 				appMessage.customType,
@@ -2403,8 +2442,6 @@ export class AgentSession {
 			if (images.length === 0) images = undefined;
 		}
 
-		// Extensions relay tool and subagent output this way too; the user's own typing never comes here.
-		text = this._modelRuntime.savedLogins?.redactText(text) ?? text;
 		// Use prompt() with expandPromptTemplates: false to skip command handling and template expansion
 		await this.prompt(text, {
 			expandPromptTemplates: false,
@@ -3109,8 +3146,7 @@ export class AgentSession {
 		const bashMessage: BashExecutionMessage = {
 			role: "bashExecution",
 			command,
-			// The output goes into the model's context unless excluded, and always into the session file.
-			output: this._modelRuntime.savedLogins?.redactText(result.output) ?? result.output,
+			output: result.output,
 			exitCode: result.exitCode,
 			cancelled: result.cancelled,
 			truncated: result.truncated,
@@ -3118,6 +3154,7 @@ export class AgentSession {
 			timestamp: Date.now(),
 			excludeFromContext: options?.excludeFromContext,
 		};
+		this._scrubSavedLogins(bashMessage);
 
 		// If agent is streaming, defer adding to avoid breaking tool_use/tool_result ordering
 		if (this.isStreaming) {
