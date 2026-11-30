@@ -16,7 +16,7 @@ interface FailedMutatingAttempt {
 	ts: number;
 }
 
-interface MutatingFailureState {
+export interface MutatingFailureState {
 	consecutiveFailures: number;
 	lastFailureAt?: number;
 	recentFailures: FailedMutatingAttempt[];
