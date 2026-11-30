@@ -3,7 +3,9 @@ import { dirname, join, relative } from "node:path";
 import ts from "typescript";
 
 // Fails on relative `.js` specifiers in .ts files, and on imports from coding-agent `core/` into `modes/`
-// (core must load without the TUI). The pair below is the only core-to-modes import allowed.
+// (core must load without the TUI). The pair below is the only core-to-modes import allowed, and only as a
+// lazy `import()`: a static import of the same pair would load the TUI renderers with agent-session.
+// Only string-literal specifiers are checked; an `import()` of a variable is not seen.
 const codingAgentSrc = "packages/coding-agent/src";
 const allowedCoreToModes = new Map([
 	[
@@ -50,15 +52,16 @@ for (const file of files.sort()) {
 	const sourceText = readFileSync(file, "utf8");
 	const sourceFile = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true);
 
-	const fromSrc = relative(codingAgentSrc, file);
+	// Forward slashes on every platform, so the prefix tests and the allow-list key match on Windows too.
+	const fromSrc = relative(codingAgentSrc, file).replaceAll("\\", "/");
 	const inCore = fromSrc.startsWith("core/");
 
-	function checkSpecifier(node) {
+	function checkSpecifier(node, lazy = false) {
 		const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
 		if (isRelativeJavaScriptSpecifier(node.text)) failures.push(`${file}:${line + 1}:${character + 1}: ${node.text}`);
 		if (!inCore || !/^\.\.?\//.test(node.text)) return;
-		const target = relative(codingAgentSrc, join(dirname(file), node.text));
-		if (target.startsWith("modes/") && !allowedCoreToModes.has(`${fromSrc} -> ${target}`)) {
+		const target = relative(codingAgentSrc, join(dirname(file), node.text)).replaceAll("\\", "/");
+		if (target.startsWith("modes/") && !(lazy && allowedCoreToModes.has(`${fromSrc} -> ${target}`))) {
 			layerFailures.push(`${file}:${line + 1}:${character + 1}: ${node.text}`);
 		}
 	}
@@ -74,7 +77,7 @@ for (const file of files.sort()) {
 			node.arguments[0] &&
 			ts.isStringLiteralLike(node.arguments[0])
 		) {
-			checkSpecifier(node.arguments[0]);
+			checkSpecifier(node.arguments[0], true);
 		} else if (ts.isImportTypeNode(node)) {
 			const specifier = getImportTypeSpecifier(node);
 			if (specifier) checkSpecifier(specifier);
