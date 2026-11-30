@@ -133,8 +133,8 @@ export function createRenameTool(
         if (truncation.truncated) text += `\n\n[Truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines]`;
 
         return { content: [{ type: "text", text }], details: { fileCount, editCount } };
-      } catch (err: any) {
-        return { content: [{ type: "text", text: `LSP rename request failed: ${err.message}` }], details: { fileCount: 0, editCount: 0 } };
+      } catch (err) {
+        return { content: [{ type: "text", text: `LSP rename request failed: ${(err as Error).message}` }], details: { fileCount: 0, editCount: 0 } };
       }
     },
 

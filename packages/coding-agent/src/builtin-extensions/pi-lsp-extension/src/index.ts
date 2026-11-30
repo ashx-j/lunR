@@ -24,7 +24,7 @@
  *   3. LSP servers start lazily when you first use a tool on a file
  */
 
-import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ThemeColor, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { TSchema } from "typebox";
 import { awaitWithAbort } from "../../../utils/await-with-abort.ts";
 import {
@@ -163,7 +163,7 @@ export default function lspExtension(pi: ExtensionAPI) {
   // Each reason diagnostics are unavailable is said once per language.
   const reportedUnavailable = new Set<string>();
   let pendingProvider: WorkspaceProvider | null = null;
-  let latestCtx: any = null;
+  let latestCtx: ExtensionContext | null = null;
   let projectConfig: ProjectLspConfig | null = null;
   let sessionCwd = process.cwd();
 
@@ -176,13 +176,13 @@ export default function lspExtension(pi: ExtensionAPI) {
    * throws via ExtensionRunner.assertActive(). We can't use optional chaining to
    * dodge it because the `ui` / `theme` getters themselves run assertActive().
    */
-  const withLatestCtx = (fn: (ctx: any) => void) => {
+  const withLatestCtx = (fn: (ctx: ExtensionContext) => void) => {
     const ctx = latestCtx;
     if (!ctx) return;
     try {
       fn(ctx);
-    } catch (err: any) {
-      if (typeof err?.message === "string" && err.message.includes("stale after session")) {
+    } catch (err) {
+      if (typeof (err as Error | undefined)?.message === "string" && (err as Error).message.includes("stale after session")) {
         // Session was replaced/reloaded — drop the stale ctx and move on.
         latestCtx = null;
         return;
@@ -209,7 +209,7 @@ export default function lspExtension(pi: ExtensionAPI) {
   const existing = (pi.events as any)["lsp:workspace-provider"];
   if (existing) applyProvider(existing);
 
-  const setLspStatus = (color: string, text: string) => {
+  const setLspStatus = (color: ThemeColor, text: string) => {
     withLatestCtx((ctx) => {
       if (!ctx.ui?.theme) return;
       ctx.ui.setStatus("lsp", ctx.ui.theme.fg(color, text));
@@ -379,14 +379,14 @@ export default function lspExtension(pi: ExtensionAPI) {
       if (isReadToolResult(event) && !event.isError) {
         const services = host.getServicesIfReady();
         if (services) {
-          const path = (event.input as any)?.path;
+          const path = (event.input as { path?: string })?.path;
           if (path) await services.fileSync.handleFileRead(path);
           if (host.getGeneration() !== generation) return;
         }
       }
 
       if ((isWriteToolResult(event) || isEditToolResult(event)) && !event.isError) {
-        const path = (event.input as any)?.path;
+        const path = (event.input as { path?: string })?.path;
         if (path) {
           const services = await ensureRuntime();
           if (host.getGeneration() !== generation) return;
@@ -546,8 +546,8 @@ export default function lspExtension(pi: ExtensionAPI) {
         const lombokNote = lombokJar ? `\nLombok: ${lombokJar}` : "";
         ctx.ui.notify(`${languageId} server restarted successfully.${lombokNote}`, "info");
         ctx.ui.setStatus("lsp", ctx.ui.theme.fg("accent", `LSP: ${languageId} ready`));
-      } catch (err: any) {
-        ctx.ui.notify(`Failed to restart ${languageId}: ${err.message}`, "error");
+      } catch (err) {
+        ctx.ui.notify(`Failed to restart ${languageId}: ${(err as Error).message}`, "error");
         ctx.ui.setStatus("lsp", ctx.ui.theme.fg("error", `LSP: ${languageId} restart failed`));
       }
     },

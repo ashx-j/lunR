@@ -18,7 +18,7 @@ function formatHoverContent(hover: Hover): string {
   if (typeof contents === "string") return contents;
   if ("kind" in contents && "value" in contents) return (contents as MarkupContent).value;
   if ("language" in contents && "value" in contents) {
-    return `\`\`\`${(contents as any).language}\n${(contents as any).value}\n\`\`\``;
+    return `\`\`\`${contents.language}\n${contents.value}\n\`\`\``;
   }
   if (Array.isArray(contents)) {
     return contents.map((c) => {
@@ -94,8 +94,8 @@ export function createHoverTool(
           const hoverText = formatHoverContent(hover);
           const text = resolvedFrom ? `${resolvedFrom}\n\n${hoverText}` : hoverText;
           return { content: [{ type: "text", text }], details: { hasResult: true } };
-        } catch (err: any) {
-          return { content: [{ type: "text", text: `LSP hover request failed: ${err.message}` }], details: { hasResult: false } };
+        } catch (err) {
+          return { content: [{ type: "text", text: `LSP hover request failed: ${(err as Error).message}` }], details: { hasResult: false } };
         }
       }
 

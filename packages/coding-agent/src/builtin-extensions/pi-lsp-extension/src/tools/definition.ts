@@ -103,8 +103,8 @@ export function createDefinitionTool(
           if (resolvedFrom) text = `${resolvedFrom}\n\n${text}`;
 
           return { content: [{ type: "text", text }], details: { count: locations.length } };
-        } catch (err: any) {
-          return { content: [{ type: "text", text: `LSP definition request failed: ${err.message}` }], details: { count: 0 } };
+        } catch (err) {
+          return { content: [{ type: "text", text: `LSP definition request failed: ${(err as Error).message}` }], details: { count: 0 } };
         }
       }
 

@@ -94,8 +94,8 @@ export function createLsToolDefinition(
 						let entries: string[];
 						try {
 							entries = await ops.readdir(dirPath);
-						} catch (e: any) {
-							reject(new Error(`Cannot read directory: ${e.message}`));
+						} catch (e) {
+							reject(new Error(`Cannot read directory: ${(e as NodeJS.ErrnoException).message}`));
 							return;
 						}
 
@@ -153,7 +153,7 @@ export function createLsToolDefinition(
 							content: [{ type: "text", text: output }],
 							details: Object.keys(details).length > 0 ? details : undefined,
 						});
-					} catch (e: any) {
+					} catch (e) {
 						signal?.removeEventListener("abort", onAbort);
 						reject(e);
 					}

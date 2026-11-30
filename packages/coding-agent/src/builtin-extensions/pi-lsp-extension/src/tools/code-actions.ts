@@ -247,9 +247,9 @@ export function createCodeActionsTool(
           content: [{ type: "text", text }],
           details: { count: totalCount, preferredCount },
         };
-      } catch (err: any) {
+      } catch (err) {
         return {
-          content: [{ type: "text", text: `LSP code action request failed: ${err.message}` }],
+          content: [{ type: "text", text: `LSP code action request failed: ${(err as Error).message}` }],
           details: { count: 0, preferredCount: 0 },
         };
       }

@@ -80,7 +80,7 @@ import { createReadTool, createReadToolDefinition, type ReadToolOptions } from "
 import { wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { createWriteTool, createWriteToolDefinition, type WriteToolOptions } from "./write.ts";
 
-export type Tool = AgentTool<any>;
+export type Tool = AgentTool;
 export type ToolDef = ToolDefinition<any, any>;
 export type ToolName = "read" | "bash" | "bash_job" | "edit" | "write" | "grep" | "find" | "ls";
 export const allToolNames: Set<ToolName> = new Set(["read", "bash", "bash_job", "edit", "write", "grep", "find", "ls"]);
