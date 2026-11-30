@@ -625,10 +625,12 @@ export function compilePermissionRules(
 
 /**
  * The allow rule that would cover exactly this call, for "always allow": the exact command or the
- * exact resolved path. Undefined when no rule could match it (shell control characters) or the
- * tool takes no pattern.
+ * exact resolved path. web_search gets the bare tool rule, since its question answers for the tool.
+ * Undefined when no rule could match it (shell control characters) or the tool takes no pattern,
+ * such as fetch_content and browser, whose rules can't name a host.
  */
 export function suggestAllowRule(toolName: string, input: Record<string, unknown>, cwd: string): string | undefined {
+	if (toolName === "web_search") return "web_search";
 	if (toolName === "bash") {
 		const command = typeof input.command === "string" ? input.command.trim() : "";
 		if (!command || SHELL_CONTROL.test(command) || command.includes("*")) return undefined;
