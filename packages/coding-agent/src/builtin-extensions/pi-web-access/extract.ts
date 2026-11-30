@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
@@ -691,7 +690,8 @@ async function extractViaHttp(
 		}
 
 		const { document } = parseHTML(text);
-		const reader = new Readability(document as unknown as Document);
+		// Without the DOM lib, Readability's Document parameter has no type; it reads linkedom's document.
+		const reader = new Readability(document);
 		const article = reader.parse();
 
 		if (!article) {
@@ -717,7 +717,8 @@ async function extractViaHttp(
 			};
 		}
 
-		const markdown = turndown.turndown(article.content);
+		// parse() returns null or an article whose content is the serialized HTML string.
+		const markdown = turndown.turndown(article.content!);
 		activityMonitor.logComplete(activityId, response.status);
 
 		if (markdown.length < MIN_USEFUL_CONTENT) {
