@@ -1,4 +1,3 @@
-// @ts-nocheck
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { randomUUID } from "crypto";
@@ -13,6 +12,7 @@ import { getAskTimeoutMs, loadConfig, type IntercomConfig } from "./config.ts";
 import type { SessionInfo, Message, Attachment } from "./types.ts";
 import { ReplyTracker } from "./reply-tracker.ts";
 import { isDiagnosticControlEvent } from "../pi-subagents/src/runs/shared/subagent-control.ts";
+import type { ControlEvent } from "../pi-subagents/src/shared/types.ts";
 
 const SUBAGENT_CONTROL_INTERCOM_EVENT = "subagent:control-intercom";
 const SUBAGENT_RESULT_INTERCOM_EVENT = "subagent:result-intercom";
@@ -847,7 +847,8 @@ export default function piIntercomExtension(pi: ExtensionAPI) {
         }
         throw toError(error);
       } finally {
-        if (reconnectPromise === nextReconnectPromise) {
+        // The try starts with an await, so this finally runs after nextReconnectPromise is assigned.
+        if (reconnectPromise === nextReconnectPromise!) {
           reconnectPromise = null;
           reconnectPromiseGeneration = null;
         }
@@ -1035,7 +1036,8 @@ export default function piIntercomExtension(pi: ExtensionAPI) {
     });
   }
   const unsubscribeSubagentControlIntercom = pi.events.on(SUBAGENT_CONTROL_INTERCOM_EVENT, (payload) => {
-    if (isDiagnosticControlEvent(payload?.event)) return;
+    // Event bus payloads are untyped; the subagent side emits its ControlEvent as `event`.
+    if (isDiagnosticControlEvent((payload as { event?: ControlEvent } | undefined)?.event)) return;
     relaySubagentIntercomPayload(payload, {
       sender: "subagent-control",
       status: "needs_attention",
@@ -1438,7 +1440,7 @@ export default function piIntercomExtension(pi: ExtensionAPI) {
         }
         return new Text(text, 0, 0);
       },
-    } as any);
+    });
   }
 
   if (!nativeSupervisorChannel) pi.registerTool({
@@ -1822,7 +1824,7 @@ Usage:
       }
       return new Text(text, 0, 0);
     },
-  } as any);
+  });
 
   async function openIntercomOverlay(ctx: ExtensionContext): Promise<void> {
     const overlayGeneration = runtimeGeneration;
