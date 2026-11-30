@@ -150,8 +150,6 @@ interface SubagentRunConfig {
 	revivalLease?: SessionLeaseRequest;
 	/** Global cap on simultaneously-running subagent tasks within this run. */
 	globalConcurrencyLimit?: number;
-	/** Bug: no runner config writer sets mode (async-execution writes resultMode), so it is always undefined. */
-	mode?: SubagentRunMode;
 }
 
 interface StepResult {
@@ -2609,7 +2607,7 @@ async function runSubagent(
 				agentName: step.parallel.agent,
 				acceptanceRole: step.acceptanceRole,
 				task: materialized.parallel.map((task) => task.task ?? step.parallel.task).join("\n") || step.parallel.task,
-				mode: config.mode,
+				mode: config.resultMode,
 				async: true,
 				dynamicGroup: true,
 			});
@@ -2692,7 +2690,7 @@ async function runSubagent(
 						agentName: step.parallel.agent,
 						acceptanceRole: step.parallel.acceptanceRole,
 						task: materializedTask,
-						mode: config.mode,
+						mode: config.resultMode,
 						async: true,
 						dynamic: step.parallel.acceptanceInput === undefined,
 					}),
@@ -2810,7 +2808,7 @@ async function runSubagent(
 				const singleResult = await runSingleStep(task, {
 					supervisorSessionId: config.sessionId ?? undefined,
 					previousOutput, placeholder, cwd, sessionCwd: config.sessionCwd, sessionEnabled,
-					handoffToNext: config.mode === "chain" && stepIndex < steps.length - 1,
+					handoffToNext: config.resultMode === "chain" && stepIndex < steps.length - 1,
 					outputs,
 					sessionDir: config.sessionDir ? path.join(config.sessionDir, `dynamic-${stepIndex}-${taskIdx}`) : undefined,
 					artifactsDir, artifactConfig, id,
@@ -3119,7 +3117,7 @@ async function runSubagent(
 						const singleResult = await runSingleStep(taskForRun, {
 							supervisorSessionId: config.sessionId ?? undefined,
 							previousOutput, placeholder, cwd: taskCwd, sessionCwd: config.sessionCwd, sessionEnabled,
-							handoffToNext: config.mode === "chain" && stepIndex < steps.length - 1,
+							handoffToNext: config.resultMode === "chain" && stepIndex < steps.length - 1,
 							outputs,
 							sessionDir: taskSessionDir,
 							artifactsDir, artifactConfig, id,
@@ -3332,7 +3330,7 @@ async function runSubagent(
 			const singleResult = await runSingleStep(seqStep, {
 				supervisorSessionId: config.sessionId ?? undefined,
 				previousOutput, placeholder, cwd, sessionCwd: config.sessionCwd, sessionEnabled,
-				handoffToNext: config.mode === "chain" && stepIndex < steps.length - 1,
+				handoffToNext: config.resultMode === "chain" && stepIndex < steps.length - 1,
 				outputs: statusPayload.mode === "single" ? undefined : outputs,
 				sessionDir: config.sessionDir,
 				artifactsDir, artifactConfig, id,

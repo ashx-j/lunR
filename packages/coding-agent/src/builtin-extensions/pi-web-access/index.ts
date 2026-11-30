@@ -1,4 +1,3 @@
-// @ts-nocheck
 import type {
 	AgentToolResult,
 	ExtensionAPI,
@@ -626,8 +625,8 @@ export default function (pi: ExtensionAPI) {
 			theme.fg("muted", `Rate: ${rateInfo.used}/${rateInfo.max}`) +
 				(resetMs > 0 ? theme.fg("dim", ` (resets in ${resetSec}s)`) : ""),
 		);
-		// Bug: setWidget takes lines or a component factory, not a component, so the TUI throws "content is not a function".
-		ctx.ui.setWidget("web-activity", new Text(lines.join("\n"), 0, 0));
+		// A factory keeps the unpadded, untruncated Text; a lines array would get both.
+		ctx.ui.setWidget("web-activity", () => new Text(lines.join("\n"), 0, 0));
 	}
 
 	async function handleSessionChange(ctx: ExtensionContext): Promise<void> {
