@@ -6,10 +6,12 @@ import { literalConfigValue } from "./resolve-config-value.ts";
  * Removes the values of lunR's saved logins (`auth.json` and the `subscriptions.json` key pool) from
  * text that tools and commands produce. `credential-files.ts` refuses the plain spellings of those
  * paths; this catches every other way a command prints the file (globs, `grep -r`, `tar`, `bash -c`,
- * a script). `AgentSession` applies it to each message as it enters history, so the session file and
- * every later provider request get the redacted text. It matches exact values only: encoded forms
- * (base64, hex, gzip), a value split across 2 results or cut by truncation stay as they are.
- * `ModelRuntime` owns one per process; docs/agents/permissions-and-memory.md lists what is covered.
+ * a script). Two filters, one set of values:
+ * - `redactContent`/`redactText`: the text of messages a provider request is built from. `AgentSession`
+ *   applies it to tool results, custom messages and `!` output as they enter history, and
+ *   `SessionManager` to compaction and branch summaries as they are stored.
+ * - `redactSessionLine`: every JSONL line `SessionManager` writes, whatever its entry type or shape.
+ * It matches exact values only. docs/agents/permissions-and-memory.md lists what is covered.
  */
 
 export const SAVED_LOGIN_MARKER = "[saved login removed by lunR]";
@@ -19,9 +21,6 @@ export const SAVED_LOGIN_WITHHELD = "[lunR withheld this output: removing saved 
 
 /** Shorter strings could blank out ordinary output; real keys and tokens are far longer. */
 export const MIN_SAVED_LOGIN_LENGTH = 16;
-
-/** How often the credential files are checked for a change by another lunR process. */
-const FILE_CHECK_INTERVAL_MS = 1000;
 
 /** A store of saved logins. `savedLoginValues` returns the same array until its data changes. */
 export interface SavedLoginSource {
@@ -116,20 +115,33 @@ function readFileValues(path: string): readonly string[] | undefined {
 
 type ToolContent = TextContent | ImageContent;
 
+/** JSON escapes quotes, backslashes and control characters, so a JSONL line holds a value in this form. */
+const jsonEscaped = (value: string): string => JSON.stringify(value).slice(1, -1);
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** One alternation, longest first so a value that contains another is replaced whole. */
+function alternation(values: Iterable<string>): RegExp | undefined {
+	const list = [...new Set(values)].sort((a, b) => b.length - a.length);
+	return list.length > 0 ? new RegExp(list.map(escapeRegExp).join("|"), "g") : undefined;
+}
+
 /**
- * Exact-value redaction for one process. The set is the in-memory stores' values plus the 2 files as
- * last read. A file is read on first use and again when its mtime or size changed, checked at most
- * once per `FILE_CHECK_INTERVAL_MS`; a failed read keeps the last good values and is retried at the
- * next check. One regex is rebuilt only when the set changes.
+ * Exact-value redaction for one process. The set is the values of the in-memory stores that have no
+ * file, plus `auth.json` and `subscriptions.json` as last read. Every filter call compares each file's
+ * mtime, ctime and size with the last good read (2 `stat` calls, about 4 µs) and rereads a changed
+ * file; a failed read keeps the last good values and is retried at the next call. The 2 patterns are
+ * rebuilt only when the set of values changed.
  */
 export class SavedLoginRedactor {
 	private readonly sources: readonly SavedLoginSource[];
-	private readonly sourceValues: (readonly string[] | undefined)[];
 	private readonly files: readonly string[];
 	private readonly fileStamps = new Map<string, string>();
 	private readonly fileValues = new Map<string, readonly string[]>();
-	private nextFileCheck = 0;
-	private pattern: RegExp | undefined;
+	private sourceValues: (readonly string[] | undefined)[];
+	private valueKey = "";
+	private textPattern: RegExp | undefined;
+	private linePattern: RegExp | undefined;
 
 	constructor(sources: readonly SavedLoginSource[], files: readonly string[] = []) {
 		this.sources = sources;
@@ -139,24 +151,35 @@ export class SavedLoginRedactor {
 
 	/** `text` with every saved-login value replaced by SAVED_LOGIN_MARKER; the same string when none occurs. */
 	redactText(text: string): string {
-		const pattern = this.currentPattern();
-		if (!pattern) return text;
-		pattern.lastIndex = 0;
-		return pattern.test(text) ? text.replace(pattern, SAVED_LOGIN_MARKER) : text;
+		this.refresh();
+		return this.textPattern ? replaceAll(text, this.textPattern) : text;
 	}
 
-	/** Text parts redacted, or undefined when no part changed. Image parts are not inspected. */
+	/**
+	 * Text parts redacted, or undefined when nothing changed. Providers and summaries join a message's
+	 * text parts with "" or "\n", so a value split across adjacent parts is found in either join and
+	 * those parts are merged into 1 before the replacement. Image parts are not inspected.
+	 */
 	redactContent(content: readonly ToolContent[]): ToolContent[] | undefined {
-		if (!this.currentPattern()) return undefined;
-		let changed: ToolContent[] | undefined;
-		for (const [index, part] of content.entries()) {
-			if (part.type !== "text") continue;
-			const text = this.redactText(part.text);
-			if (text === part.text) continue;
-			changed ??= [...content];
-			changed[index] = { ...part, text };
+		this.refresh();
+		const pattern = this.textPattern;
+		if (!pattern) return undefined;
+		let parts: ToolContent[] = [...content];
+		let changed = false;
+		for (const separator of ["", "\n"]) {
+			const merged = mergeSplitValues(parts, pattern, separator);
+			if (!merged) continue;
+			parts = merged;
+			changed = true;
 		}
-		return changed;
+		for (const [index, part] of parts.entries()) {
+			if (part.type !== "text") continue;
+			const text = replaceAll(part.text, pattern);
+			if (text === part.text) continue;
+			parts[index] = { ...part, text };
+			changed = true;
+		}
+		return changed ? parts : undefined;
 	}
 
 	/** Message content (a string or parts) with saved-login values replaced; `content` itself when none occurs. */
@@ -165,80 +188,52 @@ export class SavedLoginRedactor {
 	}
 
 	/**
-	 * A copy of `value` (tool or message details) with every string redacted, at any depth, or `value`
-	 * itself when no string holds a saved value. Property names stay as they are. Copies keep their
-	 * prototype, and a cycle in `value` becomes the same cycle in the copy.
+	 * A serialized JSONL line with every saved value replaced, in its JSON-escaped form (the raw text
+	 * for values without quotes, backslashes or control characters). The marker needs no escaping, so
+	 * the line stays valid JSON.
 	 */
-	redactValue<T>(value: T): T {
-		const pattern = this.currentPattern();
-		if (!pattern || !this.containsValue(value, pattern, new WeakSet())) return value;
-		// Same shape as `value`: cloneRedacted only swaps strings for strings.
-		return this.cloneRedacted(value, new Map()) as T;
+	redactSessionLine(line: string): string {
+		this.refresh();
+		return this.linePattern ? replaceAll(line, this.linePattern) : line;
 	}
 
-	private containsValue(value: unknown, pattern: RegExp, seen: WeakSet<object>): boolean {
-		if (typeof value === "string") {
-			pattern.lastIndex = 0;
-			return pattern.test(value);
-		}
-		if (value === null || typeof value !== "object" || seen.has(value)) return false;
-		seen.add(value);
-		for (const item of Array.isArray(value) ? value : Object.values(value)) {
-			if (this.containsValue(item, pattern, seen)) return true;
-		}
-		return false;
-	}
-
-	private cloneRedacted(value: unknown, copies: Map<object, unknown>): unknown {
-		if (typeof value === "string") return this.redactText(value);
-		if (value === null || typeof value !== "object") return value;
-		if (copies.has(value)) return copies.get(value);
-		if (Array.isArray(value)) {
-			const copy: unknown[] = [];
-			copies.set(value, copy);
-			for (const item of value) copy.push(this.cloneRedacted(item, copies));
-			return copy;
-		}
-		const copy: Record<string, unknown> = {};
-		Object.setPrototypeOf(copy, Object.getPrototypeOf(value));
-		copies.set(value, copy);
-		for (const [field, item] of Object.entries(value)) copy[field] = this.cloneRedacted(item, copies);
-		return copy;
-	}
-
-	private currentPattern(): RegExp | undefined {
-		let changed = false;
-		if (this.files.length > 0) {
-			const now = Date.now();
-			if (now >= this.nextFileCheck) {
-				this.nextFileCheck = now + FILE_CHECK_INTERVAL_MS;
-				changed = this.checkFiles();
-			}
-		}
+	private refresh(): void {
+		let changed = this.checkFiles();
 		for (const [index, source] of this.sources.entries()) {
 			const values = source.savedLoginValues();
 			if (values === this.sourceValues[index]) continue;
 			this.sourceValues[index] = values;
 			changed = true;
 		}
-		if (changed) this.pattern = this.buildPattern();
-		return this.pattern;
+		if (!changed) return;
+		const values = new Set<string>();
+		for (const list of [...this.sourceValues, ...this.fileValues.values()]) {
+			for (const value of list ?? []) {
+				// A value inside the marker would come back with every replacement.
+				if (value.length >= MIN_SAVED_LOGIN_LENGTH && !SAVED_LOGIN_MARKER.includes(value)) values.add(value);
+			}
+		}
+		const key = [...values].sort().join("\0");
+		if (key === this.valueKey) return;
+		this.valueKey = key;
+		this.textPattern = alternation(values);
+		this.linePattern = alternation([...values].map(jsonEscaped));
 	}
 
-	/** Rereads each file whose mtime or size changed. True when a file's values were replaced. */
+	/** Rereads each file whose mtime, ctime or size changed. True when a file's values were replaced. */
 	private checkFiles(): boolean {
 		let changed = false;
 		for (const file of this.files) {
 			let stamp: string;
 			try {
 				const stat = statSync(file, { throwIfNoEntry: false });
-				stamp = stat ? `${stat.mtimeMs}:${stat.size}` : "missing";
+				stamp = stat ? `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}` : "missing";
 			} catch {
 				continue;
 			}
 			if (stamp === this.fileStamps.get(file)) continue;
 			const values = stamp === "missing" ? [] : readFileValues(file);
-			// Keep the stamp unset after a failed read, so the next check reads the file again.
+			// Keep the stamp unset after a failed read, so the next call reads the file again.
 			if (!values) continue;
 			this.fileStamps.set(file, stamp);
 			this.fileValues.set(file, values);
@@ -246,17 +241,66 @@ export class SavedLoginRedactor {
 		}
 		return changed;
 	}
+}
 
-	private buildPattern(): RegExp | undefined {
-		const values = new Set<string>();
-		for (const list of [...this.sourceValues, ...this.fileValues.values()]) {
-			for (const value of list ?? []) if (value.length >= MIN_SAVED_LOGIN_LENGTH) values.add(value);
-		}
-		if (values.size === 0) return undefined;
-		// Longest first, so a value that contains another is replaced whole.
-		const escaped = [...values]
-			.sort((a, b) => b.length - a.length)
-			.map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-		return new RegExp(escaped.join("|"), "g");
+function replaceAll(text: string, pattern: RegExp): string {
+	pattern.lastIndex = 0;
+	return pattern.test(text) ? text.replace(pattern, SAVED_LOGIN_MARKER) : text;
+}
+
+/**
+ * `parts` with each run of adjacent text parts that a match crosses when joined by `separator` merged
+ * into 1 text part (joined the same way), or undefined when no match crosses a part boundary.
+ */
+function mergeSplitValues(
+	parts: readonly ToolContent[],
+	pattern: RegExp,
+	separator: string,
+): ToolContent[] | undefined {
+	const textIndexes = parts.flatMap((part, index) => (part.type === "text" ? [index] : []));
+	if (textIndexes.length < 2) return undefined;
+	const starts: number[] = [];
+	let joined = "";
+	for (const [position, index] of textIndexes.entries()) {
+		const part = parts[index];
+		if (position > 0) joined += separator;
+		starts.push(joined.length);
+		joined += part?.type === "text" ? part.text : "";
 	}
+	const partAt = (offset: number): number => {
+		let position = 0;
+		while (position + 1 < starts.length && (starts[position + 1] ?? Infinity) <= offset) position++;
+		return position;
+	};
+	// Runs of positions in textIndexes, [first, last], that a match spans.
+	const runs: [number, number][] = [];
+	for (const match of joined.matchAll(pattern)) {
+		const first = partAt(match.index);
+		const last = partAt(match.index + match[0].length - 1);
+		if (first === last) continue;
+		const previous = runs[runs.length - 1];
+		if (previous && first <= previous[1]) previous[1] = Math.max(previous[1], last);
+		else runs.push([first, last]);
+	}
+	if (runs.length === 0) return undefined;
+	const merged: ToolContent[] = [];
+	const dropped = new Set<number>();
+	const replacements = new Map<number, ToolContent>();
+	for (const [first, last] of runs) {
+		const indexes = textIndexes.slice(first, last + 1);
+		const text = indexes
+			.map((index) => {
+				const part = parts[index];
+				return part?.type === "text" ? part.text : "";
+			})
+			.join(separator);
+		const head = parts[indexes[0] ?? 0];
+		if (head?.type === "text") replacements.set(indexes[0] ?? 0, { ...head, text });
+		for (const index of indexes.slice(1)) dropped.add(index);
+	}
+	for (const [index, part] of parts.entries()) {
+		if (dropped.has(index)) continue;
+		merged.push(replacements.get(index) ?? part);
+	}
+	return merged;
 }

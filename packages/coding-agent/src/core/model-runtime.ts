@@ -217,9 +217,13 @@ export class ModelRuntime implements Models {
 			(subscriptionsOnDisk
 				? SubscriptionManager.create(baseStore, subscriptionsPath)
 				: SubscriptionManager.inMemory(baseStore));
-		// The files are checked too, so a login another lunR process writes is removed as well.
+		// A file-backed store is read from its file, so another lunR process's changes apply too and a
+		// value removed there leaves the set; a store without a file is read from memory.
 		const savedLogins = new SavedLoginRedactor(
-			rawStore instanceof DefaultAuthStorage ? [rawStore, subscriptionManager] : [subscriptionManager],
+			[
+				...(options.credentials && rawStore instanceof DefaultAuthStorage ? [rawStore] : []),
+				...(subscriptionsOnDisk ? [] : [subscriptionManager]),
+			],
 			[
 				...(options.credentials ? [] : [options.authPath ?? join(getAgentDir(), "auth.json")]),
 				...(subscriptionsOnDisk ? [subscriptionsPath] : []),

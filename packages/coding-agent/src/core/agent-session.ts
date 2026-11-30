@@ -477,6 +477,7 @@ export class AgentSession {
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
 		this.sessionManager = config.sessionManager;
+		this.sessionManager.setSavedLoginFilter(config.modelRuntime.savedLogins);
 		this.settingsManager = config.settingsManager;
 		const childProcess = isSubagentChildProcess();
 		const parentAutoReview = childProcess ? process.env[SUBAGENT_CHILD_AUTO_REVIEW_ENV] : undefined;
@@ -1027,12 +1028,13 @@ export class AgentSession {
 	}
 
 	/**
-	 * Replaces saved-login values (`core/saved-login-redaction.ts`) in a message entering history, in
-	 * place, so agent state, the loop's context, the session file and every later request share the
-	 * redacted object. Every message the agent loop produces passes here at message_end, including its
-	 * own error and refusal results; `sendCustomMessage` and `recordBashResult` call it for the messages
-	 * they add outside the loop. Assistant messages and the user's own prompts are left alone. If
-	 * redaction throws, the message's text is replaced with SAVED_LOGIN_WITHHELD instead of going on raw.
+	 * Replaces saved-login values (`core/saved-login-redaction.ts`) in the text of a message entering
+	 * history, in place, so agent state, the loop's context and every later request share it. Every
+	 * message the agent loop produces passes here at message_end, including its own error and refusal
+	 * results; `sendCustomMessage` and `recordBashResult` call it for the messages they add outside the
+	 * loop. Only tool results, custom messages and `!` output are filtered, and only their text: details
+	 * never reach a request, and the session file gets every line filtered by `SessionManager`. If
+	 * redaction throws, the text is replaced with SAVED_LOGIN_WITHHELD instead of going on raw.
 	 */
 	private _scrubSavedLogins(message: AgentMessage): void {
 		const savedLogins = this._modelRuntime.savedLogins;
@@ -1041,27 +1043,19 @@ export class AgentSession {
 		try {
 			if (message.role === "toolResult") {
 				message.content = savedLogins.redactContent(message.content) ?? message.content;
-				message.details = savedLogins.redactValue(message.details);
 			} else if (message.role === "custom") {
 				message.content = savedLogins.redactMessageContent(message.content);
-				message.details = savedLogins.redactValue(message.details);
 			} else if (message.role === "bashExecution") {
 				message.output = savedLogins.redactText(message.output);
-			} else if (message.role === "user" && this._extensionUserMessages.has(message)) {
-				message.content = savedLogins.redactMessageContent(message.content);
 			}
 		} catch {
 			if (message.role === "toolResult") {
 				message.content = [{ type: "text", text: SAVED_LOGIN_WITHHELD }];
-				message.details = undefined;
 				message.isError = true;
 			} else if (message.role === "custom") {
 				message.content = SAVED_LOGIN_WITHHELD;
-				message.details = undefined;
 			} else if (message.role === "bashExecution") {
 				message.output = SAVED_LOGIN_WITHHELD;
-			} else if (message.role === "user") {
-				message.content = SAVED_LOGIN_WITHHELD;
 			}
 		}
 	}

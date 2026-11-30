@@ -51,13 +51,18 @@ The `bash` tool refuses a command that names one of the locations as a word, suc
 
 This stops an accidental read, or a web page telling the model to read the files. It is not a sandbox. Bash still reads them through:
 
-- a variable other than `$HOME` (`cat "$D/auth.json"`), a glob (`cat ~/.lunr/agent/a*.json`) or a script
+- a variable (`cat "$HOME/.lunr/agent/auth.json"`), a glob (`cat ~/.lunr/agent/a*.json`) or a script
 - a symlink or hard link under another name (`cat notes.json` where `notes.json -> auth.json`)
 - a command that reads the whole profile directory, such as `grep -r`, `find -exec cat`, `tar` or `cp -r`
 - a relative name after a directory change bash can't be read from the command text, such as `cd "$D"`, `pushd` or `cd -`
 - a symlink to a directory inside `mcp-oauth/`, used by a path that doesn't name `mcp-oauth`
 
-The saved values still don't reach the model through those routes. lunR replaces them with `[saved login removed by lunR]` in each message as it enters the session: tool results, including the errors and refusals lunR writes itself, messages and prompts extensions add (such as background subagent results), and the output of your own `!` commands. The session file, every later request to the model, and compaction and branch summaries get the redacted text. If the replacement itself fails, lunR stores a short notice that the output was withheld instead of the output.
+The saved values still don't reach the model through those routes. lunR replaces each one with `[saved login removed by lunR]` in two places:
+
+- in the text the model's later requests are built from: tool results (including the errors and refusals lunR writes itself), messages extensions add (such as background subagent results), the output of your own `!` commands, and stored compaction and branch summaries, also ones an extension supplies. A value split across 2 text blocks of 1 result is caught too.
+- in every line lunR writes to the session file, whatever the line holds.
+
+If the replacement fails, lunR stores a short notice that the output was withheld instead of the output.
 
 The values it removes, each 16 characters or more:
 
@@ -65,18 +70,19 @@ The values it removes, each 16 characters or more:
 - OAuth access and refresh tokens in `auth.json`
 - the keys of the `subscriptions.json` pool
 
-A login added, refreshed or removed in this lunR process applies at once. A change another lunR process makes applies at the next check, at most a second later, because lunR compares the files' size and modification time at most once a second. A value stays removed until lunR has read the file without it.
+lunR checks both files before each message and session line it filters, so a login added, refreshed or removed by this or another lunR process applies to the next output. A value removed from the files stops being replaced. A value that equals the replacement text is skipped.
 
 Not removed:
 
-- an encoded or transformed value (base64, hex, gzip), a value split across 2 results, or part of a value cut off by output truncation
+- text an extension writes into a prompt itself: an input transform, a replaced user message, a `before_agent_start` system prompt or a prompt it sends. Extensions run inside lunR and can read the files anyway.
+- text you type, including the text of a `!` command (its output is covered)
+- an encoded or transformed value (base64, hex, gzip), part of a value cut off by output truncation, or a value split across 2 results
 - a command that sends the file somewhere itself, such as `curl -d @auth.json`, without printing it
 - keys kept only in environment variables, the values `!command` and `$VARIABLE` references resolve to, MCP tokens in `mcp-oauth/`, gateway tokens, and logins kept by other programs such as Claude Code
-- property names in tool details, and images
-- text an extension's `context` handler adds to a request
+- images
 - values already stored in a session written before this version, when you resume it
 
-What lunR streams while and right after a tool runs is not changed: your screen, and the tool progress and tool end events that print-JSON mode, RPC mode and ACP send to their client, carry the raw text. The bash tool's full-output temp file and background job logs are raw local files; reading one with a tool returns a redacted result.
+What lunR streams while a tool runs and when it finishes is not changed: your screen, the tool progress and tool end events that print-JSON and RPC mode send, and the tool progress and completion content ACP sends through its own protocol carry the raw text. The bash tool's full-output temp file and background job logs are raw local files; reading one with a tool returns a redacted result.
 
 The guard covers tool calls the model makes. Text you add yourself, such as `@~/.lunr/agent/auth.json` in a prompt, goes to the model as you wrote it. With `MCP_OAUTH_DIR` set, the MCP tokens live outside the profile and are not covered. Other secrets on the machine, such as `~/.ssh`, `.env` files and cloud credentials, are not covered either. lunR itself (login, `lunr doctor`) reads the files directly and is not affected.
 
