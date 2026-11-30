@@ -440,7 +440,8 @@ export function createParallelDirs(
 	chainDir: string,
 	stepIndex: number,
 	taskCount: number,
-	_agentNames: string[],
+	// biome-ignore lint/correctness/noUnusedFunctionParameters: part of the published signature, kept as on dev.
+	agentNames: string[],
 ): void {
 	for (let i = 0; i < taskCount; i++) {
 		const subdir = path.join(chainDir, `parallel-${stepIndex}`, String(i));
