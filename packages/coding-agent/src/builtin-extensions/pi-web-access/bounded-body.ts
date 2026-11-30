@@ -3,7 +3,7 @@ export async function readBoundedBody(
 	response: Response,
 	maxBytes: number,
 	signal?: AbortSignal,
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
 	signal?.throwIfAborted();
 	if (!response.body) return new Uint8Array();
 	const reader = response.body.getReader();
