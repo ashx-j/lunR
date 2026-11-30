@@ -1912,7 +1912,7 @@ async execute(toolCallId, params) {
 
 **Argument preparation:** `prepareArguments(args)` is optional. If defined, it runs before schema validation and before `execute()`. Use it to mimic an older accepted input shape when lunR resumes an older session whose stored tool call arguments no longer match the current schema. Return the object you want validated against `parameters`. Keep the public schema strict. Do not add deprecated compatibility fields to `parameters` just to keep old resumed sessions working.
 
-Example: an older session may contain an `edit` tool call with top-level `oldText` and `newText`, while the current schema only accepts `edits: [{ oldText, newText }]`.
+Example: an older session may contain a call to your own `edit` tool with top-level `oldText` and `newText`, while your current schema only accepts `edits: [{ oldText, newText }]`.
 
 ```typescript
 pi.registerTool({

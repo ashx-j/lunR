@@ -17,28 +17,17 @@ import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { resolveToCwd } from "./path-utils.ts";
 import { wrapToolDefinition } from "./tool-definition-wrapper.ts";
 
-const replaceEditSchema = Type.Object(
-	{
-		oldText: Type.String({
-			description: "Exact text to replace. Unique in the original file, not overlapping other entries.",
-		}),
-		newText: Type.String({ description: "Replacement text." }),
-	},
-	{},
-);
+// The tool description carries the matching rules, so the properties stay short: each one costs
+// first-request tokens on every session.
+const replaceEditSchema = Type.Object({ oldText: Type.String(), newText: Type.String() });
 
 const editSchema = Type.Object(
 	{
 		path: Type.String({ description: "Path to the file to edit (relative or absolute)" }),
-		oldText: Type.Optional(
-			Type.String({ description: "One replacement: exact text to replace, unique in the file." }),
-		),
-		newText: Type.Optional(Type.String({ description: "One replacement: text that replaces oldText." })),
+		oldText: Type.Optional(Type.String({ description: "Exact text to replace (one replacement)" })),
+		newText: Type.Optional(Type.String({ description: "Replacement for oldText" })),
 		edits: Type.Optional(
-			Type.Array(replaceEditSchema, {
-				description:
-					"Several replacements in this file, each matched against the original file. Merge nearby changes into one entry.",
-			}),
+			Type.Array(replaceEditSchema, { description: "Several replacements, each matched against the original file" }),
 		),
 	},
 	{},
