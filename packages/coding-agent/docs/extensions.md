@@ -1976,6 +1976,8 @@ See [examples/extensions/tool-override.ts](../examples/extensions/tool-override.
 
 **Rendering:** Built-in renderer inheritance is resolved per slot. Execution override and rendering override are independent. If your override omits `renderCall`, the built-in `renderCall` is used. If your override omits `renderResult`, the built-in `renderResult` is used. If your override omits both, the built-in renderer is used automatically (syntax highlighting, diffs, etc.). This lets you wrap built-in tools for logging or access control without reimplementing the UI.
 
+An override of `edit` that reuses the built-in `parameters` must also pass the built-in `prepareArguments`. It folds the flat `oldText`/`newText` form into `edits`, and without it a flat call reaches `execute` with no `edits`.
+
 **Your implementation must match the exact result shape**, including the `details` type. The UI and session logic depend on these shapes for rendering and state tracking.
 
 Built-in tool implementations:

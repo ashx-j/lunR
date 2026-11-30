@@ -210,6 +210,46 @@ describe("edit tool TUI rendering", () => {
 		expect(expanded).toContain("line 150 changed");
 	});
 
+	it("previews a flat call, and no call that sends both forms, which the tool rejects", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "pi-edit-forms-"));
+		tempDirs.push(dir);
+		const filePath = join(dir, "forms.txt");
+		await writeFile(filePath, "alpha\nbeta\n", "utf8");
+		const terminal = new FakeTerminal();
+		const tui = new TUI(terminal);
+		const render = async (args: Record<string, unknown>, id: string) => {
+			const component = new ToolExecutionComponent(
+				"edit",
+				id,
+				{ path: filePath, ...args },
+				{},
+				createEditToolDefinition(process.cwd()),
+				tui,
+				process.cwd(),
+			);
+			tui.addChild(component);
+			component.setArgsComplete();
+			return component;
+		};
+		tui.start();
+
+		const flat = await render({ oldText: "alpha", newText: "alpha changed" }, "tool-flat");
+		await waitForRenderedText(
+			() => flat.render(80).join("\n"),
+			"alpha changed",
+			() => tui.requestRender(true),
+		);
+
+		const mixed = await render(
+			{ oldText: "alpha", newText: "alpha changed", edits: [{ oldText: "beta", newText: "beta changed" }] },
+			"tool-mixed",
+		);
+		for (let i = 0; i < 5; i++) await waitForRender();
+		const mixedRender = mixed.render(80).join("\n");
+		expect(mixedRender).toContain("forms.txt");
+		expect(mixedRender).not.toContain("changed");
+	});
+
 	it("shows a preflight error without rendering a diff when the edits do not apply", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "pi-edit-preflight-"));
 		tempDirs.push(dir);
