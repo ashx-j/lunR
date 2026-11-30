@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -47,8 +46,8 @@ import {
 	formatControlNoticeMessage,
 } from "../shared/subagent-control.ts";
 import {
-	type RunnerSubagentStep as SubagentStep,
-	type RunnerStep,
+	type BuiltRunnerSubagentStep as SubagentStep,
+	type BuiltRunnerStep as RunnerStep,
 	isDynamicRunnerGroup,
 	isParallelGroup,
 	flattenSteps,
@@ -187,6 +186,8 @@ interface StepResult {
 	structuredOutputSchemaPath?: string;
 	acceptance?: import("../../shared/types.ts").AcceptanceLedger;
 	watchdog?: import("../../shared/types.ts").ChildWatchdogProgress;
+	receiptUsage?: Usage;
+	usageRequests?: import("../../../../../core/usage-accounting.ts").AccountedRequest[];
 }
 
 const ASYNC_INTERRUPT_SIGNAL: NodeJS.Signals = process.platform === "win32" ? "SIGBREAK" : "SIGUSR2";
@@ -260,7 +261,7 @@ function appendDiagnosticJsonl(filePath: string, line: string, droppedEventType?
 	state.diagnosticsTruncated = true;
 }
 
-function shouldPersistChildEvent(event: Record<string, unknown>): boolean {
+function shouldPersistChildEvent(event: { type?: string }): boolean {
 	return event.type !== "message_update";
 }
 
@@ -279,7 +280,7 @@ function findLatestSessionFile(sessionDir: string): string | null {
 	}
 }
 
-function emptyUsage(): Usage {
+function emptyUsage(): Required<Usage> {
 	return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0, unknownRequests: 0, partialRequests: 0, unknownCosts: 0 };
 }
 
@@ -461,7 +462,7 @@ function runPiStreaming(
 			}
 		};
 
-		const appendChildEvent = (event: Record<string, unknown>) => {
+		const appendChildEvent = (event: ChildEvent | { type: string; line: string }) => {
 			if (!childEventContext) return;
 			if (!shouldPersistChildEvent(event)) return;
 			appendDiagnosticJsonl(childEventContext.eventsPath, JSON.stringify({
@@ -914,10 +915,14 @@ export async function runSingleStep(
 	step: SubagentStep,
 	ctx: SingleStepContext,
 ): Promise<{
+	childId?: string;
+	description?: string;
+	permissions?: "full" | "read-only";
 	agent: string;
 	output: string;
 	exitCode: number | null;
 	error?: string;
+	protocolError?: ProtocolOutputLimit;
 	model?: string;
 	attemptedModels?: string[];
 	modelAttempts?: ModelAttempt[];
@@ -936,11 +941,13 @@ export async function runSingleStep(
 	receiptUsage?: Usage;
 	usageRequests?: import("../../../../../core/usage-accounting.ts").AccountedRequest[];
 	intercomTarget?: string;
+	totalCost?: CostSummary;
 	completionGuardTriggered?: boolean;
 	structuredOutput?: unknown;
 	structuredOutputPath?: string;
 	structuredOutputSchemaPath?: string;
 	acceptance?: import("../../shared/types.ts").AcceptanceLedger;
+	watchdog?: ChildWatchdogStateSnapshot;
 }> {
 	if (step.importAsyncRoot) {
 		let importTimedOut = false;
@@ -1523,6 +1530,8 @@ function resolveAsyncStepTranscriptPath(input: {
 }
 
 type SingleStepResult = Awaited<ReturnType<typeof runSingleStep>>;
+/** A parallel task's result: a step result, or a task fail-fast skipped. */
+type ParallelTaskResult = SingleStepResult & { skipped?: boolean };
 
 function combinedAbortSignal(signals: Array<AbortSignal | undefined>): AbortSignal | undefined {
 	const activeSignals = signals.filter((signal): signal is AbortSignal => Boolean(signal));
@@ -1914,7 +1923,8 @@ async function runSubagent(
 			}
 			return;
 		}
-		const appendedSteps = requests.flatMap((request) => request.steps);
+		// The parent builds append requests with the async step builder, which sets agent on every child.
+		const appendedSteps = requests.flatMap((request) => request.steps as RunnerStep[]);
 		steps.push(...appendedSteps);
 		const now = Date.now();
 		const pendingAppends = countPendingChainAppendRequests(asyncDir);
@@ -2597,7 +2607,7 @@ async function runSubagent(
 				agentName: step.parallel.agent,
 				acceptanceRole: step.acceptanceRole,
 				task: materialized.parallel.map((task) => task.task ?? step.parallel.task).join("\n") || step.parallel.task,
-				mode: config.mode,
+				mode: config.resultMode,
 				async: true,
 				dynamicGroup: true,
 			});
@@ -2680,7 +2690,7 @@ async function runSubagent(
 						agentName: step.parallel.agent,
 						acceptanceRole: step.parallel.acceptanceRole,
 						task: materializedTask,
-						mode: config.mode,
+						mode: config.resultMode,
 						async: true,
 						dynamic: step.parallel.acceptanceInput === undefined,
 					}),
@@ -2764,7 +2774,7 @@ async function runSubagent(
 			const concurrency = step.concurrency ?? MAX_PARALLEL_CONCURRENCY;
 			const failFast = step.failFast ?? false;
 			let aborted = false;
-			const parallelResults = await mapConcurrent(dynamicSteps, concurrency, async (task, taskIdx) => {
+			const parallelResults = await mapConcurrent<SubagentStep, ParallelTaskResult>(dynamicSteps, concurrency, async (task, taskIdx) => {
 				const fi = groupStartFlatIndex + taskIdx;
 				if (timedOut) return timedOutStepResult(task.agent);
 				if (stopped) return stoppedStepResult(task.agent);
@@ -2798,7 +2808,7 @@ async function runSubagent(
 				const singleResult = await runSingleStep(task, {
 					supervisorSessionId: config.sessionId ?? undefined,
 					previousOutput, placeholder, cwd, sessionCwd: config.sessionCwd, sessionEnabled,
-					handoffToNext: config.mode === "chain" && stepIndex < steps.length - 1,
+					handoffToNext: config.resultMode === "chain" && stepIndex < steps.length - 1,
 					outputs,
 					sessionDir: config.sessionDir ? path.join(config.sessionDir, `dynamic-${stepIndex}-${taskIdx}`) : undefined,
 					artifactsDir, artifactConfig, id,
@@ -3054,7 +3064,7 @@ async function runSubagent(
 					runId: id,
 					stepIndex,
 				});
-				const parallelResults = await mapConcurrent(
+				const parallelResults = await mapConcurrent<SubagentStep, ParallelTaskResult>(
 					group.parallel,
 					concurrency,
 					async (task, taskIdx) => {
@@ -3107,7 +3117,7 @@ async function runSubagent(
 						const singleResult = await runSingleStep(taskForRun, {
 							supervisorSessionId: config.sessionId ?? undefined,
 							previousOutput, placeholder, cwd: taskCwd, sessionCwd: config.sessionCwd, sessionEnabled,
-							handoffToNext: config.mode === "chain" && stepIndex < steps.length - 1,
+							handoffToNext: config.resultMode === "chain" && stepIndex < steps.length - 1,
 							outputs,
 							sessionDir: taskSessionDir,
 							artifactsDir, artifactConfig, id,
@@ -3320,7 +3330,7 @@ async function runSubagent(
 			const singleResult = await runSingleStep(seqStep, {
 				supervisorSessionId: config.sessionId ?? undefined,
 				previousOutput, placeholder, cwd, sessionCwd: config.sessionCwd, sessionEnabled,
-				handoffToNext: config.mode === "chain" && stepIndex < steps.length - 1,
+				handoffToNext: config.resultMode === "chain" && stepIndex < steps.length - 1,
 				outputs: statusPayload.mode === "single" ? undefined : outputs,
 				sessionDir: config.sessionDir,
 				artifactsDir, artifactConfig, id,
@@ -3633,7 +3643,7 @@ async function runSubagent(
 				totalCost: r.totalCost,
 				usageRequests: r.usageRequests,
 				usage: r.receiptUsage ?? r.modelAttempts?.reduce((total, attempt) => {
-					if (attempt.usage) for (const key of Object.keys(total)) total[key] += attempt.usage[key] ?? 0;
+					if (attempt.usage) for (const key of Object.keys(total) as Array<keyof Usage>) total[key] += attempt.usage[key] ?? 0;
 					return total;
 				}, emptyUsage()),
 				artifactPaths: r.artifactPaths,

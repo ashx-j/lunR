@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -17,7 +16,7 @@ import type {
   ServerStreamResultPatchNotification,
   Transport,
 } from "./types.ts";
-import { serverStreamResultPatchNotificationSchema } from "./ui-stream-types.ts";
+import { SERVER_STREAM_RESULT_PATCH_METHOD, serverStreamResultPatchNotificationSchema } from "./ui-stream-types.ts";
 import { resolveNpxBinary } from "./npx-resolver.ts";
 import { logger } from "./logger.ts";
 import { McpOAuthProvider } from "./mcp-oauth-provider.ts";
@@ -48,6 +47,8 @@ interface ServerConnection extends PendingConnection {
 type UiStreamListener = (serverName: string, notification: ServerStreamResultPatchNotification["params"]) => void;
 
 export class McpServerManager {
+  /** Default cwd for stdio servers without an explicit config `cwd`. */
+  private readonly defaultCwd: string | undefined;
   private connections = new Map<string, ServerConnection>();
   private connectPromises = new Map<string, Promise<ServerConnection>>();
   private pendingConnections = new Map<string, PendingConnection>();
@@ -58,8 +59,9 @@ export class McpServerManager {
   private acceptedUrlElicitations = new Map<string, Set<string>>();
   private defaultRequestTimeoutMs: number | undefined;
 
-  /** Default cwd for stdio servers without an explicit config `cwd`. */
-  constructor(private readonly defaultCwd?: string) {}
+  constructor(defaultCwd?: string) {
+    this.defaultCwd = defaultCwd;
+  }
 
   setSamplingConfig(config: ServerSamplingConfig | undefined): void {
     this.samplingConfig = config;
@@ -399,12 +401,20 @@ export class McpServerManager {
     }
   }
 
+  // setNotificationHandler's types accept only schemas built with the SDK's own zod (3.25.76), and
+  // this schema uses lunR's zod 4. The fallback slot sees every method without a registered
+  // handler; nothing else sets it on these clients, and the SDK ignores such methods without it.
   private attachAdapterNotificationHandlers(serverName: string, client: Client): void {
-    client.setNotificationHandler(serverStreamResultPatchNotificationSchema, (notification) => {
-      const listener = this.uiStreamListeners.get(notification.params.streamToken);
+    client.fallbackNotificationHandler = async (notification) => {
+      if (notification.method !== SERVER_STREAM_RESULT_PATCH_METHOD) return;
+      const parsed = serverStreamResultPatchNotificationSchema.safeParse(notification);
+      // Thrown as the SDK's handler path throws, so Protocol reports it through onerror
+      // as "Uncaught error in notification handler: <issues>".
+      if (!parsed.success) throw parsed.error;
+      const listener = this.uiStreamListeners.get(parsed.data.params.streamToken);
       if (!listener) return;
-      listener(serverName, notification.params);
-    });
+      listener(serverName, parsed.data.params);
+    };
   }
 
   registerUiStreamListener(streamToken: string, listener: UiStreamListener): void {

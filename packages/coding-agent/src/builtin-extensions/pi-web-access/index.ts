@@ -1,8 +1,14 @@
-// @ts-nocheck
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
-import { Type } from "typebox";
-import { StringEnum, complete, type Model } from "@earendil-works/pi-ai/compat";
+import type {
+	AgentToolResult,
+	ExtensionAPI,
+	ExtensionContext,
+	RegisteredCommand,
+	Theme,
+	ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
+import { Box, type KeyId, Text, truncateToWidth } from "@earendil-works/pi-tui";
+import { type TSchema, Type } from "typebox";
+import { StringEnum, complete, type Api, type Model } from "@earendil-works/pi-ai/compat";
 import type { ExtractedContent } from "./extract.ts";
 import { contentPage } from "./content-page.ts";
 import { normalizeFetchContentParams } from "./fetch-params.ts";
@@ -55,7 +61,7 @@ const WEB_SEARCH_CONFIG_PATH = getWebSearchConfigPath();
 /** Shared collapsed/expanded renderer for an error/cancel plan produced by
  * buildSearchErrorPlan(). Used by every tool renderResult's error branch so
  * Ctrl+O (app.tools.expand) reveals diagnostics instead of a dead-end single line. */
-function renderSearchErrorPlan(plan: SearchErrorPlan, expanded: boolean, theme: { fg: (key: string, s: string) => string; bg: (key: string, s: string) => string }) {
+function renderSearchErrorPlan(plan: SearchErrorPlan, expanded: boolean, theme: Pick<Theme, "fg" | "bg">) {
 	if (expanded) {
 		return new Text(plan.expanded.map((l, i) => i === 0 ? theme.fg("error", l) : theme.fg("toolOutput", l)).join("\n"), 0, 0);
 	}
@@ -79,8 +85,8 @@ interface WebSearchConfig {
 		enabled?: boolean;
 	};
 	shortcuts?: {
-		curate?: string;
-		activity?: string;
+		curate?: KeyId;
+		activity?: KeyId;
 	};
 	ssrf?: {
 		/** CIDR ranges exempted from the SSRF guard (e.g. fake-IP proxy ranges). */
@@ -101,6 +107,69 @@ interface ProviderAvailability {
 type WebSearchWorkflow = "none" | "summary-review" | "auto-summary";
 type CuratorWorkflow = "summary-review";
 type SummaryWorkflow = "summary-review" | "auto-summary";
+
+type WebSearchQueryDetail = {
+	query: string;
+	provider: string | null;
+	answer: string | null;
+	sources: Array<{ title: string; url: string }>;
+	error: string | null;
+};
+
+// The web_search result details its renderers read.
+type WebSearchDetails = {
+	queryCount?: number;
+	successfulQueries?: number;
+	totalResults?: number;
+	error?: string;
+	fetchId?: string;
+	fetchUrls?: string[];
+	phase?: string;
+	progress?: number;
+	currentQuery?: string;
+	curated?: boolean;
+	curatedFrom?: number;
+	curatedQueries?: WebSearchQueryDetail[];
+	cancelled?: boolean;
+	cancelReason?: string;
+	browserConnected?: boolean;
+	lastHeartbeatAgeMs?: number | null;
+	cancelledQueries?: import("./render-search-error.ts").CancelledQueryDetail[];
+	curatorUrl?: string;
+	browserOpenError?: string;
+	timeoutSeconds?: number;
+	shortcut?: string;
+	summary?: {
+		text: string;
+		workflow: SummaryWorkflow;
+		model: string | null;
+		durationMs: number;
+		tokenEstimate: number;
+		fallbackUsed: boolean;
+		fallbackReason?: string;
+		edited?: boolean;
+	};
+};
+
+// The fetch_content result details its renderers read.
+type FetchContentDetails = {
+	urlCount?: number;
+	successful?: number;
+	totalChars?: number;
+	error?: string;
+	title?: string;
+	truncated?: boolean;
+	responseId?: string;
+	phase?: string;
+	progress?: number;
+	hasImage?: boolean;
+	imageCount?: number;
+	prompt?: string;
+	timestamp?: string;
+	frames?: number;
+	duration?: number;
+	urls?: string[];
+};
 
 interface CuratorBootstrap {
 	availableProviders: ProviderAvailability;
@@ -137,7 +206,7 @@ function saveConfig(updates: Partial<WebSearchConfig>): void {
 	writeFileSync(WEB_SEARCH_CONFIG_PATH, JSON.stringify(config, null, 2) + "\n");
 }
 
-const DEFAULT_SHORTCUTS = { curate: "ctrl+shift+s", activity: "ctrl+shift+w" };
+const DEFAULT_SHORTCUTS: { curate: KeyId; activity: KeyId } = { curate: "ctrl+shift+s", activity: "ctrl+shift+w" };
 const DEFAULT_CURATOR_TIMEOUT_SECONDS = 20;
 const MAX_CURATOR_TIMEOUT_SECONDS = 600;
 
@@ -302,7 +371,7 @@ interface PendingCurate {
 	onUpdate: ((update: { content: Array<{ type: string; text: string }>; details?: Record<string, unknown> }) => void) | undefined;
 	signal: AbortSignal | undefined;
 	abortSearches: () => void;
-	finish: (value: unknown) => void;
+	finish: (value: AgentToolResult<unknown>) => void;
 	cancel: (reason?: "user" | "stale") => void;
 	browserPromise?: Promise<void>;
 	browserOpenError?: string;
@@ -450,7 +519,7 @@ function extractDomain(url: string): string {
 
 function formatEntryLine(
 	entry: ActivityEntry,
-	theme: { fg: (color: string, text: string) => string },
+	theme: Pick<Theme, "fg">,
 ): string {
 	const typeStr = entry.type === "api" ? "API" : "GET";
 	const target =
@@ -484,7 +553,8 @@ function formatEntryLine(
 export default function (pi: ExtensionAPI) {
 	const { clearResults, deleteResult, getAllResults, getResult, restoreFromSession, storeResult } = createResultStore();
 	let webSession = createWebSession();
-	function registerWebTool(tool: Parameters<ExtensionAPI["registerTool"]>[0]): void {
+	// Details stay unknown: each renderer reads them through its own shape, also from restored sessions.
+	function registerWebTool<TParams extends TSchema, TState>(tool: ToolDefinition<TParams, unknown, TState>): void {
 		pi.registerTool({ ...tool, execute: (...args) => runWithWebSession(webSession, () => tool.execute(...args)) });
 	}
 
@@ -555,7 +625,8 @@ export default function (pi: ExtensionAPI) {
 			theme.fg("muted", `Rate: ${rateInfo.used}/${rateInfo.max}`) +
 				(resetMs > 0 ? theme.fg("dim", ` (resets in ${resetSec}s)`) : ""),
 		);
-		ctx.ui.setWidget("web-activity", new Text(lines.join("\n"), 0, 0));
+		// A factory keeps the unpadded, untruncated Text; a lines array would get both.
+		ctx.ui.setWidget("web-activity", () => new Text(lines.join("\n"), 0, 0));
 	}
 
 	async function handleSessionChange(ctx: ExtensionContext): Promise<void> {
@@ -735,7 +806,7 @@ export default function (pi: ExtensionAPI) {
 		if (partial?.curatorUrl) extraLines.push(`curator: ${partial.curatorUrl}`);
 		if (partial?.browserOpenError) extraLines.push(`browser open error: ${partial.browserOpenError}`);
 		return {
-			content: [{ type: "text", text: message }],
+			content: [{ type: "text" as const, text: message }],
 			details: {
 				error: message,
 				cancelled: true,
@@ -752,7 +823,7 @@ export default function (pi: ExtensionAPI) {
 	async function resolveFirstAvailableModel(
 		ctx: SummaryGenerationContext,
 		candidates: Array<{ provider: string; id: string }>,
-	): Promise<{ model: Model; apiKey: string; headers?: Record<string, string> }> {
+	): Promise<{ model: Model<Api>; apiKey: string; headers?: Record<string, string> }> {
 		const enabledModelPatterns = loadEnabledModelPatterns(ctx);
 		for (const { provider, id } of candidates) {
 			const model = ctx.modelRegistry.find(provider, id);
@@ -785,7 +856,7 @@ export default function (pi: ExtensionAPI) {
 		const text = contentParts
 			.map(p => {
 				if (!p || typeof p !== "object") return "";
-				const part = p as Record<string, unknown>;
+				const part: { type: string; text?: unknown } = p;
 				return typeof part.text === "string" ? part.text : "";
 			})
 			.join("")
@@ -963,7 +1034,7 @@ export default function (pi: ExtensionAPI) {
 		const isBackgroundFetch = fetchId !== null && !hasInlineReady;
 
 		return {
-			content: [{ type: "text", text: output.trim() }],
+			content: [{ type: "text" as const, text: output.trim() }],
 			details: {
 				queries: opts.queryList,
 				queryCount: opts.queryList.length,
@@ -1327,14 +1398,14 @@ export default function (pi: ExtensionAPI) {
 			numResults: Type.Optional(Type.Number({ description: "Results per query (default: 5, max: 20)" })),
 			includeContent: Type.Optional(Type.Boolean({ description: "Fetch full page content (async)" })),
 			recencyFilter: Type.Optional(
-				StringEnum(["day", "week", "month", "year"], { description: "Filter by recency" }),
+				StringEnum(["day", "week", "month", "year"] as const, { description: "Filter by recency" }),
 			),
 			domainFilter: Type.Optional(Type.Array(Type.String(), { description: "Limit to domains (prefix with - to exclude)" })),
 			provider: Type.Optional(
-				StringEnum(["auto", "openai", "brave", "parallel", "tavily", "exa", "perplexity", "gemini"], { description: "Search provider (default: auto)" }),
+				StringEnum(["auto", "openai", "brave", "parallel", "tavily", "exa", "perplexity", "gemini"] as const, { description: "Search provider (default: auto)" }),
 			),
 			workflow: Type.Optional(
-				StringEnum(["none", "summary-review", "auto-summary"], {
+				StringEnum(["none", "summary-review", "auto-summary"] as const, {
 					description: "Search workflow mode: none = no curator, summary-review = open curator with auto summary draft (default), auto-summary = generate summary without opening curator",
 				}),
 			),
@@ -1369,8 +1440,8 @@ export default function (pi: ExtensionAPI) {
 			if (shouldCurate) {
 				closeCurator(callId);
 
-				let resolvePromise: (value: unknown) => void = () => {};
-				const promise = new Promise<unknown>((resolve) => {
+				let resolvePromise: (value: AgentToolResult<unknown>) => void = () => {};
+				const promise = new Promise<AgentToolResult<unknown>>((resolve) => {
 					resolvePromise = resolve;
 				});
 				const includeContent = params.includeContent ?? false;
@@ -1429,7 +1500,7 @@ export default function (pi: ExtensionAPI) {
 					cancel: () => {},
 				};
 
-				const finish = (value: unknown) => {
+				const finish = (value: AgentToolResult<unknown>) => {
 					if (cancelled) return;
 					cancelled = true;
 					pc.abortSearches();
@@ -1626,7 +1697,7 @@ export default function (pi: ExtensionAPI) {
 			if (call.empty) {
 				return new Text(theme.fg("toolTitle", theme.bold("search ")) + theme.fg("error", "(no query)"), 0, 0);
 			}
-			const detail = formatSearchDetail(queryList, compact ? context?.result?.details : undefined);
+			const detail = formatSearchDetail(queryList, compact ? (context?.result?.details as WebSearchDetails | undefined) : undefined);
 			const header = new GroupedCallText("", 0, 0);
 			header.setCall({
 				role: context?.groupRole ?? "singleton",
@@ -1640,46 +1711,7 @@ export default function (pi: ExtensionAPI) {
 		},
 
 		renderResult(result, { expanded, isPartial }, theme, context) {
-			type QueryDetail = {
-				query: string;
-				provider: string | null;
-				answer: string | null;
-				sources: Array<{ title: string; url: string }>;
-				error: string | null;
-			};
-			const details = result.details as {
-				queryCount?: number;
-				successfulQueries?: number;
-				totalResults?: number;
-				error?: string;
-				fetchId?: string;
-				fetchUrls?: string[];
-				phase?: string;
-				progress?: number;
-				currentQuery?: string;
-				curated?: boolean;
-				curatedFrom?: number;
-				curatedQueries?: QueryDetail[];
-				cancelled?: boolean;
-				cancelReason?: string;
-				browserConnected?: boolean;
-				lastHeartbeatAgeMs?: number | null;
-				cancelledQueries?: import("./render-search-error.ts").CancelledQueryDetail[];
-				curatorUrl?: string;
-				browserOpenError?: string;
-				timeoutSeconds?: number;
-				shortcut?: string;
-				summary?: {
-					text: string;
-					workflow: SummaryWorkflow;
-					model: string | null;
-					durationMs: number;
-					tokenEstimate: number;
-					fallbackUsed: boolean;
-					fallbackReason?: string;
-					edited?: boolean;
-				};
-			};
+			const details = result.details as WebSearchDetails;
 
 			if (isPartial) {
 				if (details?.phase === "curator-fallback") {
@@ -1832,7 +1864,7 @@ export default function (pi: ExtensionAPI) {
 						`Use get_search_content({ responseId: "${responseId}", urlIndex: 0 }) for stored content. Follow nextOffset if truncated.`;
 				}
 
-				const content: Array<{ type: string; text?: string; data?: string; mimeType?: string }> = [];
+				const content: AgentToolResult<unknown>["content"] = [];
 				if (result.frames?.length) {
 					for (const frame of result.frames) {
 						content.push({ type: "image", data: frame.data, mimeType: frame.mimeType });
@@ -1889,7 +1921,7 @@ export default function (pi: ExtensionAPI) {
 			if (call.empty) {
 				return new Text(theme.fg("toolTitle", theme.bold("fetch ")) + theme.fg("error", "(no URL)"), 0, 0);
 			}
-			const detail = formatFetchDetail(urlList, compact ? context?.result?.details : undefined);
+			const detail = formatFetchDetail(urlList, compact ? (context?.result?.details as FetchContentDetails | undefined) : undefined);
 			const header = new GroupedCallText("", 0, 0);
 			header.setCall({
 				role: context?.groupRole ?? "singleton",
@@ -1903,23 +1935,7 @@ export default function (pi: ExtensionAPI) {
 		},
 
 		renderResult(result, { expanded, isPartial }, theme, context) {
-			const details = result.details as {
-				urlCount?: number;
-				successful?: number;
-				totalChars?: number;
-				error?: string;
-				title?: string;
-				truncated?: boolean;
-				responseId?: string;
-				phase?: string;
-				progress?: number;
-				hasImage?: boolean;
-				imageCount?: number;
-				prompt?: string;
-				timestamp?: string;
-				frames?: number;
-				duration?: number;
-			};
+			const details = result.details as FetchContentDetails;
 
 			if (isPartial) {
 				const progress = details?.progress ?? 0;
@@ -1945,8 +1961,8 @@ export default function (pi: ExtensionAPI) {
 
 			// lunr: collapsed = count/status only. Expanded = URL list, no markdown/prompt/frames.
 			const urlList = collectFetchUrls(context?.args);
-			const fallbackUrls = Array.isArray((details as { urls?: string[] })?.urls)
-				? (details as { urls?: string[] }).urls
+			const fallbackUrls = Array.isArray(details?.urls)
+				? details.urls
 				: [];
 			const chrome = formatFetchChrome({
 				urls: urlList.length > 0 ? urlList : fallbackUrls,
@@ -2089,7 +2105,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	// lunr: /search is the visible entry for the curator; /websearch stays a hidden alias for one release.
-	const searchCuratorCommand = {
+	const searchCuratorCommand: Omit<RegisteredCommand, "name" | "sourceInfo"> = {
 		description: "Open web search curator (alias of /search)",
 		hidden: true,
 		handler: async (args, ctx) => {
@@ -2119,7 +2135,7 @@ export default function (pi: ExtensionAPI) {
 			const curatorTimeoutSeconds = bootstrap.timeoutSeconds;
 			let currentProvider = initialProvider;
 			const rawSearchProvider = normalizeProviderInput(loadConfig().provider ?? "auto") ?? "auto";
-			let currentSearchProvider = rawSearchProvider === "auto" ? "auto" : initialProvider;
+			let currentSearchProvider: SearchProvider = rawSearchProvider === "auto" ? "auto" : initialProvider;
 			const summaryContext: SummaryGenerationContext = {
 				model: ctx.model,
 				modelRegistry: ctx.modelRegistry,
