@@ -17,16 +17,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import {
-	Box,
-	type Component,
-	Container,
-	Spacer,
-	Text,
-	truncateToWidth,
-	visibleWidth,
-	wrapTextWithAnsi,
-} from "@earendil-works/pi-tui";
+import { Box, type Component, Container, Spacer, Text } from "@earendil-works/pi-tui";
 import type { Static } from "typebox";
 import type { ToolRenderContext } from "../../../../core/extensions/types.ts";
 import { createSubagentCancellation, registerSubagentCancellation } from "../../../../core/subagent-cancellation.ts";
@@ -41,7 +32,6 @@ import registerSubagentNotify, {
 	type SubagentNotifyDetails,
 } from "../runs/background/notify.ts";
 import { createResultWatcher } from "../runs/background/result-watcher.ts";
-import { inspectSubagentStatus } from "../runs/background/run-status.ts";
 import { createScheduledRunManager } from "../runs/background/scheduled-runs.ts";
 import { resolveWaitToolConfig } from "../runs/background/subagent-wait.ts";
 import {
@@ -96,7 +86,6 @@ import { validateChainInput } from "./chain-validation.ts";
 import { loadConfig } from "./config.ts";
 import {
 	clearPendingForegroundControlNotices,
-	formatSubagentControlNotice,
 	handleSubagentControlNotice,
 	SUBAGENT_CONTROL_MESSAGE_TYPE,
 	type SubagentControlMessageDetails,
@@ -358,37 +347,6 @@ function createSlashResultComponent(
 		return Container.prototype.render.call(container, width);
 	};
 	return container;
-}
-
-class SubagentControlNoticeComponent implements Component {
-	private readonly details: SubagentControlMessageDetails;
-	private readonly theme: ExtensionContext["ui"]["theme"];
-
-	constructor(details: SubagentControlMessageDetails, theme: ExtensionContext["ui"]["theme"]) {
-		this.details = details;
-		this.theme = theme;
-	}
-
-	invalidate(): void {}
-
-	render(width: number): string[] {
-		const eventLabel = this.details.event.type.replaceAll("_", " ");
-		if (width < 3) return [truncateToWidth(`Subagent ${eventLabel}`, width)];
-		const bodyWidth = Math.max(1, width - 2);
-		const borderChar = "─";
-		const header = ` ⚠ Subagent ${eventLabel}: ${this.details.event.agent} `;
-		const headerText = truncateToWidth(header, bodyWidth, "");
-		const headerPadding = Math.max(0, bodyWidth - visibleWidth(headerText));
-		const lines = [this.theme.fg("accent", `╭${headerText}${borderChar.repeat(headerPadding)}╮`)];
-
-		for (const line of wrapTextWithAnsi(formatSubagentControlNotice(this.details), bodyWidth)) {
-			const text = truncateToWidth(line, bodyWidth, "");
-			const padding = Math.max(0, bodyWidth - visibleWidth(text));
-			lines.push(this.theme.fg("accent", `│${text}${" ".repeat(padding)}│`));
-		}
-		lines.push(this.theme.fg("accent", `╰${borderChar.repeat(bodyWidth)}╯`));
-		return lines;
-	}
 }
 
 export default function registerSubagentExtension(pi: ExtensionAPI): void {

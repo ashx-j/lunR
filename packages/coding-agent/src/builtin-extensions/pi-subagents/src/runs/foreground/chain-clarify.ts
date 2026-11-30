@@ -429,17 +429,6 @@ export class ChainClarifyComponent implements Component {
 		this.behaviorOverrides.set(stepIndex, { ...existing, [field]: value });
 	}
 
-	private showNotice(text: string, type: "info" | "error"): void {
-		this.noticeMessage = { text, type };
-		if (this.noticeMessageTimer) clearTimeout(this.noticeMessageTimer);
-		this.noticeMessageTimer = setTimeout(() => {
-			this.noticeMessage = null;
-			this.noticeMessageTimer = null;
-			this.tui.requestRender();
-		}, 2000);
-		this.tui.requestRender();
-	}
-
 	handleInput(data: string): void {
 		if (this.editingStep !== null) {
 			if (this.editMode === "model") {
@@ -553,22 +542,6 @@ export class ChainClarifyComponent implements Component {
 		this.tui.requestRender();
 	}
 
-	/** Enter model selector mode */
-	private enterModelSelector(): void {
-		this.editingStep = this.selectedStep;
-		this.editMode = "model";
-		this.modelSearchQuery = "";
-		this.modelSelectedIndex = 0;
-		this.filteredModels = [...this.availableModels];
-		const currentModel = splitThinkingSuffix(this.getEffectiveModel(this.selectedStep)).baseModel;
-		const currentIndex = this.filteredModels.findIndex((m) => m.fullId === currentModel || m.id === currentModel);
-		if (currentIndex >= 0) {
-			this.modelSelectedIndex = currentIndex;
-		}
-
-		this.tui.requestRender();
-	}
-
 	/** Filter models based on search query */
 	private filterModels(): void {
 		const query = this.modelSearchQuery.toLowerCase();
@@ -645,24 +618,6 @@ export class ChainClarifyComponent implements Component {
 		return getSupportedThinkingLevels(
 			findModelInfo(this.getEffectiveModel(stepIndex), this.availableModels, this.preferredProvider),
 		);
-	}
-
-	/** Enter thinking level selector mode */
-	private enterThinkingSelector(): void {
-		if (!this.getEffectiveBehavior(this.selectedStep).model) {
-			this.showNotice("Select a model first", "error");
-			return;
-		}
-		this.editingStep = this.selectedStep;
-		this.editMode = "thinking";
-
-		const levels = this.getAvailableThinkingLevels(this.selectedStep);
-		const { thinkingSuffix } = splitThinkingSuffix(this.getEffectiveModel(this.selectedStep));
-		const suffix = thinkingSuffix.slice(1);
-		const levelIdx = levels.findIndex((level) => level === suffix);
-		this.thinkingSelectedIndex = levelIdx >= 0 ? levelIdx : Math.max(0, levels.indexOf("off"));
-
-		this.tui.requestRender();
 	}
 
 	private handleThinkingSelectorInput(data: string): void {

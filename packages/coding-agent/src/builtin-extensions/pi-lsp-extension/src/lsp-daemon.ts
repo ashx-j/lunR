@@ -141,9 +141,8 @@ let lspParser: MessageParser;
 let lspInitialized = false;
 /** The request ID used for the initialize handshake (set by initializeLsp) */
 let initRequestId: number | null = null;
-/** Resolve/reject callbacks for the initialize promise */
+/** Resolve callback for the initialize promise */
 let initResolve: (() => void) | null = null;
-let initReject: ((err: Error) => void) | null = null;
 
 // ── Spawn LSP Server ───────────────────────────────────────────────────────
 
@@ -218,7 +217,6 @@ function handleServerMessage(msg: JsonRpcMessage): void {
 			log(`LSP server initialized (${languageId})`);
 			initResolve?.();
 			initResolve = null;
-			initReject = null;
 		}
 		// Other pre-init messages (e.g. window/logMessage) are ignored —
 		// no clients are connected yet anyway
@@ -348,9 +346,8 @@ async function initializeLsp(): Promise<void> {
 			...(initializationOptions ? { initializationOptions } : {}),
 		};
 
-		// Store resolve/reject so handleServerMessage can settle the promise
+		// Store resolve so handleServerMessage can settle the promise
 		initResolve = resolve;
-		initReject = reject;
 
 		// Set the init request ID so handleServerMessage knows which response to watch for
 		initRequestId = nextDaemonRequestId++;
@@ -367,7 +364,6 @@ async function initializeLsp(): Promise<void> {
 		setTimeout(() => {
 			if (!lspInitialized) {
 				initResolve = null;
-				initReject = null;
 				reject(new Error("LSP initialize timed out after 5 minutes"));
 			}
 		}, 5 * 60_000);

@@ -116,7 +116,6 @@ export async function runSharedChainExecution(
 	const chainInheritedModel = originalModel;
 	const originalThinking = pi.getThinkingLevel();
 	let currentModel = originalModel;
-	let currentThinking = originalThinking;
 	state.chainActive = true;
 	state.pendingSkillMessage = undefined;
 	const effectiveMax = totalIterations ?? UNLIMITED_LOOP_CAP;
@@ -235,7 +234,6 @@ export async function runSharedChainExecution(
 					lastDelegatedText = delegated.text;
 
 					currentModel = getCurrentModel(state, ctx);
-					currentThinking = pi.getThinkingLevel();
 					const stepEntries = getIterationEntries(ctx, stepStartId);
 					if (delegated.changed) iterationChanged = true;
 					chainStepSummaries.push(generateChainStepSummary(stepEntries, stepLabel, stepNumber));
@@ -311,7 +309,6 @@ export async function runSharedChainExecution(
 						}
 
 						currentModel = getCurrentModel(state, ctx);
-						currentThinking = pi.getThinkingLevel();
 
 						const stepIterationEntries = getIterationEntries(ctx, stepIterationStartId);
 						const stepIterationChanged = didIterationMakeChanges(stepIterationEntries);

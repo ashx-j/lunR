@@ -5,7 +5,6 @@
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import { createRequire } from "node:module";
-import * as os from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -45,7 +44,6 @@ import {
 	type ResolvedControlConfig,
 	type ResolvedToolBudget,
 	type ResolvedTurnBudget,
-	resolveChildMaxSubagentDepth,
 	type SteeringRecoveryDescriptor,
 	SUBAGENT_ASYNC_STARTED_EVENT,
 	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
@@ -59,10 +57,7 @@ import {
 	type AvailableModelInfo,
 	buildModelCandidates,
 	type ParentModel,
-	resolveEffectiveSubagentModel,
 	resolveExecutableChildModel,
-	resolveModelCandidate,
-	resolveSubagentModelOverride,
 } from "../shared/model-fallback.ts";
 import type { ModelScopeConfig } from "../shared/model-scope.ts";
 import {

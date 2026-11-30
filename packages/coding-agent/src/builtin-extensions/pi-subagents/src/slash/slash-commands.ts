@@ -16,7 +16,6 @@ import { formatTokens, shortenPath } from "../shared/formatters.ts";
 import type { ChainStep } from "../shared/settings.ts";
 import {
 	ASYNC_DIR,
-	type Details,
 	type JsonSchemaObject,
 	type SingleResult,
 	SLASH_RESULT_TYPE,
@@ -37,13 +36,7 @@ import {
 	runWorkflowChain,
 } from "./prompt-workflows.ts";
 import type { SlashSubagentResponse, SlashSubagentUpdate } from "./slash-bridge.ts";
-import {
-	applySlashUpdate,
-	buildSlashInitialResult,
-	failSlashResult,
-	finalizeSlashResult,
-	resolveSlashMessageDetails,
-} from "./slash-live-state.ts";
+import { applySlashUpdate, buildSlashInitialResult, failSlashResult, finalizeSlashResult } from "./slash-live-state.ts";
 
 interface InlineConfig {
 	output?: string | false;

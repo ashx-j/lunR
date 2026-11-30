@@ -23,11 +23,6 @@ const SearchParams = Type.Object({
 	max_results: Type.Optional(Type.Number({ description: "Maximum results to return (default: 50)" })),
 });
 
-interface SearchDetails {
-	matchCount: number;
-	filesSearched: number;
-}
-
 export function createCodeSearchTool(
 	rootDirOrGetter: string | (() => string),
 	treeSitter: TreeSitterManager,

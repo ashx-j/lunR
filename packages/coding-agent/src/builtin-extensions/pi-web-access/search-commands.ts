@@ -64,7 +64,6 @@ export function registerSearchCommands(state: WebAccessState) {
 			const availableProviders = bootstrap.availableProviders;
 			const initialProvider = bootstrap.defaultProvider;
 			const curatorTimeoutSeconds = bootstrap.timeoutSeconds;
-			let currentProvider = initialProvider;
 			const rawSearchProvider = normalizeProviderInput(loadConfig().provider ?? "auto") ?? "auto";
 			let currentSearchProvider: SearchProvider = rawSearchProvider === "auto" ? "auto" : initialProvider;
 			const summaryContext: SummaryGenerationContext = {
@@ -184,7 +183,6 @@ export function registerSearchCommands(state: WebAccessState) {
 							if (!isCommandActive()) return;
 							const normalized = normalizeProviderInput(provider);
 							if (!normalized || normalized === "auto") return;
-							currentProvider = normalized;
 							currentSearchProvider = normalized;
 							try {
 								saveConfig({ provider: normalized });

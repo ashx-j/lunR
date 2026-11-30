@@ -59,7 +59,7 @@ import {
 import { costSummaryFromAttempts } from "./attempt-usage.ts";
 import { waitForImportedAsyncRoot } from "./chain-root-attachment.ts";
 import { type ChildEvent, isTerminalAssistantStop, type RunPiStreamingResult, runPiStreaming } from "./child-stream.ts";
-import { deliverStopRequest, deliverTimeoutRequest, steerCapabilityPath } from "./control-channel.ts";
+import { deliverStopRequest, deliverTimeoutRequest } from "./control-channel.ts";
 
 function findLatestSessionFile(sessionDir: string): string | null {
 	try {

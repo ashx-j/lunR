@@ -67,7 +67,6 @@ export async function runPromptLoop(
 	const savedModel = getCurrentModel(state, ctx);
 	const savedThinking = pi.getThinkingLevel();
 	let currentModel = savedModel;
-	let currentThinking = savedThinking;
 	const shouldRestore = initialPrompt.restore;
 	const useFresh = freshFlag || initialPrompt.fresh === true;
 	const shouldBoomerang = initialPrompt.boomerang === true;
@@ -145,7 +144,6 @@ export async function runPromptLoop(
 			}
 
 			currentModel = getCurrentModel(state, ctx);
-			currentThinking = pi.getThinkingLevel();
 			completedIterations++;
 
 			const iterationChanged = delegatedStep

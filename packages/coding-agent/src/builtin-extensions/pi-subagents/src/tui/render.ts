@@ -8,7 +8,6 @@ import { type Component, Container, Markdown, Spacer, Text, visibleWidth } from 
 import { getSubagentSpinnerDefinition, type SubagentSpinnerName } from "../../../../core/subagent-spinner.ts";
 import { getMarkdownTheme } from "../../../../core/theme/theme.ts";
 import { keyText } from "../../../../modes/interactive/components/keybinding-hints.ts";
-import { flatToLogicalStepIndex } from "../runs/background/parallel-groups.ts";
 import { formatNestedAggregate } from "../runs/shared/nested-render.ts";
 import { sanitizeChildDescription } from "../shared/child-spec.ts";
 import {
@@ -20,18 +19,11 @@ import {
 	formatUsage,
 	shortenPath,
 } from "../shared/formatters.ts";
-import {
-	aggregateStepStatus,
-	formatActivityLabel,
-	formatAgentRunningLabel,
-	formatParallelOutcome,
-} from "../shared/status-format.ts";
+import { formatActivityLabel, formatAgentRunningLabel } from "../shared/status-format.ts";
 import {
 	type AgentProgress,
 	type AsyncJobState,
 	type AsyncJobStep,
-	type AsyncParallelGroupStatus,
-	childRowLabel,
 	type Details,
 	type NestedRunSummary,
 	type NestedStepSummary,
@@ -564,79 +556,6 @@ function widgetStepStatus(status: WidgetStep["status"], theme: Theme): string {
 	return theme.fg("dim", status);
 }
 
-function widgetStepActivity(step: NonNullable<AsyncJobState["steps"]>[number], snapshotNow?: number): string {
-	const facts: string[] = [];
-	if (step.currentTool && step.currentToolStartedAt !== undefined && snapshotNow !== undefined)
-		facts.push(`${step.currentTool} ${formatDuration(Math.max(0, snapshotNow - step.currentToolStartedAt))}`);
-	else if (step.currentTool) facts.push(step.currentTool);
-	if (step.currentPath) facts.push(shortenPath(step.currentPath));
-	if (step.turnCount !== undefined) facts.push(`${step.turnCount} turns`);
-	if (step.toolCount !== undefined) facts.push(`${step.toolCount} tools`);
-	if (step.tokens?.total) facts.push(formatTokenStat(step.tokens.total));
-	const activity = buildLiveStatusLine(step, snapshotNow);
-	if (activity && facts.length) return `${activity} · ${facts.join(" · ")}`;
-	if (activity) return activity;
-	return facts.join(" · ");
-}
-
-function widgetChainDetails(job: AsyncJobState, theme: Theme, expanded = false, width = getTermWidth()): string[] {
-	if (!job.steps?.length) return [];
-	const total = job.chainStepCount ?? job.steps.length;
-	const lines: string[] = [];
-	for (const span of buildAsyncChainStepSpans(total, job.steps.length, job.parallelGroups)) {
-		const steps = job.steps.slice(span.start, span.start + span.count);
-		if (span.isParallel) {
-			const status = aggregateStepStatus(steps);
-			lines.push(
-				`  ${widgetStepGlyph(status, theme, widgetStepsRunningSeed(steps))} Step ${span.stepIndex + 1}/${total}: ${themeBold(theme, "parallel group")} ${theme.fg("dim", "·")} ${theme.fg("dim", formatParallelOutcome(steps, span.count))}`,
-			);
-			continue;
-		}
-		const step = steps[0];
-		if (!step) {
-			lines.push(`  ${theme.fg("dim", `◦ Step ${span.stepIndex + 1}/${total}: pending`)}`);
-			continue;
-		}
-		lines.push(
-			...foregroundStyleWidgetStepLines(job, theme, step, "Step", span.stepIndex + 1, total, expanded, width),
-		);
-	}
-	return lines;
-}
-
-function widgetParallelAgentDetails(
-	job: AsyncJobState,
-	theme: Theme,
-	expanded = false,
-	width = getTermWidth(),
-): string[] {
-	if (!job.steps?.length) return [];
-	if (job.mode !== "parallel" && job.mode !== "chain") return [];
-	if (job.mode === "chain" && !job.activeParallelGroup && job.parallelGroups?.length)
-		return widgetChainDetails(job, theme, expanded, width);
-	const total = job.stepsTotal ?? job.steps.length;
-	const lines: string[] = [];
-	for (const [index, step] of job.steps.entries()) {
-		const marker = index === job.steps.length - 1 ? "└" : "├";
-		const activity = widgetStepActivity(step, job.updatedAt);
-		const itemTitle = job.mode === "parallel" || job.activeParallelGroup ? "Agent" : "Step";
-		const modelDisplay = modelThinkingBadge(theme, step.model, step.thinking, step.modelSelection);
-		lines.push(
-			`  ${theme.fg("dim", `${marker} ${widgetStepGlyph(step.status, theme, widgetStepRunningSeed(step, index))} ${itemTitle} ${index + 1}/${total}: ${step.agent} · ${widgetStepStatus(step.status, theme)}${modelDisplay}${activity ? ` · ${activity}` : ""}`)}`,
-		);
-		for (const nestedLine of formatNestedWidgetLines(
-			step.children,
-			theme,
-			width,
-			expanded,
-			job.updatedAt,
-			expanded ? 8 : 1,
-		))
-			lines.push(`    ${nestedLine}`);
-	}
-	return lines;
-}
-
 function parseParallelGroupAgentCount(label: string | undefined): number | undefined {
 	if (!label || !label.startsWith("[") || !label.endsWith("]")) return undefined;
 	const inner = label.slice(1, -1).trim();
@@ -715,26 +634,6 @@ function isChainParallelGroupActive(
 	if (details.mode !== "chain") return false;
 	if (details.currentStepIndex === undefined) return false;
 	return buildChainStepSpans(details).some((span) => span.stepIndex === details.currentStepIndex && span.isParallel);
-}
-
-function buildAsyncChainStepSpans(
-	total: number,
-	stepCount: number,
-	parallelGroups: AsyncParallelGroupStatus[] = [],
-): ChainStepSpan[] {
-	const spans: ChainStepSpan[] = [];
-	let flatIndex = 0;
-	for (let stepIndex = 0; stepIndex < total; stepIndex++) {
-		const group = parallelGroups.find((candidate) => candidate.stepIndex === stepIndex);
-		if (group) {
-			spans.push({ stepIndex, start: group.start, count: group.count, isParallel: true });
-			flatIndex = Math.max(flatIndex, group.start + group.count);
-			continue;
-		}
-		spans.push({ stepIndex, start: flatIndex, count: flatIndex < stepCount ? 1 : 0, isParallel: false });
-		flatIndex++;
-	}
-	return spans;
 }
 
 function isDoneResult(result: Details["results"][number]): boolean {
@@ -996,64 +895,6 @@ function resultRowLabel(
 	return `Step ${stepNumber}`;
 }
 
-function widgetStats(job: AsyncJobState, theme: Theme, now = Date.now()): string {
-	const parts: string[] = [];
-	const stepsTotal = job.stepsTotal ?? job.agents?.length ?? 1;
-	if (job.activeParallelGroup) {
-		const running = job.runningSteps ?? (job.status === "running" ? 1 : 0);
-		const done = job.completedSteps ?? (job.status === "complete" ? stepsTotal : 0);
-		if (job.mode === "parallel") {
-			if (job.status === "running" && running > 0) parts.push(formatAgentRunningLabel(running));
-			if (stepsTotal > 0) parts.push(`${done}/${stepsTotal} done`);
-		} else {
-			const activeGroup =
-				job.currentStep !== undefined
-					? job.parallelGroups?.find(
-							(group) => job.currentStep! >= group.start && job.currentStep! < group.start + group.count,
-						)
-					: job.parallelGroups?.find((group) => group.start === 0);
-			const logicalStep = activeGroup?.stepIndex ?? job.currentStep ?? 0;
-			const total = job.chainStepCount ?? stepsTotal;
-			const groupParts = [`${done}/${stepsTotal} done`];
-			if (job.status === "running" && running > 0) groupParts.unshift(formatAgentRunningLabel(running));
-			parts.push(`step ${logicalStep + 1}/${total} · parallel group: ${groupParts.join(" · ")}`);
-		}
-	} else if (job.currentStep !== undefined) {
-		if (job.mode === "chain" && job.parallelGroups?.length) {
-			const total = job.chainStepCount ?? stepsTotal;
-			parts.push(`step ${flatToLogicalStepIndex(job.currentStep, total, job.parallelGroups) + 1}/${total}`);
-		} else {
-			parts.push(`step ${job.currentStep + 1}/${stepsTotal}`);
-		}
-	} else if (stepsTotal > 1) {
-		parts.push(`steps ${stepsTotal}`);
-	}
-	if (job.toolCount !== undefined) parts.push(formatToolUseStat(job.toolCount));
-	if (job.totalTokens?.total) parts.push(formatTokenStat(job.totalTokens.total));
-	if (job.startedAt !== undefined) {
-		const end = job.status === "running" ? now : job.updatedAt;
-		if (end !== undefined)
-			parts.push(`${job.status === "running" ? "" : "ran for "}${formatDuration(Math.max(0, end - job.startedAt))}`);
-	}
-	return statJoin(theme, parts);
-}
-
-function widgetStepStats(theme: Theme, step: NonNullable<AsyncJobState["steps"]>[number], now = Date.now()): string {
-	const running = step.status === "running";
-	const durationMs =
-		step.durationMs !== undefined
-			? step.durationMs + (running && step.lastActivityAt !== undefined ? Math.max(0, now - step.lastActivityAt) : 0)
-			: step.startedAt !== undefined
-				? Math.max(0, (running ? now : (step.endedAt ?? step.lastActivityAt ?? now)) - step.startedAt)
-				: undefined;
-	return statJoin(theme, [
-		step.turnCount !== undefined ? `${step.turnCount} turns` : "",
-		step.toolCount !== undefined ? formatToolUseStat(step.toolCount) : "",
-		step.tokens?.total ? formatTokenStat(step.tokens.total) : "",
-		durationMs !== undefined ? `${running ? "" : "ran for "}${formatDuration(durationMs)}` : "",
-	]);
-}
-
 function modelThinkingBadge(
 	theme: Theme,
 	model?: string,
@@ -1197,69 +1038,6 @@ function formatNestedWidgetLines(
 	};
 	append(children, 0, "");
 	return lines.map((line) => truncLine(line, width));
-}
-
-function foregroundStyleWidgetStepLines(
-	job: AsyncJobState,
-	theme: Theme,
-	step: NonNullable<AsyncJobState["steps"]>[number],
-	itemTitle: "Agent" | "Step",
-	index: number,
-	total: number,
-	expanded: boolean,
-	width: number,
-): string[] {
-	const status = widgetStepStatus(step.status, theme);
-	const stats = widgetStepStats(theme, step);
-	const modelDisplay = modelThinkingBadge(theme, step.model, step.thinking, step.modelSelection);
-	const lines = [
-		`  ${widgetStepGlyph(step.status, theme, widgetStepRunningSeed(step, index - 1))} ${itemTitle} ${index}/${total}: ${themeBold(theme, step.agent)} ${theme.fg("dim", "·")} ${status}${modelDisplay}${stats ? ` ${theme.fg("dim", "·")} ${stats}` : ""}`,
-	];
-	const activity = widgetStepActivityLine(step, width, expanded, job.updatedAt);
-	if (activity) lines.push(`    ${theme.fg("dim", `⎿  ${activity}`)}`);
-	for (const nestedLine of formatNestedWidgetLines(step.children, theme, width, expanded, job.updatedAt)) {
-		lines.push(`    ${nestedLine}`);
-	}
-	if (step.status === "running") {
-		if (!expanded) lines.push(`    ${theme.fg("accent", liveDetailHintText())}`);
-		if (expanded) {
-			const liveStatus = buildLiveStatusLine(step, job.updatedAt);
-			if (liveStatus && liveStatus !== activity) lines.push(`    ${theme.fg("accent", liveStatus)}`);
-			for (const tool of step.recentTools?.slice(-3) ?? []) {
-				const maxArgsLen = Math.max(40, width - 30);
-				const argsPreview = tool.args.length <= maxArgsLen ? tool.args : `${tool.args.slice(0, maxArgsLen)}...`;
-				lines.push(`      ${theme.fg("dim", `${tool.tool}${argsPreview ? `: ${argsPreview}` : ""}`)}`);
-			}
-			for (const line of step.recentOutput?.slice(-5) ?? []) {
-				lines.push(`      ${theme.fg("dim", line)}`);
-			}
-		}
-	}
-	return lines;
-}
-
-function foregroundStyleWidgetDetails(job: AsyncJobState, theme: Theme, expanded: boolean, width: number): string[] {
-	if (!job.steps?.length)
-		return [
-			`  ${theme.fg("dim", `⎿  ${widgetActivity(job)}`)}`,
-			...formatNestedWidgetLines(job.nestedChildren, theme, width, expanded, job.updatedAt).map(
-				(line) => `  ${line}`,
-			),
-		];
-	if (job.mode === "chain" && !job.activeParallelGroup && job.parallelGroups?.length)
-		return widgetChainDetails(job, theme, expanded, width);
-	const total = job.stepsTotal ?? job.steps.length;
-	const itemTitle = job.mode === "parallel" || job.activeParallelGroup ? "Agent" : "Step";
-	const lines: string[] = [];
-	for (const [index, step] of job.steps.entries()) {
-		lines.push(...foregroundStyleWidgetStepLines(job, theme, step, itemTitle, index + 1, total, expanded, width));
-	}
-	const attached = new Set(job.steps.flatMap((step) => step.children?.map((child) => child.id) ?? []));
-	const unattached = job.nestedChildren?.filter((child) => !attached.has(child.id)) ?? [];
-	for (const nestedLine of formatNestedWidgetLines(unattached, theme, width, expanded, job.updatedAt)) {
-		lines.push(`  ${nestedLine}`);
-	}
-	return lines;
 }
 
 function compactTerminalStatus(

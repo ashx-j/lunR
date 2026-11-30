@@ -837,7 +837,6 @@ function runAsyncPath(data: ExecutionContextData, deps: ExecutorDeps): AgentTool
 		agents,
 		ctx,
 		sessionRoot,
-		sessionFileForIndex,
 		sessionFileForTask,
 		thinkingOverrideForTask,
 		artifactConfig,
@@ -1335,7 +1334,6 @@ async function runSinglePath(data: ExecutionContextData, deps: ExecutorDeps): Pr
 	const {
 		params,
 		effectiveCwd,
-		agents,
 		ctx,
 		signal,
 		runId,
