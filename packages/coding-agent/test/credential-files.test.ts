@@ -204,6 +204,25 @@ describe("lunR's saved logins", () => {
 		);
 	});
 
+	// lunR sets PI_CODING_AGENT_DIR for itself at startup, so bash sees the profile directory there.
+	it.each([
+		"cat $PI_CODING_AGENT_DIR/auth.json",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a bash variable, not a template
+		'jq . "${PI_CODING_AGENT_DIR}/subscriptions.json"',
+		"cd $PI_CODING_AGENT_DIR && cat auth.json",
+		"ls --color=never $PI_CODING_AGENT_DIR/mcp-oauth",
+	])("refuses bash %s", async (command) => {
+		expect(await gate("bash", { command })).toEqual({ block: true, reason: CREDENTIAL_BLOCK_REASON });
+	});
+
+	it.each([
+		"cat $PI_CODING_AGENT_DIR/settings.json",
+		"cat $PI_CODING_AGENT_DIRX/auth.json",
+		"echo $PI_CODING_AGENT_DIR && cat auth.json",
+	])("allows bash %s, which reads no saved login", async (command) => {
+		expect(await gate("bash", { command })).toBeUndefined();
+	});
+
 	// Inside double quotes bash keeps `\/`: a separator on Windows, part of a file name elsewhere.
 	it("reads a quoted backslash before a slash as bash does", async () => {
 		const reason = await gate("bash", withProfile({ command: 'cat "<profile>\\/auth.json"' }, "bash"));
