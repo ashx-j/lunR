@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { PrWatchDurationSubmenu } from "../src/modes/interactive/components/settings-selector.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 describe("PR watch duration settings menu", () => {
 	it("shows all finite presets and no unlimited choice", () => {

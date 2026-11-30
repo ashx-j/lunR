@@ -3,8 +3,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { describeBrowserActivity, renderBrowserActivity } from "../src/builtin-extensions/lunr-browser.ts";
 import { type BrowserInput, BrowserParams } from "../src/core/browser/schema.ts";
 import type { ToolDefinition } from "../src/core/extensions/types.ts";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
 const browserTool: ToolDefinition<typeof BrowserParams> = {

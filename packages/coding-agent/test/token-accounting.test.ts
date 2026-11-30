@@ -11,11 +11,11 @@ import { estimateContextTokens } from "../src/core/compaction/compaction.ts";
 import { computeContextBreakdown } from "../src/core/context-breakdown.ts";
 import type { SessionCompaction } from "../src/core/session-compaction.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { collectUsageRequests, totalRequestUsage } from "../src/core/usage-accounting.ts";
 import { collectUsageHistory, resetUsageHistoryCache } from "../src/core/usage-history.ts";
 import { renderUsageBox } from "../src/modes/interactive/components/usage-view.ts";
 import { SessionAutoNamer, type SessionAutoNamerHost } from "../src/modes/interactive/session-naming.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { createHarness, type Harness } from "./suite/harness.ts";
 
 const harnesses: Harness[] = [];

@@ -1,8 +1,8 @@
 import { Container, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import type { ToolRenderResultOptions } from "../../../core/extensions/types.ts";
+import { theme } from "../../../core/theme/theme.ts";
 import type { BashToolDetails, createBashToolDefinition } from "../../../core/tools/bash.ts";
 import { truncateToVisualLines } from "../components/visual-truncate.ts";
-import { theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	getTextOutput,

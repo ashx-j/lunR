@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type SessionInfo, SessionManager } from "../src/core/session-manager.ts";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { SessionSelectorComponent } from "../src/modes/interactive/components/session-selector.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 function exchange(session: SessionManager): void {
 	session.appendMessage({ role: "user", content: "hi", timestamp: Date.now() });

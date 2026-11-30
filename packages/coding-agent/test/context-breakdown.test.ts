@@ -7,8 +7,8 @@ import {
 	estimateToolDefinitionTokens,
 	splitSystemPromptSections,
 } from "../src/core/context-breakdown.ts";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { renderContextBox } from "../src/modes/interactive/components/context-view.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 initTheme("moon", false);
 

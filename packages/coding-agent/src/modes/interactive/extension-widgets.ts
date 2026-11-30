@@ -6,13 +6,13 @@
 
 import { type Component, Container, Spacer, Text, type TUI } from "@earendil-works/pi-tui";
 import type { ExtensionWidgetOptions } from "../../core/extensions/index.ts";
+import { type Theme, theme } from "../../core/theme/theme.ts";
 import { DynamicBorder } from "./components/dynamic-border.ts";
 import {
 	orderedExtensionWidgets,
 	replaceExtensionWidget,
 	widgetSeparatorNeedsSpacer,
 } from "./extension-widget-order.ts";
-import { type Theme, theme } from "./theme/theme.ts";
 
 /** What the widget areas need from InteractiveMode. InteractiveMode builds one in `createExtensionWidgetsHost`. */
 export interface ExtensionWidgetsHost {

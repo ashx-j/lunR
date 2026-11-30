@@ -1,7 +1,7 @@
 import { Container, Text } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, test } from "vitest";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
 describe("InteractiveMode startup notices", () => {

@@ -21,6 +21,7 @@ import { CACHE_TTL_MS, type CacheMiss, collectCacheMisses, detectCacheMiss } fro
 import { detectInjectedPrompt } from "../../core/injected-prompt.ts";
 import { type SessionEntry, type SessionManager, sessionEntryToContextMessages } from "../../core/session-manager.ts";
 import type { SettingsManager } from "../../core/settings-manager.ts";
+import { theme } from "../../core/theme/theme.ts";
 import type { TruncationResult } from "../../core/tools/truncate.ts";
 import { AssistantMessageComponent } from "./components/assistant-message.ts";
 import { BashExecutionComponent } from "./components/bash-execution.ts";
@@ -34,7 +35,6 @@ import { SkillInvocationMessageComponent } from "./components/skill-invocation-m
 import type { ThinkingRunTiming } from "./components/thinking-summary.ts";
 import { ToolExecutionComponent } from "./components/tool-execution.ts";
 import { UserMessageComponent } from "./components/user-message.ts";
-import { theme } from "./theme/theme.ts";
 
 /** What chat history rendering needs from InteractiveMode. InteractiveMode builds one in `createChatHistoryHost`. */
 export interface ChatHistoryHost {

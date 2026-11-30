@@ -13,10 +13,10 @@ import {
 	renderCommunicationResult,
 } from "../src/builtin-extensions/pi-subagents/src/tui/communication.ts";
 import type { ToolDefinition } from "../src/core/extensions/types.ts";
+import { initTheme, theme } from "../src/core/theme/theme.ts";
 import { CustomEntryComponent } from "../src/modes/interactive/components/custom-entry.ts";
 import { CustomMessageComponent } from "../src/modes/interactive/components/custom-message.ts";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.ts";
-import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
 const incoming: SubagentCommunication = {

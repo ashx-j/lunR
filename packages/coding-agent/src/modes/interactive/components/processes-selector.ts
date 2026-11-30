@@ -1,7 +1,7 @@
 import { Container, type Focusable, getKeybindings, Spacer, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import type { TrackedProcess } from "../../../core/process-registry.ts";
 import * as processRegistry from "../../../core/process-registry.ts";
-import { theme } from "../theme/theme.ts";
+import { theme } from "../../../core/theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { rawKeyHint } from "./keybinding-hints.ts";
 

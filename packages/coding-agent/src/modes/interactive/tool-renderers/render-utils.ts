@@ -13,10 +13,10 @@ import {
 } from "@earendil-works/pi-tui";
 import type { TSchema } from "typebox";
 import type { ToolDefinition, ToolGroupRole } from "../../../core/extensions/types.ts";
+import type { Theme } from "../../../core/theme/theme.ts";
 import { stripAnsi } from "../../../utils/ansi.ts";
 import { resolvePath } from "../../../utils/paths.ts";
 import { sanitizeBinaryOutput } from "../../../utils/shell.ts";
-import type { Theme } from "../theme/theme.ts";
 
 /**
  * Shows a path under the home directory as `~/...`. Only whole directory names match, so with home
