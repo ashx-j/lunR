@@ -577,7 +577,9 @@ async function executeToolCallsSequential(
 /**
  * Preflights calls in source order and runs them concurrently, except calls that
  * `config.toolCallMutates` flags: those wait for every earlier call to settle and
- * finish before any later call starts.
+ * finish before any later call starts. A flagged call reaches `beforeToolCall` only
+ * after the earlier calls settled, so it is decided under the permission mode and disk
+ * state they left behind.
  */
 async function executeToolCallsParallel(
 	currentContext: AgentContext,
@@ -606,7 +608,19 @@ async function executeToolCallsParallel(
 			args: toolCall.arguments,
 		});
 
-		const preparation = await prepareToolCall(currentContext, assistantMessage, toolCall, config, signal);
+		let mutates = false;
+		const preparation = await prepareToolCall(
+			currentContext,
+			assistantMessage,
+			toolCall,
+			config,
+			signal,
+			async (args) => {
+				if (!config.toolCallMutates?.(toolCall, args)) return;
+				mutates = true;
+				await settleQueued();
+			},
+		);
 		if (preparation.kind === "immediate") {
 			const finalized = {
 				toolCall,
@@ -634,14 +648,8 @@ async function executeToolCallsParallel(
 			await emitToolExecutionEnd(finalized, emit);
 			return finalized;
 		};
-		if (config.toolCallMutates?.(preparation.toolCall, preparation.args)) {
-			await settleQueued();
-			queued.push(run);
-			// An abort while earlier calls ran leaves this call unstarted; the abort pass below fails it.
-			if (!signal?.aborted) await settleQueued();
-		} else {
-			queued.push(run);
-		}
+		queued.push(run);
+		if (mutates && !signal?.aborted) await settleQueued();
 		if (signal?.aborted) {
 			break;
 		}
@@ -734,6 +742,8 @@ async function prepareToolCall(
 	toolCall: AgentToolCall,
 	config: AgentLoopConfig,
 	signal: AbortSignal | undefined,
+	/** Runs after validation and before `beforeToolCall`; parallel execution settles earlier calls here. */
+	beforeDecision?: (args: unknown) => Promise<void>,
 ): Promise<PreparedToolCall | ImmediateToolCallOutcome> {
 	const tool = currentContext.tools?.find((t) => t.name === toolCall.name);
 	if (!tool) {
@@ -751,9 +761,29 @@ async function prepareToolCall(
 		};
 	}
 
+	let validatedArgs: unknown;
 	try {
-		const preparedToolCall = prepareToolCallArguments(tool, toolCall);
-		const validatedArgs = validateToolArguments(tool, preparedToolCall);
+		validatedArgs = validateToolArguments(tool, prepareToolCallArguments(tool, toolCall));
+	} catch (error) {
+		return {
+			kind: "immediate",
+			result: createErrorToolResult(error instanceof Error ? error.message : String(error)),
+			isError: true,
+		};
+	}
+	// Outside the try: a failure while earlier calls settle belongs to the batch, not to this call.
+	if (beforeDecision) {
+		await beforeDecision(validatedArgs);
+		if (signal?.aborted) {
+			return {
+				kind: "immediate",
+				result: createErrorToolResult("Operation aborted"),
+				isError: true,
+			};
+		}
+	}
+
+	try {
 		if (config.beforeToolCall) {
 			const beforeResult = await config.beforeToolCall(
 				{
