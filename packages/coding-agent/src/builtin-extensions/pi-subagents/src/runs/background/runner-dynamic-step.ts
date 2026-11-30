@@ -28,7 +28,7 @@ type MaterializedDynamicGroup = ReturnType<typeof materializeDynamicParallelStep
 
 /** Runs the dynamic group whose placeholder step is at `run.flatIndex`. Returns false when the run must not continue to the next step. */
 export async function runDynamicGroupStep(run: RunState, step: DynamicGroupStep, stepIndex: number): Promise<boolean> {
-	const { statusPayload, results, outputs, cwd, eventsPath, asyncDir, id, config, globalSemaphore, launchCancellation, placeholder, sessionEnabled, steps, artifactsDir, artifactConfig, timeoutAbortController, stopAbortController, timeoutMessage, stopMessage, onWriterProcess, mutatingFailureStates, pendingToolResults } = run;
+	const { statusPayload, results, outputs, cwd, eventsPath, asyncDir, id, config, globalSemaphore, launchCancellation, placeholder, sessionEnabled, steps, artifactsDir, artifactConfig, timeoutAbortController, stopAbortController, timeoutMessage, stopMessage, onWriterProcess } = run;
 	const groupStartFlatIndex = run.flatIndex;
 	let materialized: MaterializedDynamicGroup;
 	try {
