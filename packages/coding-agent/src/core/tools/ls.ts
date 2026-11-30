@@ -95,7 +95,8 @@ export function createLsToolDefinition(
 						try {
 							entries = await ops.readdir(dirPath);
 						} catch (e) {
-							reject(new Error(`Cannot read directory: ${(e as NodeJS.ErrnoException).message}`));
+							// Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
+							reject(new Error(`Cannot read directory: ${(e as Error).message}`));
 							return;
 						}
 

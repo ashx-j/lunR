@@ -106,7 +106,8 @@ export interface AfterToolCallContext {
 	/** Validated tool arguments for the target tool schema. */
 	args: unknown;
 	/** The executed tool result before any `afterToolCall` overrides are applied. */
-	result: AgentToolResult<unknown>;
+	// Published SDK type: hooks read and spread `result.details` directly, which `unknown` would break.
+	result: AgentToolResult<any>;
 	/** Whether the executed tool result is currently treated as an error. */
 	isError: boolean;
 	/** Current agent context at the time the tool call is finalized. */
@@ -337,10 +338,11 @@ export interface AgentState {
 	/** Requested reasoning level for future turns. */
 	thinkingLevel: ThinkingLevel;
 	/** Available tools. Assigning a new array copies the top-level array. */
-	set tools(tools: AgentTool[]);
-	get tools(): AgentTool[];
+	// Published SDK type: `AgentTool<any>` keeps each tool's own schema readable (`parameters.properties`).
+	set tools(tools: AgentTool<any>[]);
+	get tools(): AgentTool<any>[];
 	/** Tools the session started unloaded, in a fixed order, loaded or not. Passed to `Context.deferredTools`. */
-	deferredTools?: AgentTool[];
+	deferredTools?: AgentTool<any>[];
 	/** Conversation transcript. Assigning a new array copies the top-level array. */
 	set messages(messages: AgentMessage[]);
 	get messages(): AgentMessage[];
@@ -416,9 +418,10 @@ export interface AgentContext {
 	/** Transcript visible to the model. */
 	messages: AgentMessage[];
 	/** Tools available for this run. */
-	tools?: AgentTool[];
+	// Published SDK type: `AgentTool<any>` keeps each tool's own schema readable (`parameters.properties`).
+	tools?: AgentTool<any>[];
 	/** Tools the session started unloaded. A call to one that is not in `tools` gets a load hint. */
-	deferredTools?: AgentTool[];
+	deferredTools?: AgentTool<any>[];
 }
 
 /**

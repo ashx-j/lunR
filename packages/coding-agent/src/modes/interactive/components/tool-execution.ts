@@ -19,6 +19,20 @@ export interface ToolExecutionOptions {
 	imageWidthCells?: number;
 }
 
+/**
+ * Narrows a result block for a tool renderer, which takes text and image blocks. updateResult keeps
+ * accepting plain `{ type: string }` blocks, as its published signature does. Tool results hold only
+ * text and image blocks, so for them the renderer gets the same blocks as before, in a new array.
+ */
+function isRenderableResultBlock(block: {
+	type: string;
+	text?: string;
+	data?: string;
+	mimeType?: string;
+}): block is TextContent | ImageContent {
+	return block.type === "text" || block.type === "image";
+}
+
 export class ToolExecutionComponent extends Container {
 	private contentBox: Box;
 	private contentText: Text;
@@ -47,7 +61,7 @@ export class ToolExecutionComponent extends Container {
 	private rejected = false;
 	private argsComplete = false;
 	private result?: {
-		content: (TextContent | ImageContent)[];
+		content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
 		isError: boolean;
 		details?: unknown;
 	};
@@ -241,7 +255,7 @@ export class ToolExecutionComponent extends Container {
 
 	updateResult(
 		result: {
-			content: (TextContent | ImageContent)[];
+			content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>;
 			details?: unknown;
 			isError: boolean;
 		},
@@ -510,7 +524,7 @@ export class ToolExecutionComponent extends Container {
 				} else {
 					try {
 						const component = resultRenderer(
-							{ content: this.result.content, details: this.result.details },
+							{ content: this.result.content.filter(isRenderableResultBlock), details: this.result.details },
 							{ expanded: this.expanded, isPartial: this.isPartial },
 							theme,
 							this.getRenderContext(this.resultRendererComponent),

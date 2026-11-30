@@ -21,6 +21,25 @@ const allowedCoreToModes = new Map([
 	],
 ]);
 
+// `any` type keywords the parser sees in non-declaration .ts files under coding-agent core/ and modes/
+// (`: any`, `as any`, `<any>`, generic arguments and defaults; not comments or strings), permitted per file.
+// A file above its count fails. A file below it fails too, so the entry is lowered in the same change and
+// the freed count cannot be spent in another file. `npm run check:any-count` runs this script alone.
+const permittedAnyKeywords = new Map([
+	// ToolRenderContext/ToolDefinition/defineTool/registerTool "any tool" defaults and AnyToolDefinition (8),
+	// and the tool_execution_* event payloads that published extensions read without narrowing (4).
+	["core/extensions/types.ts", 12],
+	// ToolDef = ToolDefinition<any, any>: a list of differently typed tools.
+	["core/tools/index.ts", 2],
+	// wrapToolDefinitions: a list of differently typed tools in, AgentTool<any>[] out.
+	["core/tools/tool-definition-wrapper.ts", 3],
+	// ToolExecutionComponent holds and renders any tool's ToolDefinition (public constructor parameter).
+	["modes/interactive/components/tool-execution.ts", 8],
+	// ToolRenderer's "any tool" generic defaults.
+	["modes/interactive/tool-renderers/render-utils.ts", 3],
+]);
+const anyKeywordCounts = new Map();
+
 const ignoredDirectories = new Set([".git", "builtin-extensions", "coverage", "dist", "node_modules"]);
 const ignoredRootDirectories = new Set(["codex", "extension-repos", "hermes-agent", "kimi-cli", "pi"]);
 const files = [];
@@ -61,6 +80,7 @@ for (const file of files.sort()) {
 
 	const fromSrc = relative(codingAgentSrc, file);
 	const inCore = fromSrc.startsWith("core/");
+	const countsAny = inCore || fromSrc.startsWith("modes/");
 
 	function checkSpecifier(node) {
 		const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
@@ -73,6 +93,9 @@ for (const file of files.sort()) {
 	}
 
 	function visit(node) {
+		if (countsAny && node.kind === ts.SyntaxKind.AnyKeyword) {
+			anyKeywordCounts.set(fromSrc, (anyKeywordCounts.get(fromSrc) ?? 0) + 1);
+		}
 		if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
 			checkSpecifier(node.moduleSpecifier);
 		} else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
@@ -105,4 +128,19 @@ if (layerFailures.length > 0) {
 	);
 	for (const failure of layerFailures) console.error(`  ${failure}`);
 }
-if (failures.length > 0 || layerFailures.length > 0) process.exit(1);
+const anyFailures = [];
+for (const [file, count] of anyKeywordCounts) {
+	const permitted = permittedAnyKeywords.get(file) ?? 0;
+	if (count > permitted) anyFailures.push(`${file}: ${count} \`any\` keywords, ${permitted} permitted`);
+}
+for (const [file, permitted] of permittedAnyKeywords) {
+	const count = anyKeywordCounts.get(file) ?? 0;
+	if (count < permitted) anyFailures.push(`${file}: ${count} \`any\` keywords, ${permitted} permitted; lower the entry`);
+}
+if (anyFailures.length > 0) {
+	console.error(
+		"coding-agent core/ and modes/ permit `any` only at the listed sites. Use a real type, unknown with a check, or a generic:",
+	);
+	for (const failure of anyFailures) console.error(`  ${failure}`);
+}
+if (failures.length > 0 || layerFailures.length > 0 || anyFailures.length > 0) process.exit(1);

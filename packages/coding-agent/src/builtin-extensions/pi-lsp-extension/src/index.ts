@@ -24,7 +24,7 @@
  *   3. LSP servers start lazily when you first use a tool on a file
  */
 
-import type { ExtensionAPI, ExtensionContext, ThemeColor, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { EventBus, ExtensionAPI, ExtensionContext, ThemeColor, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { TSchema } from "typebox";
 import { awaitWithAbort } from "../../../utils/await-with-abort.ts";
 import {
@@ -182,7 +182,9 @@ export default function lspExtension(pi: ExtensionAPI) {
     try {
       fn(ctx);
     } catch (err) {
-      if (typeof (err as Error | undefined)?.message === "string" && (err as Error).message.includes("stale after session")) {
+      // Reads `message` from any thrown object, as `err?.message` did; a primitive or null has none.
+      const message = (typeof err === "object" || typeof err === "function") && err !== null && "message" in err ? err.message : undefined;
+      if (typeof message === "string" && message.includes("stale after session")) {
         // Session was replaced/reloaded — drop the stale ctx and move on.
         latestCtx = null;
         return;
@@ -206,7 +208,9 @@ export default function lspExtension(pi: ExtensionAPI) {
   pi.events.on("lsp:register-workspace-provider", applyProvider);
 
   // Check for provider registered before our listener existed
-  const existing = (pi.events as any)["lsp:workspace-provider"];
+  // The bemol extension stores its provider on the bus object as well as emitting it.
+  const bus: EventBus & { "lsp:workspace-provider"?: WorkspaceProvider } = pi.events;
+  const existing = bus["lsp:workspace-provider"];
   if (existing) applyProvider(existing);
 
   const setLspStatus = (color: ThemeColor, text: string) => {
@@ -379,15 +383,15 @@ export default function lspExtension(pi: ExtensionAPI) {
       if (isReadToolResult(event) && !event.isError) {
         const services = host.getServicesIfReady();
         if (services) {
-          const path = (event.input as { path?: string })?.path;
-          if (path) await services.fileSync.handleFileRead(path);
+          const path = event.input?.path;
+          if (typeof path === "string" && path) await services.fileSync.handleFileRead(path);
           if (host.getGeneration() !== generation) return;
         }
       }
 
       if ((isWriteToolResult(event) || isEditToolResult(event)) && !event.isError) {
-        const path = (event.input as { path?: string })?.path;
-        if (path) {
+        const path = event.input?.path;
+        if (typeof path === "string" && path) {
           const services = await ensureRuntime();
           if (host.getGeneration() !== generation) return;
           await services.fileSync.handleFileWrite(path);
@@ -547,6 +551,7 @@ export default function lspExtension(pi: ExtensionAPI) {
         ctx.ui.notify(`${languageId} server restarted successfully.${lombokNote}`, "info");
         ctx.ui.setStatus("lsp", ctx.ui.theme.fg("accent", `LSP: ${languageId} ready`));
       } catch (err) {
+        // Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
         ctx.ui.notify(`Failed to restart ${languageId}: ${(err as Error).message}`, "error");
         ctx.ui.setStatus("lsp", ctx.ui.theme.fg("error", `LSP: ${languageId} restart failed`));
       }

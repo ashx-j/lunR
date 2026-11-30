@@ -104,6 +104,7 @@ export function createDefinitionTool(
 
           return { content: [{ type: "text", text }], details: { count: locations.length } };
         } catch (err) {
+          // Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
           return { content: [{ type: "text", text: `LSP definition request failed: ${(err as Error).message}` }], details: { count: 0 } };
         }
       }

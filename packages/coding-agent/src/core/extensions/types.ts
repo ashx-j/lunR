@@ -781,7 +781,8 @@ export interface ToolExecutionStartEvent {
 	type: "tool_execution_start";
 	toolCallId: string;
 	toolName: string;
-	args: unknown;
+	// Kept `any` for compatibility: published extensions read `event.args.path` without narrowing.
+	args: any;
 }
 
 /** Fired during tool execution with partial/streaming output */
@@ -789,8 +790,9 @@ export interface ToolExecutionUpdateEvent {
 	type: "tool_execution_update";
 	toolCallId: string;
 	toolName: string;
-	args: unknown;
-	partialResult: unknown;
+	// Kept `any` for compatibility: published extensions read these payloads without narrowing.
+	args: any;
+	partialResult: any;
 }
 
 /** Fired when a tool finishes executing */
@@ -798,7 +800,8 @@ export interface ToolExecutionEndEvent {
 	type: "tool_execution_end";
 	toolCallId: string;
 	toolName: string;
-	result: unknown;
+	// Kept `any` for compatibility: published extensions read `event.result.content` without narrowing.
+	result: any;
 	isError: boolean;
 }
 

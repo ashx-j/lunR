@@ -4,10 +4,6 @@ lunR is derived from pi. The npm package is **`@ashx-j/lunr@0.2.40`**. Versioned
 
 ## [Unreleased]
 
-### Changed
-
-- Extension API types: the `tool_execution_start`, `tool_execution_update` and `tool_execution_end` events type `args`, `partialResult` and `result` as `unknown` instead of `any`. Nothing changes at runtime; an extension that reads a field of them now narrows or casts first.
-
 ## [0.2.40] - 2026-10-25
 
 ### Added

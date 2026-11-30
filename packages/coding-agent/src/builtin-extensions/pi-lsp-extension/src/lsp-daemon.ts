@@ -526,6 +526,7 @@ async function main() {
   try {
     await initializeLsp();
   } catch (err) {
+    // Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
     log(`Failed to initialize LSP server: ${(err as Error).message}`);
     shutdown(1);
   }

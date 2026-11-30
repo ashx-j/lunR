@@ -20,10 +20,11 @@ export function wrapToolDefinition<TParams extends TSchema, TDetails = unknown>(
 }
 
 /** Wrap multiple ToolDefinitions into AgentTools for the core runtime. */
+// `any` keeps a list of differently typed tools assignable: each tool's renderers take its own argument type.
 export function wrapToolDefinitions(
-	definitions: ToolDefinition<TSchema, unknown>[],
+	definitions: ToolDefinition<any, any>[],
 	ctxFactory?: () => ExtensionContext,
-): AgentTool[] {
+): AgentTool<any>[] {
 	return definitions.map((definition) => wrapToolDefinition(definition, ctxFactory));
 }
 

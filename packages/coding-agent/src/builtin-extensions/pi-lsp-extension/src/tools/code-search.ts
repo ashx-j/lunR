@@ -50,6 +50,7 @@ export function createCodeSearchTool(
       try {
         compiled = await compilePattern(patternStr, language, treeSitter);
       } catch (e) {
+        // Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
         return {
           content: [{ type: "text", text: `Error: ${(e as Error).message}` }],
           details: { matchCount: 0, filesSearched: 0 },
