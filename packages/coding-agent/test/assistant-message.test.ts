@@ -1,10 +1,10 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { describe, expect, test, vi } from "vitest";
+import { initTheme, theme } from "../src/core/theme/theme.ts";
 import { AssistantMessageComponent } from "../src/modes/interactive/components/assistant-message.ts";
 import { THINKING_TAIL_LINES } from "../src/modes/interactive/components/thinking-tail.ts";
 import { UserMessageComponent } from "../src/modes/interactive/components/user-message.ts";
 import { sliceMessageContent } from "../src/modes/interactive/smooth-streaming.ts";
-import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
 const OSC133_ZONE_START = "\x1b]133;A\x07";

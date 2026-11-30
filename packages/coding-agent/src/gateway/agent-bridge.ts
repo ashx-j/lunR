@@ -231,7 +231,7 @@ async function defaultSessionFactory(key: string, reopen: { sessionFile: string 
 	let created: AgentSession | undefined;
 	try {
 		const cwd = sessionManager.getCwd();
-		const { initTheme } = await import("../modes/interactive/theme/theme.ts");
+		const { initTheme } = await import("../core/theme/theme.ts");
 		initTheme("moon", false);
 		const { ProjectTrustStore, hasTrustRequiringProjectResources } = await import("../core/trust-manager.ts");
 		const projectTrusted =

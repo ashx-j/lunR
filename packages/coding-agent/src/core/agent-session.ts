@@ -49,7 +49,6 @@ import {
 	streamSimple,
 } from "@earendil-works/pi-ai/compat";
 import { getAgentDir } from "../config.ts";
-import { getThemeByName, theme } from "../modes/interactive/theme/theme.ts";
 import { stripFrontmatter } from "../utils/frontmatter.ts";
 import { resolvePath } from "../utils/paths.ts";
 import { formatNoApiKeyFoundMessage, formatNoModelSelectedMessage } from "./auth-guidance.ts";
@@ -144,6 +143,7 @@ import {
 	type SubagentWaitInterruptionRegistration,
 } from "./subagent-wait-interruption.ts";
 import { type BuildSystemPromptOptions, buildSystemPrompt } from "./system-prompt.ts";
+import { getThemeByName, theme } from "./theme/theme.ts";
 import { measureStartup } from "./timings.ts";
 import { installToolCallHooks, type ToolCallGate, type ToolCallHooksHost } from "./tool-call-hooks.ts";
 import { rebuildToolRegistry, type ToolDefinitionEntry, type ToolRegistryHost } from "./tool-registry.ts";

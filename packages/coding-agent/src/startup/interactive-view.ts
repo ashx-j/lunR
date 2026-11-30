@@ -19,10 +19,10 @@ import { KeybindingsManager } from "../core/keybindings.ts";
 import { registerPermissionModeBridge } from "../core/permission-mode.ts";
 import type { SessionInfo, SessionListProgress } from "../core/session-manager.ts";
 import type { Settings } from "../core/settings-manager.ts";
+import { getEditorTheme, getThemeName, initTheme, theme } from "../core/theme/theme.ts";
 import { BootScreenComponent } from "../modes/interactive/components/boot-screen.ts";
 import { ExitConfirmation } from "../modes/interactive/exit-confirmation.ts";
 import { logStrayOutput } from "../modes/interactive/stray-output.ts";
-import { getEditorTheme, getThemeName, initTheme, theme } from "../modes/interactive/theme/theme.ts";
 import { markStartupMilestone } from "./startup-milestones.ts";
 
 type SessionsLoader = (onProgress?: SessionListProgress) => Promise<SessionInfo[]>;

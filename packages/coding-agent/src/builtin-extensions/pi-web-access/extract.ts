@@ -281,7 +281,7 @@ async function extractLocalFrames(
 	return { frames, error: frames.length === 0 && firstError ? firstError.error : null };
 }
 
-async function safeVideoInfo(url: string): Promise<{ info: Awaited<ReturnType<typeof loadVideoExtract>> extends { isVideoFile: infer F } ? (F extends (...args: any) => infer R ? R : null) : null; error?: string }> {
+async function safeVideoInfo(url: string): Promise<{ info: Awaited<ReturnType<typeof loadVideoExtract>> extends { isVideoFile: infer F } ? (F extends (...args: never) => infer R ? R : null) : null; error?: string }> {
 	if (!looksLikeLocalPath(url)) return { info: null };
 	try {
 		const { isVideoFile } = await loadVideoExtract();

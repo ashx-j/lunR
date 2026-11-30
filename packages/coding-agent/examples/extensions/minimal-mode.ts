@@ -212,6 +212,8 @@ export default function (pi: ExtensionAPI) {
 		description:
 			"Edit a file by replacing exact text. The oldText must match exactly (including whitespace). Use this for precise, surgical edits.",
 		parameters: getBuiltInTools(process.cwd()).edit.parameters,
+		// Folds the flat oldText/newText form into edits before execute sees it.
+		prepareArguments: getBuiltInTools(process.cwd()).edit.prepareArguments,
 
 		async execute(toolCallId, params, signal, onUpdate, ctx) {
 			const tools = getBuiltInTools(ctx.cwd);

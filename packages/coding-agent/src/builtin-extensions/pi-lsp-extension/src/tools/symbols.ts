@@ -48,7 +48,7 @@ function formatSymbolInfo(sym: SymbolInformation | WorkspaceSymbol, rootDir: str
     try {
       const absPath = fileURLToPath(sym.location.uri);
       const relPath = relative(rootDir, absPath);
-      const loc = sym.location as any;
+      const loc: { uri: string; range?: { start: { line: number } } } = sym.location;
       const line = loc.range ? loc.range.start.line + 1 : "?";
       location = ` ${relPath}:${line}`;
     } catch {
@@ -127,8 +127,8 @@ export function createSymbolsTool(
             if (truncation.truncated) text += `\n\n[Truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines]`;
 
             return { content: [{ type: "text", text }], details: { count: lines.length } };
-          } catch (err: any) {
-            return { content: [{ type: "text", text: `LSP document symbols request failed: ${err.message}` }], details: { count: 0 } };
+          } catch (err) {
+            return { content: [{ type: "text", text: `LSP document symbols request failed: ${(err as Error).message}` }], details: { count: 0 } };
           }
         }
 
@@ -184,8 +184,8 @@ export function createSymbolsTool(
             if (truncation.truncated) text += `\n\n[Truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines]`;
 
             return { content: [{ type: "text", text }], details: { count: result.length } };
-          } catch (err: any) {
-            return { content: [{ type: "text", text: `LSP workspace symbols request failed: ${err.message}` }], details: { count: 0 } };
+          } catch (err) {
+            return { content: [{ type: "text", text: `LSP workspace symbols request failed: ${(err as Error).message}` }], details: { count: 0 } };
           }
         }
       }

@@ -11,10 +11,10 @@ import { APP_NAME } from "../../config.ts";
 import type { AgentSession } from "../../core/agent-session.ts";
 import { type AgentSessionRuntime, SIGNAL_DISPOSE_LIMIT_MS } from "../../core/agent-session-runtime.ts";
 import * as processRegistry from "../../core/process-registry.ts";
+import { theme } from "../../core/theme/theme.ts";
 import { killTrackedDetachedChildren } from "../../utils/shell.ts";
 import { keyDisplayText } from "./components/keybinding-hints.ts";
 import type { ExitConfirmation } from "./exit-confirmation.ts";
-import { theme } from "./theme/theme.ts";
 import type { InteractiveThemeController } from "./theme/theme-controller.ts";
 
 /** What leaving and suspending need from InteractiveMode. InteractiveMode builds one in `createSessionExitHost`. */

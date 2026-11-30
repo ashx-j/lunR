@@ -35,6 +35,12 @@ const grepSchema = Type.Object({
 export type GrepToolInput = Static<typeof grepSchema>;
 const DEFAULT_LIMIT = 100;
 
+/** The fields of one `rg --json` output line that this tool reads. */
+interface RipgrepJsonEvent {
+	type?: string;
+	data?: { path?: { text?: string }; line_number?: number; lines?: { text?: string } };
+}
+
 export interface GrepToolDetails {
 	truncation?: TruncationResult;
 	matchLimitReached?: number;
@@ -217,7 +223,7 @@ export function createGrepToolDefinition(
 						const matches: Array<{ filePath: string; lineNumber: number; lineText?: string }> = [];
 						rl.on("line", (line) => {
 							if (!line.trim() || matchCount >= effectiveLimit) return;
-							let event: any;
+							let event: RipgrepJsonEvent;
 							try {
 								event = JSON.parse(line);
 							} catch {

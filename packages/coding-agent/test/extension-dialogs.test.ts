@@ -1,7 +1,7 @@
 import { Container, type EditorComponent, type TUI } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { ExtensionDialogs, type ExtensionDialogsHost } from "../src/modes/interactive/extension-dialogs.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 beforeAll(() => initTheme("moon"));
 

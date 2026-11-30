@@ -1,7 +1,7 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { ContextBreakdown } from "../../../core/context-breakdown.ts";
+import { theme } from "../../../core/theme/theme.ts";
 import type { PlanUsage, PlanUsageWindow } from "../../../core/usage-service.ts";
-import { theme } from "../theme/theme.ts";
 import { formatTokens } from "./footer.ts";
 
 /** Simple token totals (rendered by /usage). */

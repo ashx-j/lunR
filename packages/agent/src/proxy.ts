@@ -361,7 +361,7 @@ function processProxyEvent(
 
 		default: {
 			const _exhaustiveCheck: never = proxyEvent;
-			console.warn(`Unhandled proxy event type: ${(proxyEvent as any).type}`);
+			console.warn(`Unhandled proxy event type: ${(proxyEvent as { type: string }).type}`);
 			return undefined;
 		}
 	}

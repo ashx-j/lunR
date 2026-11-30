@@ -1,8 +1,8 @@
 import { Container, Text, truncateToWidth } from "@earendil-works/pi-tui";
 import type { ToolRenderResultOptions } from "../../../core/extensions/types.ts";
+import { theme } from "../../../core/theme/theme.ts";
 import type { BashToolDetails, createBashToolDefinition } from "../../../core/tools/bash.ts";
 import { truncateToVisualLines } from "../components/visual-truncate.ts";
-import { theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	getTextOutput,
@@ -83,7 +83,7 @@ function rebuildBashResultRenderComponent(
 	const state = component.state;
 	component.clear();
 
-	let output = getTextOutput(result as any, showImages).trim();
+	let output = getTextOutput(result, showImages).trim();
 	const truncation = result.details?.truncation;
 	const fullOutputPath = result.details?.fullOutputPath;
 	if (!options.isPartial && truncation?.truncated && fullOutputPath && output.endsWith("]")) {
@@ -184,7 +184,7 @@ export const bashToolRenderer: ToolRendererFor<ReturnType<typeof createBashToolD
 		const compact = !options.isPartial && !options.expanded && !context.isError;
 		rebuildBashResultRenderComponent(
 			component,
-			result as any,
+			result,
 			options,
 			context.showImages,
 			state.startedAt,

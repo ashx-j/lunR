@@ -1,8 +1,8 @@
 import { Box, Container, Spacer, Text } from "@earendil-works/pi-tui";
+import type { Theme } from "../../../core/theme/theme.ts";
 import type { createEditToolDefinition, EditToolDetails } from "../../../core/tools/edit.ts";
 import { computeEditsDiff, type Edit, type EditDiffError, type EditDiffResult } from "../../../core/tools/edit-diff.ts";
 import { renderDiff } from "../components/diff.ts";
-import type { Theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	renderToolFileName,
@@ -71,6 +71,11 @@ function getRenderablePreviewInput(args: RenderableEditArgs | undefined): { path
 
 	const path = typeof args.path === "string" ? args.path : typeof args.file_path === "string" ? args.file_path : null;
 	if (!path) {
+		return null;
+	}
+
+	// The tool rejects a call that sends both forms, so it gets no preview.
+	if (args.edits !== undefined && (args.oldText !== undefined || args.newText !== undefined)) {
 		return null;
 	}
 

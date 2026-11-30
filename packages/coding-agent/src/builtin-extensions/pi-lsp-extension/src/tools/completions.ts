@@ -374,12 +374,12 @@ export function createCompletionsTool(
           content: [{ type: "text", text }],
           details: { count: resolvedItems.length, total },
         };
-      } catch (err: any) {
+      } catch (err) {
         return {
           content: [
             {
               type: "text",
-              text: `LSP completion request failed: ${err.message}`,
+              text: `LSP completion request failed: ${(err as Error).message}`,
             },
           ],
           details: { count: 0, total: 0 },

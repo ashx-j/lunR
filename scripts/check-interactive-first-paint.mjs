@@ -271,8 +271,8 @@ registerHooks({load(url, context, nextLoad) {
 			assert.equal(
 				request.toolSchemaHash,
 				computerHost
-					? browserEnabled ? "4420ce2ca292df78ea2e651f91d562342c535b2df7f3915cf2b4a5c824770514" : "a67e5f7fdb7af0a081c1b2fff24665ca7df0d256affb7aa1a6f6f0c219fea71d"
-					: browserEnabled ? "e1338d67de5e892555981714767b922d6b8651ca381d4846f654cd99ee38fd85" : "ee3ee623eb4c90d277fc0df48c04c50d98a4943264f2f1b84e8154c6b977d5a4",
+					? browserEnabled ? "f072ecfedd3210ff49338ccfe7d011b0fc4d7668be96cc41fae2736bbc491fea" : "e2388bd7a57d25bd8461269fa0b67ed8a6903d34b50fbafd0aad1e7f2b973113"
+					: browserEnabled ? "799bd60a5a10cac5ce326fd84f9432020a1b2f31c46259f2e8e5bb7bc21b3783" : "8a60280a87a925eefde2266fca4a441f86c83af28086cef4877c175a17632260",
 				"First request tool payload differs from the baseline fixture",
 			);
 			if (!toolUrl && !toolKind) fullToolsByBrowser.set(browserEnabled, request.tools);

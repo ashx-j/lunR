@@ -1,9 +1,9 @@
 import { Text } from "@earendil-works/pi-tui";
 import type { ToolRenderResultOptions } from "../../../core/extensions/types.ts";
+import type { Theme } from "../../../core/theme/theme.ts";
 import type { createFindToolDefinition, FindToolDetails } from "../../../core/tools/find.ts";
 import { DEFAULT_MAX_BYTES, formatSize } from "../../../core/tools/truncate.ts";
 import { keyHint } from "../components/keybinding-hints.ts";
-import type { Theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	getTextOutput,
@@ -96,7 +96,7 @@ export const findToolRenderer: ToolRendererFor<ReturnType<typeof createFindToolD
 			text.setText("");
 			return text;
 		}
-		text.setText(formatFindResult(result as any, options, theme, context.showImages));
+		text.setText(formatFindResult(result, options, theme, context.showImages));
 		return text;
 	},
 };

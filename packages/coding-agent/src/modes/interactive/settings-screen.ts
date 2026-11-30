@@ -18,6 +18,7 @@ import { isRollbackSessionForceEnabled } from "../../core/rollback.ts";
 import { getSearchCuratorSetting, setSearchCuratorSetting } from "../../core/search-curator.ts";
 import type { SessionManager } from "../../core/session-manager.ts";
 import type { SettingsManager } from "../../core/settings-manager.ts";
+import { getAvailableThemes } from "../../core/theme/theme.ts";
 import { notifyTodosEnabledChanged } from "../../core/todo-settings.ts";
 import { AssistantMessageComponent } from "./components/assistant-message.ts";
 import type { CustomEditor } from "./components/custom-editor.ts";
@@ -32,7 +33,6 @@ import type { StatusIndicator } from "./components/status-indicator.ts";
 import { ToolExecutionComponent } from "./components/tool-execution.ts";
 import { UserMessageComponent } from "./components/user-message.ts";
 import { countSubscriptions, listSubscriptionRows } from "./model-commands.ts";
-import { getAvailableThemes } from "./theme/theme.ts";
 import type { InteractiveThemeController } from "./theme/theme-controller.ts";
 
 /** What /settings needs from InteractiveMode. InteractiveMode builds one in `createSettingsScreenHost`. */

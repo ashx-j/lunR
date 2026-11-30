@@ -525,8 +525,8 @@ async function main() {
 
   try {
     await initializeLsp();
-  } catch (err: any) {
-    log(`Failed to initialize LSP server: ${err.message}`);
+  } catch (err) {
+    log(`Failed to initialize LSP server: ${(err as Error).message}`);
     shutdown(1);
   }
 }

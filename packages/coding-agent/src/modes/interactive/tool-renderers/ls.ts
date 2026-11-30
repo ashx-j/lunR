@@ -1,9 +1,9 @@
 import { Text } from "@earendil-works/pi-tui";
 import type { ToolRenderResultOptions } from "../../../core/extensions/types.ts";
+import type { Theme } from "../../../core/theme/theme.ts";
 import type { createLsToolDefinition, LsToolDetails } from "../../../core/tools/ls.ts";
 import { DEFAULT_MAX_BYTES, formatSize } from "../../../core/tools/truncate.ts";
 import { keyHint } from "../components/keybinding-hints.ts";
-import type { Theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	getTextOutput,
@@ -89,7 +89,7 @@ export const lsToolRenderer: ToolRendererFor<ReturnType<typeof createLsToolDefin
 			text.setText("");
 			return text;
 		}
-		text.setText(formatLsResult(result as any, options, theme, context.showImages));
+		text.setText(formatLsResult(result, options, theme, context.showImages));
 		return text;
 	},
 };

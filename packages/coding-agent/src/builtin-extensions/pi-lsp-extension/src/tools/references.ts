@@ -90,8 +90,8 @@ export function createReferencesTool(
         if (resolvedFrom) resultText = `${resolvedFrom}\n\n${resultText}`;
 
         return { content: [{ type: "text", text: resultText }], details: { count: locations.length } };
-      } catch (err: any) {
-        return { content: [{ type: "text", text: `LSP references request failed: ${err.message}` }], details: { count: 0 } };
+      } catch (err) {
+        return { content: [{ type: "text", text: `LSP references request failed: ${(err as Error).message}` }], details: { count: 0 } };
       }
     },
 

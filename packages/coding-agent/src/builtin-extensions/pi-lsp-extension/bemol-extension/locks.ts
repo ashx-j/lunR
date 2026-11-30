@@ -74,8 +74,8 @@ export function acquireLock(workspaceRoot: string, name: string, sessionId: stri
       closeSync(fd);
     }
     return true;
-  } catch (err: any) {
-    if (err.code === "EEXIST") {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "EEXIST") {
       // Another process acquired the lock between our unlink and open — that's fine
       return false;
     }

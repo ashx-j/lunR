@@ -1,5 +1,6 @@
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { describe, expect, test } from "vitest";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { AssistantMessageComponent } from "../src/modes/interactive/components/assistant-message.ts";
 import {
 	formatThoughtDuration,
@@ -8,7 +9,6 @@ import {
 	thinkingSnippet,
 	updateThinkingRunTimings,
 } from "../src/modes/interactive/components/thinking-summary.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
 function createAssistantMessage(

@@ -1,6 +1,6 @@
 import { visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import type { ContextBreakdown } from "../../../core/context-breakdown.ts";
-import { theme } from "../theme/theme.ts";
+import { theme } from "../../../core/theme/theme.ts";
 import { formatTokens } from "./footer.ts";
 import { renderThemedBox, usageBar } from "./usage-view.ts";
 

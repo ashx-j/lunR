@@ -23,7 +23,7 @@
  * Runtime imports stay on concrete core modules — never the package barrel.
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "@sinclair/typebox";
 import {
@@ -118,7 +118,7 @@ export default function (pi: ExtensionAPI): void {
 	let expanded = false;
 	let lastCtx: ExtensionContext | null = null;
 
-	function colorize(line: TodoWidgetLine, theme: any): string {
+	function colorize(line: TodoWidgetLine, theme: Theme): string {
 		if (line.kind === "summary" || line.kind === "hint") return theme.fg("muted", line.text);
 		if (line.status === "in_progress") return theme.fg("accent", line.text);
 		if (line.status === "completed") return theme.fg("dim", line.text);
@@ -135,7 +135,7 @@ export default function (pi: ExtensionAPI): void {
 		}
 		ctx.ui.setWidget(
 			WIDGET_KEY,
-			(_tui: unknown, theme: any) => {
+			(_tui: unknown, theme: Theme) => {
 				const text = new Text(lines.map((l) => colorize(l, theme)).join("\n"), 1, 0);
 				return {
 					render: (width: number) => text.render(width),
