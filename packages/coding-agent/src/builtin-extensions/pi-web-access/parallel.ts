@@ -98,9 +98,9 @@ function getApiKey(): string {
 	if (!key) {
 		throw new Error(
 			"Parallel API key not found. Either:\n" +
-			`  1. Create ${CONFIG_PATH} with { "parallelApiKey": "your-key" }\n` +
-			"  2. Set PARALLEL_API_KEY environment variable\n" +
-			"Get a key at https://platform.parallel.ai",
+				`  1. Create ${CONFIG_PATH} with { "parallelApiKey": "your-key" }\n` +
+				"  2. Set PARALLEL_API_KEY environment variable\n" +
+				"Get a key at https://platform.parallel.ai",
 		);
 	}
 	return key;
@@ -166,7 +166,10 @@ function normalizeDomain(value: string): string | null {
 	return /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(input) ? input : null;
 }
 
-function mapDomainFilter(domainFilter: string[] | undefined): { include_domains?: string[]; exclude_domains?: string[] } {
+function mapDomainFilter(domainFilter: string[] | undefined): {
+	include_domains?: string[];
+	exclude_domains?: string[];
+} {
 	if (!domainFilter?.length) return {};
 	const include_domains: string[] = [];
 	const exclude_domains: string[] = [];
@@ -259,7 +262,11 @@ function mapExtractResult(result: V1ExtractResult | undefined | null): Extracted
 	};
 }
 
-function buildExtractRequestBody(url: string, options: ExtractOptions = {}, fullContent = false): Record<string, unknown> {
+function buildExtractRequestBody(
+	url: string,
+	options: ExtractOptions = {},
+	fullContent = false,
+): Record<string, unknown> {
 	const body: Record<string, unknown> = { urls: [url] };
 	const prompt = options.prompt?.trim();
 	if (prompt) body.objective = prompt;
@@ -269,7 +276,7 @@ function buildExtractRequestBody(url: string, options: ExtractOptions = {}, full
 
 function findExtractResult(results: V1ExtractResult[] | undefined, url: string): V1ExtractResult | undefined {
 	if (!Array.isArray(results)) return undefined;
-	return results.find(item => item?.url === url) ?? results[0];
+	return results.find((item) => item?.url === url) ?? results[0];
 }
 
 function hasExtractUrlError(errors: unknown, url: string): boolean {
@@ -350,7 +357,7 @@ async function parallelFetch(
 	}
 
 	try {
-		const data = await response.json() as Record<string, unknown>;
+		const data = (await response.json()) as Record<string, unknown>;
 		activityMonitor.logComplete(activityId, response.status);
 		return data;
 	} catch (err) {

@@ -11,11 +11,7 @@ export interface DropLastGoalResult extends GoalQueueResult {
 	removed: ActiveGoal | undefined;
 }
 
-export function createQueuedGoal(
-	text: string,
-	tokenBudget: number | undefined,
-	now = Date.now(),
-): ActiveGoal {
+export function createQueuedGoal(text: string, tokenBudget: number | undefined, now = Date.now()): ActiveGoal {
 	return {
 		id: randomUUID(),
 		text,
@@ -46,10 +42,7 @@ export function prioritizeGoal(
 	};
 }
 
-export function dropLastGoal(
-	currentGoal: ActiveGoal,
-	queue: readonly ActiveGoal[],
-): DropLastGoalResult {
+export function dropLastGoal(currentGoal: ActiveGoal, queue: readonly ActiveGoal[]): DropLastGoalResult {
 	if (queue.length === 0) {
 		return { goal: undefined, queue: [], removed: currentGoal };
 	}
@@ -71,11 +64,7 @@ export function shelveGoal(goal: ActiveGoal, now = Date.now()): ActiveGoal {
 	return shelved;
 }
 
-export function activateQueuedGoal(
-	goal: ActiveGoal,
-	currentTokenTotal: number,
-	now = Date.now(),
-): ActiveGoal {
+export function activateQueuedGoal(goal: ActiveGoal, currentTokenTotal: number, now = Date.now()): ActiveGoal {
 	const rebased = {
 		...goal,
 		baselineTokens: Math.max(0, currentTokenTotal - goal.tokensUsed),

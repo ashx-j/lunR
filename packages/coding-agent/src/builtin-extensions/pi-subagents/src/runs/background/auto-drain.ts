@@ -2,7 +2,12 @@ import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { snapshotBackgroundWork } from "../../api/background-work.ts";
 import { ASYNC_DIR, RESULTS_DIR, type Details, type SubagentState } from "../../shared/types.ts";
 import { listAsyncRuns } from "./async-status.ts";
-import { waitForSubagents, type SubagentWaitDeps, type SubagentWaitParams, type WaitEventBus } from "./subagent-wait.ts";
+import {
+	waitForSubagents,
+	type SubagentWaitDeps,
+	type SubagentWaitParams,
+	type WaitEventBus,
+} from "./subagent-wait.ts";
 
 export const DEFAULT_AUTO_DRAIN_TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -21,7 +26,10 @@ export interface AutoDrainDeps {
 }
 
 function resultText(value: AgentToolResult<Details>): string {
-	return value.content.map((part) => part.type === "text" ? part.text : "").join(" ").trim();
+	return value.content
+		.map((part) => (part.type === "text" ? part.text : ""))
+		.join(" ")
+		.trim();
 }
 
 function hasOutstandingWork(sessionId: string, nowMs: number): boolean {
@@ -40,7 +48,8 @@ export async function drainOutstandingWork(deps: AutoDrainDeps): Promise<void> {
 	if (!sessionId) throw new Error("Cannot auto-drain background work without an active session identity.");
 	const now = deps.now ?? Date.now;
 	const timeoutMs = deps.timeoutMs ?? DEFAULT_AUTO_DRAIN_TIMEOUT_MS;
-	if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new Error("Auto-drain timeoutMs must be a positive finite number.");
+	if (!Number.isFinite(timeoutMs) || timeoutMs <= 0)
+		throw new Error("Auto-drain timeoutMs must be a positive finite number.");
 	const deadlineAt = now() + timeoutMs;
 	const hasWork = deps.hasWork ?? hasOutstandingWork;
 	const wait = deps.wait ?? waitForSubagents;
@@ -48,22 +57,22 @@ export async function drainOutstandingWork(deps: AutoDrainDeps): Promise<void> {
 	while (!deps.hasPendingMessages?.() && hasWork(sessionId, now())) {
 		const remainingMs = deadlineAt - now();
 		if (remainingMs <= 0) {
-			throw new Error(`Auto-drain timed out after ${timeoutMs}ms with background work still active in session '${sessionId}'.`);
+			throw new Error(
+				`Auto-drain timed out after ${timeoutMs}ms with background work still active in session '${sessionId}'.`,
+			);
 		}
-		const waitResult = await wait(
-			{ all: true, timeoutMs: remainingMs },
-			undefined,
-			{
-				state: deps.state,
-				events: deps.events,
-				now,
-				stopOnAttention: false,
-				shouldYield: deps.hasPendingMessages,
-				failOnFailedRuns: true,
-			},
-		);
+		const waitResult = await wait({ all: true, timeoutMs: remainingMs }, undefined, {
+			state: deps.state,
+			events: deps.events,
+			now,
+			stopOnAttention: false,
+			shouldYield: deps.hasPendingMessages,
+			failOnFailedRuns: true,
+		});
 		if (waitResult.isError) {
-			throw new Error(`Auto-drain failed for session '${sessionId}': ${resultText(waitResult) || "subagent_wait returned an error without details"}.`);
+			throw new Error(
+				`Auto-drain failed for session '${sessionId}': ${resultText(waitResult) || "subagent_wait returned an error without details"}.`,
+			);
 		}
 	}
 }

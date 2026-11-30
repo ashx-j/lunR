@@ -32,11 +32,13 @@ export async function collapseBoomerangPrompt(
 
 	state.boomerangCollapse = { targetId, task: name, previousSummaries };
 	try {
-		(globalThis as typeof globalThis & { __boomerangCollapseInProgress?: boolean }).__boomerangCollapseInProgress = true;
+		(globalThis as typeof globalThis & { __boomerangCollapseInProgress?: boolean }).__boomerangCollapseInProgress =
+			true;
 		const result = await ctx.navigateTree(targetId, { summarize: true });
 		if (result.cancelled) notify(ctx, `Boomerang cancelled for prompt \`${name}\``, "warning");
 	} finally {
-		(globalThis as typeof globalThis & { __boomerangCollapseInProgress?: boolean }).__boomerangCollapseInProgress = false;
+		(globalThis as typeof globalThis & { __boomerangCollapseInProgress?: boolean }).__boomerangCollapseInProgress =
+			false;
 		state.boomerangCollapse = null;
 	}
 }
@@ -109,7 +111,8 @@ export async function runPromptLoop(
 					models: [effectivePrompt.models[rotationIndex]],
 					thinking: rotatedThinking,
 				};
-				const shortModel = effectivePrompt.models[rotationIndex].split("/").pop() || effectivePrompt.models[rotationIndex];
+				const shortModel =
+					effectivePrompt.models[rotationIndex].split("/").pop() || effectivePrompt.models[rotationIndex];
 				const thinkingLabel = rotatedThinking ? ` ${rotatedThinking}` : "";
 				state.loopState!.rotationLabel = `${shortModel}${thinkingLabel}`;
 			}
@@ -121,7 +124,8 @@ export async function runPromptLoop(
 				? `Loop ${iterationLabel} · ${state.loopState!.rotationLabel}`
 				: `Loop ${iterationLabel}`;
 			const iterationStartId = ctx.sessionManager.getLeafId();
-			const stepResult = await executePromptStep(state,
+			const stepResult = await executePromptStep(
+				state,
 				iterationPrompt,
 				parseCommandArgs(cleanedArgs),
 				ctx,
@@ -166,7 +170,8 @@ export async function runPromptLoop(
 	} catch (error) {
 		loopErrorState = { hasError: true, error };
 	} finally {
-		loopErrorState = await restoreAfterExecution(state,
+		loopErrorState = await restoreAfterExecution(
+			state,
 			ctx,
 			shouldRestore,
 			savedModel,

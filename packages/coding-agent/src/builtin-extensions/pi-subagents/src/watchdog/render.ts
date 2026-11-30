@@ -7,7 +7,10 @@ type WatchdogTheme = {
 };
 
 function titleCase(value: string): string {
-	return value.split("-").map((part) => part ? `${part[0]?.toUpperCase()}${part.slice(1)}` : part).join(" ");
+	return value
+		.split("-")
+		.map((part) => (part ? `${part[0]?.toUpperCase()}${part.slice(1)}` : part))
+		.join(" ");
 }
 
 function stateLabels(warning: WatchdogWarningDetails): string[] {
@@ -31,13 +34,20 @@ export function formatWatchdogWarningRenderText(warning: WatchdogWarningDetails)
 	];
 	if (warning.state === "failed" && warning.error) lines.push(`Failure: ${warning.error}`);
 	if (warning.state === "stalemate" && warning.stalemateRepeats !== undefined) {
-		lines.push(`Auto-follow stopped after ${warning.stalemateRepeats} repeated blocker warning${warning.stalemateRepeats === 1 ? "" : "s"}.`);
+		lines.push(
+			`Auto-follow stopped after ${warning.stalemateRepeats} repeated blocker warning${warning.stalemateRepeats === 1 ? "" : "s"}.`,
+		);
 	}
-	if (warning.stale || warning.state === "stale") lines.push("This warning arrived after the watchdog catch-up timeout and must not auto-follow.");
+	if (warning.stale || warning.state === "stale")
+		lines.push("This warning arrived after the watchdog catch-up timeout and must not auto-follow.");
 	return lines.join("\n");
 }
 
-export function renderWatchdogWarning(warning: WatchdogWarningDetails, options: { expanded: boolean }, theme: WatchdogTheme): Component {
+export function renderWatchdogWarning(
+	warning: WatchdogWarningDetails,
+	options: { expanded: boolean },
+	theme: WatchdogTheme,
+): Component {
 	const text = formatWatchdogWarningRenderText(warning);
 	const lines = text.split("\n");
 	const container = new Container();

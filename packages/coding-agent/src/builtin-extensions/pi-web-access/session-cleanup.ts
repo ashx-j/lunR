@@ -36,7 +36,7 @@ export function runSessionCleanups(session: WebSession): Promise<void> {
 			if (result.status === "rejected") errors.push(result.reason);
 		}
 		if (errors.length > 0) {
-			const details = errors.map((error) => error instanceof Error ? error.message : String(error)).join("; ");
+			const details = errors.map((error) => (error instanceof Error ? error.message : String(error))).join("; ");
 			throw new AggregateError(errors, `Web session cleanup failed: ${details}`);
 		}
 	});

@@ -28,12 +28,12 @@ import { pathToFileURL } from "node:url";
 // ── LSP Message Framing ────────────────────────────────────────────────────
 
 interface JsonRpcMessage {
-  jsonrpc: "2.0";
-  id?: number | string;
-  method?: string;
-  params?: unknown;
-  result?: unknown;
-  error?: unknown;
+	jsonrpc: "2.0";
+	id?: number | string;
+	method?: string;
+	params?: unknown;
+	result?: unknown;
+	error?: unknown;
 }
 
 /**
@@ -41,70 +41,70 @@ interface JsonRpcMessage {
  * Accumulates data and emits complete JSON-RPC messages.
  */
 class MessageParser {
-  private buffer = Buffer.alloc(0);
-  private contentLength = -1;
-  private headerComplete = false;
-  private onMessage: (msg: JsonRpcMessage) => void;
+	private buffer = Buffer.alloc(0);
+	private contentLength = -1;
+	private headerComplete = false;
+	private onMessage: (msg: JsonRpcMessage) => void;
 
-  constructor(onMessage: (msg: JsonRpcMessage) => void) {
-    this.onMessage = onMessage;
-  }
+	constructor(onMessage: (msg: JsonRpcMessage) => void) {
+		this.onMessage = onMessage;
+	}
 
-  feed(data: Buffer): void {
-    this.buffer = Buffer.concat([this.buffer, data]);
-    this.parse();
-  }
+	feed(data: Buffer): void {
+		this.buffer = Buffer.concat([this.buffer, data]);
+		this.parse();
+	}
 
-  private parse(): void {
-    while (true) {
-      if (!this.headerComplete) {
-        const headerEnd = this.buffer.indexOf("\r\n\r\n");
-        if (headerEnd === -1) return; // incomplete header
+	private parse(): void {
+		while (true) {
+			if (!this.headerComplete) {
+				const headerEnd = this.buffer.indexOf("\r\n\r\n");
+				if (headerEnd === -1) return; // incomplete header
 
-        const header = this.buffer.subarray(0, headerEnd).toString("ascii");
-        const match = header.match(/Content-Length:\s*(\d+)/i);
-        if (!match) {
-          // Skip malformed header — advance past it
-          this.buffer = this.buffer.subarray(headerEnd + 4);
-          continue;
-        }
+				const header = this.buffer.subarray(0, headerEnd).toString("ascii");
+				const match = header.match(/Content-Length:\s*(\d+)/i);
+				if (!match) {
+					// Skip malformed header — advance past it
+					this.buffer = this.buffer.subarray(headerEnd + 4);
+					continue;
+				}
 
-        this.contentLength = parseInt(match[1], 10);
-        this.headerComplete = true;
-        this.buffer = this.buffer.subarray(headerEnd + 4);
-      }
+				this.contentLength = parseInt(match[1], 10);
+				this.headerComplete = true;
+				this.buffer = this.buffer.subarray(headerEnd + 4);
+			}
 
-      if (this.buffer.length < this.contentLength) return; // incomplete body
+			if (this.buffer.length < this.contentLength) return; // incomplete body
 
-      const body = this.buffer.subarray(0, this.contentLength).toString("utf-8");
-      this.buffer = this.buffer.subarray(this.contentLength);
-      this.contentLength = -1;
-      this.headerComplete = false;
+			const body = this.buffer.subarray(0, this.contentLength).toString("utf-8");
+			this.buffer = this.buffer.subarray(this.contentLength);
+			this.contentLength = -1;
+			this.headerComplete = false;
 
-      try {
-        const msg = JSON.parse(body) as JsonRpcMessage;
-        this.onMessage(msg);
-      } catch {
-        // Skip malformed JSON
-      }
-    }
-  }
+			try {
+				const msg = JSON.parse(body) as JsonRpcMessage;
+				this.onMessage(msg);
+			} catch {
+				// Skip malformed JSON
+			}
+		}
+	}
 }
 
 /** Encode a JSON-RPC message with Content-Length header */
 function encodeMessage(msg: JsonRpcMessage): Buffer {
-  const body = JSON.stringify(msg);
-  const bodyBytes = Buffer.byteLength(body, "utf-8");
-  const header = `Content-Length: ${bodyBytes}\r\n\r\n`;
-  return Buffer.concat([Buffer.from(header, "ascii"), Buffer.from(body, "utf-8")]);
+	const body = JSON.stringify(msg);
+	const bodyBytes = Buffer.byteLength(body, "utf-8");
+	const header = `Content-Length: ${bodyBytes}\r\n\r\n`;
+	return Buffer.concat([Buffer.from(header, "ascii"), Buffer.from(body, "utf-8")]);
 }
 
 // ── Client Tracking ────────────────────────────────────────────────────────
 
 interface ClientConnection {
-  id: number;
-  socket: Socket;
-  parser: MessageParser;
+	id: number;
+	socket: Socket;
+	parser: MessageParser;
 }
 
 // ── Main Daemon ────────────────────────────────────────────────────────────
@@ -120,8 +120,8 @@ const initializationOptionsJson = process.env.LSP_INITIALIZATION_OPTIONS;
 const settingsJson = process.env.LSP_SETTINGS;
 
 if (!socketPath || !lspCommand) {
-  console.error("Usage: lsp-daemon.js <socketPath> <command> [args...]");
-  process.exit(1);
+	console.error("Usage: lsp-daemon.js <socketPath> <command> [args...]");
+	process.exit(1);
 }
 
 let nextClientId = 1;
@@ -147,49 +147,49 @@ let initReject: ((err: Error) => void) | null = null;
 // ── Spawn LSP Server ───────────────────────────────────────────────────────
 
 function spawnLspServer(): ChildProcess {
-  const child = spawn(lspCommand, lspArgs, {
-    stdio: ["pipe", "pipe", "pipe"],
-    cwd: rootDir,
-    env: process.env,
-  });
+	const child = spawn(lspCommand, lspArgs, {
+		stdio: ["pipe", "pipe", "pipe"],
+		cwd: rootDir,
+		env: process.env,
+	});
 
-  child.stderr?.resume(); // prevent blocking
+	child.stderr?.resume(); // prevent blocking
 
-  child.on("error", (err) => {
-    log(`LSP server error: ${err.message}`);
-    shutdown(1);
-  });
+	child.on("error", (err) => {
+		log(`LSP server error: ${err.message}`);
+		shutdown(1);
+	});
 
-  child.on("exit", (code) => {
-    log(`LSP server exited with code ${code}`);
-    shutdown(0);
-  });
+	child.on("exit", (code) => {
+		log(`LSP server exited with code ${code}`);
+		shutdown(0);
+	});
 
-  return child;
+	return child;
 }
 
 // ── Message Routing ────────────────────────────────────────────────────────
 
 /** Forward a message from a client to the LSP server, rewriting request IDs */
 function clientToServer(clientId: number, msg: JsonRpcMessage): void {
-  if (!lspProcess.stdin?.writable) return;
+	if (!lspProcess.stdin?.writable) return;
 
-  if (msg.id !== undefined && msg.method) {
-    // Request from client — rewrite ID to track routing
-    const daemonId = nextDaemonRequestId++;
-    pendingRequests.set(daemonId, { clientId, originalId: msg.id });
-    const rewritten = { ...msg, id: daemonId };
-    lspProcess.stdin.write(encodeMessage(rewritten));
-  } else if (msg.id !== undefined && !msg.method) {
-    // Response from client to a server-initiated request — relay back to LSP server
-    if (pendingServerRequests.has(msg.id)) {
-      pendingServerRequests.delete(msg.id);
-      lspProcess.stdin.write(encodeMessage(msg));
-    }
-  } else {
-    // Notification from client — forward as-is
-    lspProcess.stdin.write(encodeMessage(msg));
-  }
+	if (msg.id !== undefined && msg.method) {
+		// Request from client — rewrite ID to track routing
+		const daemonId = nextDaemonRequestId++;
+		pendingRequests.set(daemonId, { clientId, originalId: msg.id });
+		const rewritten = { ...msg, id: daemonId };
+		lspProcess.stdin.write(encodeMessage(rewritten));
+	} else if (msg.id !== undefined && !msg.method) {
+		// Response from client to a server-initiated request — relay back to LSP server
+		if (pendingServerRequests.has(msg.id)) {
+			pendingServerRequests.delete(msg.id);
+			lspProcess.stdin.write(encodeMessage(msg));
+		}
+	} else {
+		// Notification from client — forward as-is
+		lspProcess.stdin.write(encodeMessage(msg));
+	}
 }
 
 /**
@@ -199,57 +199,59 @@ function clientToServer(clientId: number, msg: JsonRpcMessage): void {
  * After initialization: routes to connected clients.
  */
 function handleServerMessage(msg: JsonRpcMessage): void {
-  if (!lspInitialized) {
-    // During init, only the initialize response matters
-    if (initRequestId !== null && msg.id === initRequestId && !msg.method) {
-      lspInitialized = true;
-      initRequestId = null;
+	if (!lspInitialized) {
+		// During init, only the initialize response matters
+		if (initRequestId !== null && msg.id === initRequestId && !msg.method) {
+			lspInitialized = true;
+			initRequestId = null;
 
-      // Send initialized notification
-      lspProcess.stdin!.write(encodeMessage({
-        jsonrpc: "2.0",
-        method: "initialized",
-        params: {},
-      }));
+			// Send initialized notification
+			lspProcess.stdin!.write(
+				encodeMessage({
+					jsonrpc: "2.0",
+					method: "initialized",
+					params: {},
+				}),
+			);
 
-      log(`LSP server initialized (${languageId})`);
-      initResolve?.();
-      initResolve = null;
-      initReject = null;
-    }
-    // Other pre-init messages (e.g. window/logMessage) are ignored —
-    // no clients are connected yet anyway
-    return;
-  }
+			log(`LSP server initialized (${languageId})`);
+			initResolve?.();
+			initResolve = null;
+			initReject = null;
+		}
+		// Other pre-init messages (e.g. window/logMessage) are ignored —
+		// no clients are connected yet anyway
+		return;
+	}
 
-  serverToClients(msg);
+	serverToClients(msg);
 }
 
 /** Route a message from the LSP server to the appropriate client(s) */
 function serverToClients(msg: JsonRpcMessage): void {
-  if (msg.id !== undefined && !msg.method) {
-    // Response — route to the client that sent the request
-    const pending = pendingRequests.get(msg.id);
-    if (pending) {
-      pendingRequests.delete(msg.id);
-      const client = clients.get(pending.clientId);
-      if (client && !client.socket.destroyed) {
-        const rewritten = { ...msg, id: pending.originalId };
-        client.socket.write(encodeMessage(rewritten));
-      }
-    }
-  } else if (msg.id !== undefined && msg.method) {
-    // Server-initiated request (e.g. workspace/configuration) — handle locally or forward to a client
-    handleServerRequest(msg);
-  } else if (msg.method && msg.id === undefined) {
-    // Notification from server — broadcast to ALL clients
-    const encoded = encodeMessage(msg);
-    for (const client of clients.values()) {
-      if (!client.socket.destroyed) {
-        client.socket.write(encoded);
-      }
-    }
-  }
+	if (msg.id !== undefined && !msg.method) {
+		// Response — route to the client that sent the request
+		const pending = pendingRequests.get(msg.id);
+		if (pending) {
+			pendingRequests.delete(msg.id);
+			const client = clients.get(pending.clientId);
+			if (client && !client.socket.destroyed) {
+				const rewritten = { ...msg, id: pending.originalId };
+				client.socket.write(encodeMessage(rewritten));
+			}
+		}
+	} else if (msg.id !== undefined && msg.method) {
+		// Server-initiated request (e.g. workspace/configuration) — handle locally or forward to a client
+		handleServerRequest(msg);
+	} else if (msg.method && msg.id === undefined) {
+		// Notification from server — broadcast to ALL clients
+		const encoded = encodeMessage(msg);
+		for (const client of clients.values()) {
+			if (!client.socket.destroyed) {
+				client.socket.write(encoded);
+			}
+		}
+	}
 }
 
 /**
@@ -258,280 +260,304 @@ function serverToClients(msg: JsonRpcMessage): void {
  * Others are forwarded to the first connected client and the response is relayed back.
  */
 function handleServerRequest(msg: JsonRpcMessage): void {
-  if (msg.method === "workspace/configuration") {
-    // Answer locally — daemon has the settings from LSP_SETTINGS env
-    const params = msg.params as { items: { section?: string }[] } | undefined;
-    const items = params?.items ?? [];
-    const result = items.map((item) => {
-      if (item.section && settings && item.section in settings) {
-        return settings[item.section];
-      }
-      return {};
-    });
-    const response: JsonRpcMessage = { jsonrpc: "2.0", id: msg.id!, result };
-    lspProcess.stdin!.write(encodeMessage(response));
-    return;
-  }
+	if (msg.method === "workspace/configuration") {
+		// Answer locally — daemon has the settings from LSP_SETTINGS env
+		const params = msg.params as { items: { section?: string }[] } | undefined;
+		const items = params?.items ?? [];
+		const result = items.map((item) => {
+			if (item.section && settings && item.section in settings) {
+				return settings[item.section];
+			}
+			return {};
+		});
+		const response: JsonRpcMessage = { jsonrpc: "2.0", id: msg.id!, result };
+		lspProcess.stdin!.write(encodeMessage(response));
+		return;
+	}
 
-  // For other server-initiated requests, forward to first connected client
-  // and relay the response back to the server
-  const firstClient = getFirstConnectedClient();
-  if (firstClient) {
-    pendingServerRequests.set(msg.id!, firstClient.id);
-    firstClient.socket.write(encodeMessage(msg));
-  } else {
-    // No clients connected — respond with error
-    const errorResponse: JsonRpcMessage = {
-      jsonrpc: "2.0",
-      id: msg.id!,
-      error: { code: -32001, message: "No clients connected to handle request" },
-    };
-    lspProcess.stdin!.write(encodeMessage(errorResponse));
-  }
+	// For other server-initiated requests, forward to first connected client
+	// and relay the response back to the server
+	const firstClient = getFirstConnectedClient();
+	if (firstClient) {
+		pendingServerRequests.set(msg.id!, firstClient.id);
+		firstClient.socket.write(encodeMessage(msg));
+	} else {
+		// No clients connected — respond with error
+		const errorResponse: JsonRpcMessage = {
+			jsonrpc: "2.0",
+			id: msg.id!,
+			error: { code: -32001, message: "No clients connected to handle request" },
+		};
+		lspProcess.stdin!.write(encodeMessage(errorResponse));
+	}
 }
 
 /** Get first non-destroyed connected client */
 function getFirstConnectedClient(): ClientConnection | undefined {
-  for (const client of clients.values()) {
-    if (!client.socket.destroyed) return client;
-  }
-  return undefined;
+	for (const client of clients.values()) {
+		if (!client.socket.destroyed) return client;
+	}
+	return undefined;
 }
 
 // ── Initialize LSP Server ──────────────────────────────────────────────────
 
 async function initializeLsp(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const rootUri = pathToFileURL(rootDir).toString();
+	return new Promise((resolve, reject) => {
+		const rootUri = pathToFileURL(rootDir).toString();
 
-    let workspaceFolders = [{ uri: rootUri, name: rootDir.split("/").pop() ?? "workspace" }];
-    if (workspaceFoldersJson) {
-      try {
-        const parsed = JSON.parse(workspaceFoldersJson);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          workspaceFolders = parsed;
-        }
-      } catch { /* use default */ }
-    }
+		let workspaceFolders = [{ uri: rootUri, name: rootDir.split("/").pop() ?? "workspace" }];
+		if (workspaceFoldersJson) {
+			try {
+				const parsed = JSON.parse(workspaceFoldersJson);
+				if (Array.isArray(parsed) && parsed.length > 0) {
+					workspaceFolders = parsed;
+				}
+			} catch {
+				/* use default */
+			}
+		}
 
-    let initializationOptions: Record<string, unknown> | undefined;
-    if (initializationOptionsJson) {
-      try {
-        initializationOptions = JSON.parse(initializationOptionsJson);
-      } catch { /* ignore */ }
-    }
+		let initializationOptions: Record<string, unknown> | undefined;
+		if (initializationOptionsJson) {
+			try {
+				initializationOptions = JSON.parse(initializationOptionsJson);
+			} catch {
+				/* ignore */
+			}
+		}
 
-    const initParams = {
-      processId: process.pid,
-      capabilities: {
-        textDocument: {
-          synchronization: { didSave: true, dynamicRegistration: false },
-          hover: { contentFormat: ["plaintext", "markdown"] },
-          definition: {},
-          references: {},
-          documentSymbol: { hierarchicalDocumentSymbolSupport: true },
-          rename: { prepareSupport: false },
-          publishDiagnostics: { relatedInformation: true },
-          completion: { completionItem: { snippetSupport: false } },
-        },
-        workspace: { workspaceFolders: true, symbol: {}, configuration: true },
-      },
-      rootUri,
-      workspaceFolders,
-      ...(initializationOptions ? { initializationOptions } : {}),
-    };
+		const initParams = {
+			processId: process.pid,
+			capabilities: {
+				textDocument: {
+					synchronization: { didSave: true, dynamicRegistration: false },
+					hover: { contentFormat: ["plaintext", "markdown"] },
+					definition: {},
+					references: {},
+					documentSymbol: { hierarchicalDocumentSymbolSupport: true },
+					rename: { prepareSupport: false },
+					publishDiagnostics: { relatedInformation: true },
+					completion: { completionItem: { snippetSupport: false } },
+				},
+				workspace: { workspaceFolders: true, symbol: {}, configuration: true },
+			},
+			rootUri,
+			workspaceFolders,
+			...(initializationOptions ? { initializationOptions } : {}),
+		};
 
-    // Store resolve/reject so handleServerMessage can settle the promise
-    initResolve = resolve;
-    initReject = reject;
+		// Store resolve/reject so handleServerMessage can settle the promise
+		initResolve = resolve;
+		initReject = reject;
 
-    // Set the init request ID so handleServerMessage knows which response to watch for
-    initRequestId = nextDaemonRequestId++;
-    const initRequest: JsonRpcMessage = {
-      jsonrpc: "2.0",
-      id: initRequestId,
-      method: "initialize",
-      params: initParams,
-    };
+		// Set the init request ID so handleServerMessage knows which response to watch for
+		initRequestId = nextDaemonRequestId++;
+		const initRequest: JsonRpcMessage = {
+			jsonrpc: "2.0",
+			id: initRequestId,
+			method: "initialize",
+			params: initParams,
+		};
 
-    lspProcess.stdin!.write(encodeMessage(initRequest));
+		lspProcess.stdin!.write(encodeMessage(initRequest));
 
-    // Timeout
-    setTimeout(() => {
-      if (!lspInitialized) {
-        initResolve = null;
-        initReject = null;
-        reject(new Error("LSP initialize timed out after 5 minutes"));
-      }
-    }, 5 * 60_000);
-  });
+		// Timeout
+		setTimeout(() => {
+			if (!lspInitialized) {
+				initResolve = null;
+				initReject = null;
+				reject(new Error("LSP initialize timed out after 5 minutes"));
+			}
+		}, 5 * 60_000);
+	});
 }
 
 // ── Socket Server ──────────────────────────────────────────────────────────
 
 function startSocketServer(): Server {
-  // Ensure socket directory exists
-  mkdirSync(dirname(socketPath), { recursive: true });
+	// Ensure socket directory exists
+	mkdirSync(dirname(socketPath), { recursive: true });
 
-  // Clean up stale socket
-  if (existsSync(socketPath)) {
-    try { unlinkSync(socketPath); } catch { /* ignore */ }
-  }
+	// Clean up stale socket
+	if (existsSync(socketPath)) {
+		try {
+			unlinkSync(socketPath);
+		} catch {
+			/* ignore */
+		}
+	}
 
-  const srv = createServer((socket) => {
-    const clientId = nextClientId++;
-    log(`Client ${clientId} connected`);
+	const srv = createServer((socket) => {
+		const clientId = nextClientId++;
+		log(`Client ${clientId} connected`);
 
-    // Cancel shutdown timer
-    if (shutdownTimer) {
-      clearTimeout(shutdownTimer);
-      shutdownTimer = null;
-    }
+		// Cancel shutdown timer
+		if (shutdownTimer) {
+			clearTimeout(shutdownTimer);
+			shutdownTimer = null;
+		}
 
-    const parser = new MessageParser((msg) => {
-      clientToServer(clientId, msg);
-    });
+		const parser = new MessageParser((msg) => {
+			clientToServer(clientId, msg);
+		});
 
-    const conn: ClientConnection = { id: clientId, socket, parser };
-    clients.set(clientId, conn);
+		const conn: ClientConnection = { id: clientId, socket, parser };
+		clients.set(clientId, conn);
 
-    socket.on("data", (data) => parser.feed(Buffer.from(data)));
+		socket.on("data", (data) => parser.feed(Buffer.from(data)));
 
-    socket.on("close", () => {
-      log(`Client ${clientId} disconnected`);
-      clients.delete(clientId);
+		socket.on("close", () => {
+			log(`Client ${clientId} disconnected`);
+			clients.delete(clientId);
 
-      // Clean up pending requests for this client
-      for (const [reqId, pending] of pendingRequests) {
-        if (pending.clientId === clientId) {
-          pendingRequests.delete(reqId);
-        }
-      }
+			// Clean up pending requests for this client
+			for (const [reqId, pending] of pendingRequests) {
+				if (pending.clientId === clientId) {
+					pendingRequests.delete(reqId);
+				}
+			}
 
-      // Start shutdown timer if no clients remain
-      if (clients.size === 0) {
-        log("No clients remaining, will shut down in 5 minutes");
-        shutdownTimer = setTimeout(() => shutdown(0), 5 * 60 * 1000);
-      }
-    });
+			// Start shutdown timer if no clients remain
+			if (clients.size === 0) {
+				log("No clients remaining, will shut down in 5 minutes");
+				shutdownTimer = setTimeout(() => shutdown(0), 5 * 60 * 1000);
+			}
+		});
 
-    socket.on("error", (err) => {
-      log(`Client ${clientId} error: ${err.message}`);
-      clients.delete(clientId);
-    });
-  });
+		socket.on("error", (err) => {
+			log(`Client ${clientId} error: ${err.message}`);
+			clients.delete(clientId);
+		});
+	});
 
-  srv.listen(socketPath, () => {
-    log(`Listening on ${socketPath}`);
-    // Write PID file
-    const pidPath = socketPath.replace(/\.sock$/, ".pid");
-    writeFileSync(pidPath, String(process.pid));
-  });
+	srv.listen(socketPath, () => {
+		log(`Listening on ${socketPath}`);
+		// Write PID file
+		const pidPath = socketPath.replace(/\.sock$/, ".pid");
+		writeFileSync(pidPath, String(process.pid));
+	});
 
-  srv.on("error", (err) => {
-    log(`Socket server error: ${err.message}`);
-    shutdown(1);
-  });
+	srv.on("error", (err) => {
+		log(`Socket server error: ${err.message}`);
+		shutdown(1);
+	});
 
-  return srv;
+	return srv;
 }
 
 // ── Lifecycle ──────────────────────────────────────────────────────────────
 
 function log(msg: string): void {
-  const ts = new Date().toISOString();
-  const logPath = socketPath.replace(/\.sock$/, ".log");
-  try {
-    appendFileSync(logPath, `[${ts}] ${msg}\n`);
-  } catch { /* ignore */ }
+	const ts = new Date().toISOString();
+	const logPath = socketPath.replace(/\.sock$/, ".log");
+	try {
+		appendFileSync(logPath, `[${ts}] ${msg}\n`);
+	} catch {
+		/* ignore */
+	}
 }
 
 function shutdown(code: number): void {
-  log("Shutting down daemon");
+	log("Shutting down daemon");
 
-  if (shutdownTimer) clearTimeout(shutdownTimer);
+	if (shutdownTimer) clearTimeout(shutdownTimer);
 
-  // Close all client connections
-  for (const client of clients.values()) {
-    client.socket.destroy();
-  }
-  clients.clear();
+	// Close all client connections
+	for (const client of clients.values()) {
+		client.socket.destroy();
+	}
+	clients.clear();
 
-  // Shut down LSP server
-  if (lspProcess && !lspProcess.killed) {
-    try {
-      lspProcess.stdin?.write(encodeMessage({
-        jsonrpc: "2.0",
-        id: nextDaemonRequestId++,
-        method: "shutdown",
-        params: null,
-      }));
-      setTimeout(() => {
-        lspProcess.stdin?.write(encodeMessage({
-          jsonrpc: "2.0",
-          method: "exit",
-          params: null,
-        }));
-        setTimeout(() => {
-          if (!lspProcess.killed) lspProcess.kill("SIGTERM");
-        }, 1000);
-      }, 2000);
-    } catch {
-      lspProcess.kill("SIGTERM");
-    }
-  }
+	// Shut down LSP server
+	if (lspProcess && !lspProcess.killed) {
+		try {
+			lspProcess.stdin?.write(
+				encodeMessage({
+					jsonrpc: "2.0",
+					id: nextDaemonRequestId++,
+					method: "shutdown",
+					params: null,
+				}),
+			);
+			setTimeout(() => {
+				lspProcess.stdin?.write(
+					encodeMessage({
+						jsonrpc: "2.0",
+						method: "exit",
+						params: null,
+					}),
+				);
+				setTimeout(() => {
+					if (!lspProcess.killed) lspProcess.kill("SIGTERM");
+				}, 1000);
+			}, 2000);
+		} catch {
+			lspProcess.kill("SIGTERM");
+		}
+	}
 
-  // Clean up socket and PID files
-  try { unlinkSync(socketPath); } catch { /* ignore */ }
-  try { unlinkSync(socketPath.replace(/\.sock$/, ".pid")); } catch { /* ignore */ }
+	// Clean up socket and PID files
+	try {
+		unlinkSync(socketPath);
+	} catch {
+		/* ignore */
+	}
+	try {
+		unlinkSync(socketPath.replace(/\.sock$/, ".pid"));
+	} catch {
+		/* ignore */
+	}
 
-  if (server) server.close();
+	if (server) server.close();
 
-  setTimeout(() => process.exit(code), 3000);
+	setTimeout(() => process.exit(code), 3000);
 }
 
 process.on("SIGTERM", () => shutdown(0));
 process.on("SIGINT", () => shutdown(0));
 process.on("uncaughtException", (err) => {
-  log(`Uncaught exception: ${err.message}\n${err.stack ?? ""}`);
-  shutdown(1);
+	log(`Uncaught exception: ${err.message}\n${err.stack ?? ""}`);
+	shutdown(1);
 });
 process.on("unhandledRejection", (reason) => {
-  log(`Unhandled rejection: ${reason}`);
-  shutdown(1);
+	log(`Unhandled rejection: ${reason}`);
+	shutdown(1);
 });
 
 // ── Start ──────────────────────────────────────────────────────────────────
 
 async function main() {
-  log(`Starting daemon: ${lspCommand} ${lspArgs.join(" ")} (${languageId})`);
+	log(`Starting daemon: ${lspCommand} ${lspArgs.join(" ")} (${languageId})`);
 
-  // Parse settings for workspace/configuration responses
-  if (settingsJson) {
-    try {
-      settings = JSON.parse(settingsJson);
-    } catch (e) { log(`Warning: failed to parse LSP_SETTINGS: ${e}`); }
-  }
+	// Parse settings for workspace/configuration responses
+	if (settingsJson) {
+		try {
+			settings = JSON.parse(settingsJson);
+		} catch (e) {
+			log(`Warning: failed to parse LSP_SETTINGS: ${e}`);
+		}
+	}
 
-  lspProcess = spawnLspServer();
+	lspProcess = spawnLspServer();
 
-  // Single parser for all server messages — routes via handleServerMessage
-  // which checks lspInitialized to decide whether to look for init response
-  // or forward to clients. No parser swapping needed.
-  lspParser = new MessageParser(handleServerMessage);
-  lspProcess.stdout!.on("data", (data) => lspParser.feed(data));
+	// Single parser for all server messages — routes via handleServerMessage
+	// which checks lspInitialized to decide whether to look for init response
+	// or forward to clients. No parser swapping needed.
+	lspParser = new MessageParser(handleServerMessage);
+	lspProcess.stdout!.on("data", (data) => lspParser.feed(data));
 
-  server = startSocketServer();
+	server = startSocketServer();
 
-  try {
-    await initializeLsp();
-  } catch (err) {
-    log(`Failed to initialize LSP server: ${(err as Error).message}`);
-    shutdown(1);
-  }
+	try {
+		await initializeLsp();
+	} catch (err) {
+		log(`Failed to initialize LSP server: ${(err as Error).message}`);
+		shutdown(1);
+	}
 }
 
 main().catch((err) => {
-  log(`Daemon fatal error: ${err.message}`);
-  process.exit(1);
+	log(`Daemon fatal error: ${err.message}`);
+	process.exit(1);
 });

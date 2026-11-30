@@ -20,13 +20,26 @@ import {
 	type WorkflowNodeStatus,
 	WIDGET_KEY,
 } from "../shared/types.ts";
-import { formatTokens, formatUsage, formatDuration, formatModelSelection, formatCompactModelBadge, formatToolCall, shortenPath } from "../shared/formatters.ts";
+import {
+	formatTokens,
+	formatUsage,
+	formatDuration,
+	formatModelSelection,
+	formatCompactModelBadge,
+	formatToolCall,
+	shortenPath,
+} from "../shared/formatters.ts";
 import { childRowLabel } from "../shared/types.ts";
 import { sanitizeChildDescription } from "../shared/child-spec.ts";
 import { getDisplayItems, getSingleResultOutput } from "../shared/utils.ts";
 import { flatToLogicalStepIndex } from "../runs/background/parallel-groups.ts";
 import { formatNestedAggregate } from "../runs/shared/nested-render.ts";
-import { aggregateStepStatus, formatActivityLabel, formatAgentRunningLabel, formatParallelOutcome } from "../shared/status-format.ts";
+import {
+	aggregateStepStatus,
+	formatActivityLabel,
+	formatAgentRunningLabel,
+	formatParallelOutcome,
+} from "../shared/status-format.ts";
 
 type Theme = ExtensionContext["ui"]["theme"];
 
@@ -46,11 +59,11 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /**
  * Truncate a line to maxWidth, preserving ANSI styling through the ellipsis.
- * 
+ *
  * pi-tui's truncateToWidth adds \x1b[0m before ellipsis which resets all styling,
  * causing background color bleed in the TUI. This implementation tracks active
  * ANSI styles and re-applies them before the ellipsis.
- * 
+ *
  * Uses Intl.Segmenter for proper Unicode/emoji handling (not char-by-char).
  */
 function truncLine(text: string, maxWidth: number): string {
@@ -140,7 +153,12 @@ function selectedSubagentSpinner() {
 // A widget row: an async step, or, for a job without step records, one row per agent carrying the job status.
 type WidgetStep = Omit<AsyncJobStep, "status"> & { status: AsyncJobStep["status"] | AsyncJobState["status"] };
 
-type ProgressSeedSource = Partial<Pick<AgentProgress, "index" | "toolCount" | "tokens" | "durationMs" | "lastActivityAt" | "currentToolStartedAt" | "turnCount">>;
+type ProgressSeedSource = Partial<
+	Pick<
+		AgentProgress,
+		"index" | "toolCount" | "tokens" | "durationMs" | "lastActivityAt" | "currentToolStartedAt" | "turnCount"
+	>
+>;
 
 function runningSeed(...values: Array<number | undefined>): number | undefined {
 	let seed: number | undefined;
@@ -221,12 +239,14 @@ function getToolCallLines(
 			.filter((item): item is { type: "tool"; name: string; args: Record<string, unknown> } => item.type === "tool")
 			.map((item) => formatToolCall(item.name, item.args, expanded));
 	}
-	return result.toolCalls?.map((toolCall) => expanded ? toolCall.expandedText : toolCall.text) ?? [];
+	return result.toolCalls?.map((toolCall) => (expanded ? toolCall.expandedText : toolCall.text)) ?? [];
 }
 
-
-function snapshotNowForProgress(progress: Pick<AgentProgress, "currentToolStartedAt" | "durationMs" | "lastActivityAt">): number | undefined {
-	if (progress.currentToolStartedAt !== undefined && progress.durationMs !== undefined) return progress.currentToolStartedAt + progress.durationMs;
+function snapshotNowForProgress(
+	progress: Pick<AgentProgress, "currentToolStartedAt" | "durationMs" | "lastActivityAt">,
+): number | undefined {
+	if (progress.currentToolStartedAt !== undefined && progress.durationMs !== undefined)
+		return progress.currentToolStartedAt + progress.durationMs;
 	return progress.lastActivityAt;
 }
 
@@ -239,20 +259,25 @@ function formatCurrentToolLine(
 	if (!progress.currentTool) return undefined;
 	const maxToolArgsLen = Math.max(50, availableWidth - 20);
 	const toolArgsPreview = progress.currentToolArgs
-		? (expanded || progress.currentToolArgs.length <= maxToolArgsLen
+		? expanded || progress.currentToolArgs.length <= maxToolArgsLen
 			? progress.currentToolArgs
-			: `${progress.currentToolArgs.slice(0, maxToolArgsLen)}...`)
+			: `${progress.currentToolArgs.slice(0, maxToolArgsLen)}...`
 		: "";
-	const durationSuffix = progress.currentToolStartedAt !== undefined && snapshotNow !== undefined
-		? ` | ${formatDuration(Math.max(0, snapshotNow - progress.currentToolStartedAt))}`
-		: "";
+	const durationSuffix =
+		progress.currentToolStartedAt !== undefined && snapshotNow !== undefined
+			? ` | ${formatDuration(Math.max(0, snapshotNow - progress.currentToolStartedAt))}`
+			: "";
 	return toolArgsPreview
 		? `${progress.currentTool}: ${toolArgsPreview}${durationSuffix}`
 		: `${progress.currentTool}${durationSuffix}`;
 }
 
-function buildLiveStatusLine(progress: Pick<AgentProgress, "activityState" | "lastActivityAt">, snapshotNow?: number): string | undefined {
-	if (progress.lastActivityAt !== undefined && snapshotNow !== undefined) return formatActivityLabel(progress.lastActivityAt, progress.activityState, snapshotNow);
+function buildLiveStatusLine(
+	progress: Pick<AgentProgress, "activityState" | "lastActivityAt">,
+	snapshotNow?: number,
+): string | undefined {
+	if (progress.lastActivityAt !== undefined && snapshotNow !== undefined)
+		return formatActivityLabel(progress.lastActivityAt, progress.activityState, snapshotNow);
 	if (progress.activityState === "needs_attention") return "needs attention";
 	if (progress.activityState === "active_long_running") return "active but long-running";
 	if (progress.lastActivityAt !== undefined) return "active";
@@ -260,11 +285,14 @@ function buildLiveStatusLine(progress: Pick<AgentProgress, "activityState" | "la
 }
 
 function themeBold(theme: Theme, text: string): string {
-	return ((theme as { bold?: (value: string) => string }).bold?.(text)) ?? text;
+	return (theme as { bold?: (value: string) => string }).bold?.(text) ?? text;
 }
 
 function statJoin(theme: Theme, parts: string[]): string {
-	return parts.filter(Boolean).map((part) => theme.fg("dim", part)).join(` ${theme.fg("dim", "·")} `);
+	return parts
+		.filter(Boolean)
+		.map((part) => theme.fg("dim", part))
+		.join(` ${theme.fg("dim", "·")} `);
 }
 
 function formatTokenStat(tokens: number): string {
@@ -289,7 +317,8 @@ function formatToolUseStat(count: number): string {
 }
 
 function formatTotalCostStat(totalCost: Details["totalCost"] | undefined): string {
-	if (!totalCost || (totalCost.inputTokens === 0 && totalCost.outputTokens === 0 && totalCost.costUsd === 0)) return "";
+	if (!totalCost || (totalCost.inputTokens === 0 && totalCost.outputTokens === 0 && totalCost.costUsd === 0))
+		return "";
 	const parts: string[] = [];
 	if (totalCost.inputTokens) parts.push(`in:${formatTokens(totalCost.inputTokens)}`);
 	if (totalCost.outputTokens) parts.push(`out:${formatTokens(totalCost.outputTokens)}`);
@@ -319,12 +348,18 @@ function formatProgressStats(
 	if (progress.toolCount > 0) parts.push(formatToolUseStat(progress.toolCount));
 	if (progress.tokens > 0) parts.push(formatTokenStat(progress.tokens));
 	const durationMs = liveDurationMs(progress, options.running === true, options.now ?? Date.now());
-	if (includeDuration && durationMs > 0) parts.push(`${options.terminal ? "ran for " : ""}${formatDuration(durationMs)}`);
+	if (includeDuration && durationMs > 0)
+		parts.push(`${options.terminal ? "ran for " : ""}${formatDuration(durationMs)}`);
 	return statJoin(theme, parts);
 }
 
 function firstOutputLine(text: string): string {
-	return text.split("\n").find((line) => line.trim())?.trim() ?? "";
+	return (
+		text
+			.split("\n")
+			.find((line) => line.trim())
+			?.trim() ?? ""
+	);
 }
 
 // lunr: first line of the task with whitespace collapsed, capped at ~60 chars,
@@ -359,12 +394,20 @@ function resultStatusLine(result: Details["results"][number], output: string): s
 	if (result.stopped) return "Stopped";
 	if (result.interrupted) return "Paused";
 	if (result.exitCode !== 0) return `Error: ${result.error ?? (firstOutputLine(output) || `exit ${result.exitCode}`)}`;
-	if (result.acceptance?.status && result.acceptance.status !== "not-required") return `Done · acceptance: ${result.acceptance.status}`;
+	if (result.acceptance?.status && result.acceptance.status !== "not-required")
+		return `Done · acceptance: ${result.acceptance.status}`;
 	if (hasEmptyTextOutputWithoutOutputTarget(result.task, output)) return "Done (no text output)";
 	return "Done";
 }
 
-function resultGlyph(result: Details["results"][number], output: string, theme: Theme, running = result.progress?.status === "running", seed = progressRunningSeed(result.progress ?? result.progressSummary), frame?: number): string {
+function resultGlyph(
+	result: Details["results"][number],
+	output: string,
+	theme: Theme,
+	running = result.progress?.status === "running",
+	seed = progressRunningSeed(result.progress ?? result.progressSummary),
+	frame?: number,
+): string {
 	if (running) {
 		if (frame !== undefined) return theme.fg("accent", runningGlyph((seed ?? 0) + frame));
 		return theme.fg("accent", runningGlyph(seed));
@@ -402,7 +445,9 @@ export function formatCompactSubagentRow(
 		parts.modelBadge ? theme.fg("dim", parts.modelBadge) : "",
 		theme.fg("dim", stats),
 		parts.terminalStatus ? theme.fg("dim", parts.terminalStatus) : "",
-	].filter(Boolean).join(` ${theme.fg("dim", "·")} `);
+	]
+		.filter(Boolean)
+		.join(` ${theme.fg("dim", "·")} `);
 	return truncLine(body, width);
 }
 
@@ -452,7 +497,8 @@ function widgetJobName(job: AsyncJobState): string {
 function widgetActivity(job: AsyncJobState, now = Date.now()): string {
 	const facts: string[] = [];
 	const snapshotNow = job.status === "running" ? now : job.updatedAt;
-	if (job.currentTool && job.currentToolStartedAt !== undefined && snapshotNow !== undefined) facts.push(`${job.currentTool} ${formatDuration(Math.max(0, snapshotNow - job.currentToolStartedAt))}`);
+	if (job.currentTool && job.currentToolStartedAt !== undefined && snapshotNow !== undefined)
+		facts.push(`${job.currentTool} ${formatDuration(Math.max(0, snapshotNow - job.currentToolStartedAt))}`);
 	else if (job.currentTool) facts.push(job.currentTool);
 	if (job.currentPath) facts.push(shortenPath(job.currentPath));
 	if (job.turnCount !== undefined) facts.push(`${job.turnCount} turns`);
@@ -473,7 +519,9 @@ function widgetStepRunningSeed(step: WidgetStep, fallbackIndex?: number): number
 	return runningSeed(fallbackIndex, step.index);
 }
 
-function widgetStepsRunningSeed(steps: Array<NonNullable<AsyncJobState["steps"]>[number]> | undefined): number | undefined {
+function widgetStepsRunningSeed(
+	steps: Array<NonNullable<AsyncJobState["steps"]>[number]> | undefined,
+): number | undefined {
 	let seed: number | undefined;
 	for (const [index, step] of (steps ?? []).entries()) seed = runningSeed(seed, widgetStepRunningSeed(step, index));
 	return seed;
@@ -489,7 +537,8 @@ function widgetAnimFrame(now = Date.now()): number {
 }
 
 function widgetStatusGlyph(job: AsyncJobState, theme: Theme, now = Date.now()): string {
-	if (job.status === "running") return theme.fg("accent", runningGlyph((widgetJobRunningSeed(job) ?? 0) + widgetAnimFrame(now)));
+	if (job.status === "running")
+		return theme.fg("accent", runningGlyph((widgetJobRunningSeed(job) ?? 0) + widgetAnimFrame(now)));
 	if (job.status === "queued") return theme.fg("muted", "◦");
 	if (job.status === "complete") return theme.fg("success", "✓");
 	if (job.status === "paused") return theme.fg("warning", "■");
@@ -517,7 +566,8 @@ function widgetStepStatus(status: WidgetStep["status"], theme: Theme): string {
 
 function widgetStepActivity(step: NonNullable<AsyncJobState["steps"]>[number], snapshotNow?: number): string {
 	const facts: string[] = [];
-	if (step.currentTool && step.currentToolStartedAt !== undefined && snapshotNow !== undefined) facts.push(`${step.currentTool} ${formatDuration(Math.max(0, snapshotNow - step.currentToolStartedAt))}`);
+	if (step.currentTool && step.currentToolStartedAt !== undefined && snapshotNow !== undefined)
+		facts.push(`${step.currentTool} ${formatDuration(Math.max(0, snapshotNow - step.currentToolStartedAt))}`);
 	else if (step.currentTool) facts.push(step.currentTool);
 	if (step.currentPath) facts.push(shortenPath(step.currentPath));
 	if (step.turnCount !== undefined) facts.push(`${step.turnCount} turns`);
@@ -529,7 +579,6 @@ function widgetStepActivity(step: NonNullable<AsyncJobState["steps"]>[number], s
 	return facts.join(" · ");
 }
 
-
 function widgetChainDetails(job: AsyncJobState, theme: Theme, expanded = false, width = getTermWidth()): string[] {
 	if (!job.steps?.length) return [];
 	const total = job.chainStepCount ?? job.steps.length;
@@ -538,7 +587,9 @@ function widgetChainDetails(job: AsyncJobState, theme: Theme, expanded = false, 
 		const steps = job.steps.slice(span.start, span.start + span.count);
 		if (span.isParallel) {
 			const status = aggregateStepStatus(steps);
-			lines.push(`  ${widgetStepGlyph(status, theme, widgetStepsRunningSeed(steps))} Step ${span.stepIndex + 1}/${total}: ${themeBold(theme, "parallel group")} ${theme.fg("dim", "·")} ${theme.fg("dim", formatParallelOutcome(steps, span.count))}`);
+			lines.push(
+				`  ${widgetStepGlyph(status, theme, widgetStepsRunningSeed(steps))} Step ${span.stepIndex + 1}/${total}: ${themeBold(theme, "parallel group")} ${theme.fg("dim", "·")} ${theme.fg("dim", formatParallelOutcome(steps, span.count))}`,
+			);
 			continue;
 		}
 		const step = steps[0];
@@ -546,15 +597,23 @@ function widgetChainDetails(job: AsyncJobState, theme: Theme, expanded = false, 
 			lines.push(`  ${theme.fg("dim", `◦ Step ${span.stepIndex + 1}/${total}: pending`)}`);
 			continue;
 		}
-		lines.push(...foregroundStyleWidgetStepLines(job, theme, step, "Step", span.stepIndex + 1, total, expanded, width));
+		lines.push(
+			...foregroundStyleWidgetStepLines(job, theme, step, "Step", span.stepIndex + 1, total, expanded, width),
+		);
 	}
 	return lines;
 }
 
-function widgetParallelAgentDetails(job: AsyncJobState, theme: Theme, expanded = false, width = getTermWidth()): string[] {
+function widgetParallelAgentDetails(
+	job: AsyncJobState,
+	theme: Theme,
+	expanded = false,
+	width = getTermWidth(),
+): string[] {
 	if (!job.steps?.length) return [];
 	if (job.mode !== "parallel" && job.mode !== "chain") return [];
-	if (job.mode === "chain" && !job.activeParallelGroup && job.parallelGroups?.length) return widgetChainDetails(job, theme, expanded, width);
+	if (job.mode === "chain" && !job.activeParallelGroup && job.parallelGroups?.length)
+		return widgetChainDetails(job, theme, expanded, width);
 	const total = job.stepsTotal ?? job.steps.length;
 	const lines: string[] = [];
 	for (const [index, step] of job.steps.entries()) {
@@ -562,8 +621,18 @@ function widgetParallelAgentDetails(job: AsyncJobState, theme: Theme, expanded =
 		const activity = widgetStepActivity(step, job.updatedAt);
 		const itemTitle = job.mode === "parallel" || job.activeParallelGroup ? "Agent" : "Step";
 		const modelDisplay = modelThinkingBadge(theme, step.model, step.thinking, step.modelSelection);
-		lines.push(`  ${theme.fg("dim", `${marker} ${widgetStepGlyph(step.status, theme, widgetStepRunningSeed(step, index))} ${itemTitle} ${index + 1}/${total}: ${step.agent} · ${widgetStepStatus(step.status, theme)}${modelDisplay}${activity ? ` · ${activity}` : ""}`)}`);
-		for (const nestedLine of formatNestedWidgetLines(step.children, theme, width, expanded, job.updatedAt, expanded ? 8 : 1)) lines.push(`    ${nestedLine}`);
+		lines.push(
+			`  ${theme.fg("dim", `${marker} ${widgetStepGlyph(step.status, theme, widgetStepRunningSeed(step, index))} ${itemTitle} ${index + 1}/${total}: ${step.agent} · ${widgetStepStatus(step.status, theme)}${modelDisplay}${activity ? ` · ${activity}` : ""}`)}`,
+		);
+		for (const nestedLine of formatNestedWidgetLines(
+			step.children,
+			theme,
+			width,
+			expanded,
+			job.updatedAt,
+			expanded ? 8 : 1,
+		))
+			lines.push(`    ${nestedLine}`);
 	}
 	return lines;
 }
@@ -572,7 +641,10 @@ function parseParallelGroupAgentCount(label: string | undefined): number | undef
 	if (!label || !label.startsWith("[") || !label.endsWith("]")) return undefined;
 	const inner = label.slice(1, -1).trim();
 	if (!inner) return 0;
-	return inner.split("+").map((part) => part.trim()).filter(Boolean).length;
+	return inner
+		.split("+")
+		.map((part) => part.trim())
+		.filter(Boolean).length;
 }
 
 interface ChainStepSpan {
@@ -597,12 +669,28 @@ function buildChainStepSpans(details: Pick<Details, "chainAgents" | "workflowGra
 					.filter((value): value is number => typeof value === "number");
 				const start = childFlatIndexes.length ? Math.min(...childFlatIndexes) : flatCursor;
 				const count = node.children?.length ?? 0;
-				spans.push({ stepIndex: node.stepIndex, start, count, isParallel: true, status: node.status, label: node.label, error: node.error });
+				spans.push({
+					stepIndex: node.stepIndex,
+					start,
+					count,
+					isParallel: true,
+					status: node.status,
+					label: node.label,
+					error: node.error,
+				});
 				flatCursor = Math.max(flatCursor, start + count);
 				continue;
 			}
 			const start = node.flatIndex ?? flatCursor;
-			spans.push({ stepIndex: node.stepIndex, start, count: 1, isParallel: false, status: node.status, label: node.label, error: node.error });
+			spans.push({
+				stepIndex: node.stepIndex,
+				start,
+				count: 1,
+				isParallel: false,
+				status: node.status,
+				label: node.label,
+				error: node.error,
+			});
 			flatCursor = Math.max(flatCursor, start + 1);
 		}
 		if (spans.length) return spans.sort((left, right) => left.stepIndex - right.stepIndex);
@@ -621,13 +709,19 @@ function buildChainStepSpans(details: Pick<Details, "chainAgents" | "workflowGra
 	return spans;
 }
 
-function isChainParallelGroupActive(details: Pick<Details, "mode" | "chainAgents" | "currentStepIndex" | "workflowGraph">): boolean {
+function isChainParallelGroupActive(
+	details: Pick<Details, "mode" | "chainAgents" | "currentStepIndex" | "workflowGraph">,
+): boolean {
 	if (details.mode !== "chain") return false;
 	if (details.currentStepIndex === undefined) return false;
 	return buildChainStepSpans(details).some((span) => span.stepIndex === details.currentStepIndex && span.isParallel);
 }
 
-function buildAsyncChainStepSpans(total: number, stepCount: number, parallelGroups: AsyncParallelGroupStatus[] = []): ChainStepSpan[] {
+function buildAsyncChainStepSpans(
+	total: number,
+	stepCount: number,
+	parallelGroups: AsyncParallelGroupStatus[] = [],
+): ChainStepSpan[] {
 	const spans: ChainStepSpan[] = [];
 	let flatIndex = 0;
 	for (let stepIndex = 0; stepIndex < total; stepIndex++) {
@@ -657,9 +751,13 @@ function workflowGraphHasStatus(details: Pick<Details, "workflowGraph">, statuse
 	return matches(details.workflowGraph?.nodes ?? []);
 }
 
-function resultAtFlatIndex(details: Pick<Details, "results">, flatIndex: number): Details["results"][number] | undefined {
-	return details.results.find((result, arrayIndex) =>
-		(result.progress?.index ?? result.progressSummary?.index ?? arrayIndex) === flatIndex);
+function resultAtFlatIndex(
+	details: Pick<Details, "results">,
+	flatIndex: number,
+): Details["results"][number] | undefined {
+	return details.results.find(
+		(result, arrayIndex) => (result.progress?.index ?? result.progressSummary?.index ?? arrayIndex) === flatIndex,
+	);
 }
 
 interface ChainRenderResultEntry {
@@ -699,17 +797,19 @@ function buildChainRenderEntries(details: Details, label: MultiProgressLabel): C
 		}
 		for (let index = span.start; index < span.start + span.count; index++) {
 			const workflowStep = details.workflowGraph?.nodes.find((node) => node.stepIndex === span.stepIndex);
-			const workflowNode = workflowStep?.children?.find((node) => node.flatIndex === index)
-				?? (workflowStep?.flatIndex === index ? workflowStep : undefined);
+			const workflowNode =
+				workflowStep?.children?.find((node) => node.flatIndex === index) ??
+				(workflowStep?.flatIndex === index ? workflowStep : undefined);
 			const result = resultAtFlatIndex(details, index);
 			entries.push({
 				kind: "result",
 				resultIndex: index,
 				rowNumber: index + 1,
-				agentName: result?.agent
-					?? workflowNode?.label
-					?? details.chainAgents?.[span.stepIndex]
-					?? `step-${span.stepIndex + 1}`,
+				agentName:
+					result?.agent ??
+					workflowNode?.label ??
+					details.chainAgents?.[span.stepIndex] ??
+					`step-${span.stepIndex + 1}`,
 				status: workflowNode?.status ?? span.status,
 				error: workflowNode?.error ?? span.error,
 			});
@@ -729,7 +829,13 @@ interface MultiProgressLabel {
 	showActiveGroupOnly: boolean;
 }
 
-function buildMultiProgressLabel(details: Pick<Details, "mode" | "results" | "progress" | "totalSteps" | "currentStepIndex" | "chainAgents" | "workflowGraph">, hasRunning: boolean): MultiProgressLabel {
+function buildMultiProgressLabel(
+	details: Pick<
+		Details,
+		"mode" | "results" | "progress" | "totalSteps" | "currentStepIndex" | "chainAgents" | "workflowGraph"
+	>,
+	hasRunning: boolean,
+): MultiProgressLabel {
 	const stepSpans = buildChainStepSpans(details);
 	const hasParallelInChain = details.mode === "chain" && stepSpans.some((span) => span.isParallel);
 	const activeParallelGroup = isChainParallelGroupActive(details);
@@ -737,18 +843,22 @@ function buildMultiProgressLabel(details: Pick<Details, "mode" | "results" | "pr
 
 	if (details.mode === "parallel") {
 		const totalCount = details.totalSteps ?? details.results.length;
-		const statuses = new Array(totalCount).fill("pending") as Array<"pending" | "running" | "completed" | "failed" | "stopped" | "detached">;
+		const statuses = new Array(totalCount).fill("pending") as Array<
+			"pending" | "running" | "completed" | "failed" | "stopped" | "detached"
+		>;
 		for (const progress of details.progress ?? []) {
 			if (progress.index >= 0 && progress.index < totalCount) statuses[progress.index] = progress.status;
 		}
 		for (let i = 0; i < details.results.length; i++) {
 			const result = details.results[i]!;
-			const progressFromArray = details.progress?.find((progress) => progress.index === i)
-				|| details.progress?.find((progress) => progress.agent === result.agent && progress.status === "running");
+			const progressFromArray =
+				details.progress?.find((progress) => progress.index === i) ||
+				details.progress?.find((progress) => progress.agent === result.agent && progress.status === "running");
 			const index = result.progress?.index ?? progressFromArray?.index ?? i;
 			if (index < 0 || index >= totalCount) continue;
-			const status = result.progress?.status
-				?? (result.stopped
+			const status =
+				result.progress?.status ??
+				(result.stopped
 					? "stopped"
 					: result.interrupted || result.detached
 						? "detached"
@@ -762,7 +872,16 @@ function buildMultiProgressLabel(details: Pick<Details, "mode" | "results" | "pr
 		const headerLabel = hasRunning
 			? `${formatAgentRunningLabel(running)} · ${done}/${totalCount} done`
 			: `${done}/${totalCount} done`;
-		return { headerLabel, itemTitle, totalCount, hasParallelInChain, activeParallelGroup, groupStartIndex: 0, groupEndIndex: totalCount, showActiveGroupOnly: false };
+		return {
+			headerLabel,
+			itemTitle,
+			totalCount,
+			hasParallelInChain,
+			activeParallelGroup,
+			groupStartIndex: 0,
+			groupEndIndex: totalCount,
+			showActiveGroupOnly: false,
+		};
 	}
 
 	if (activeParallelGroup) {
@@ -790,7 +909,16 @@ function buildMultiProgressLabel(details: Pick<Details, "mode" | "results" | "pr
 		const headerLabel = hasRunning
 			? `step ${currentStepIndex + 1}/${totalSteps} · parallel group: ${formatAgentRunningLabel(running)} · ${done}/${groupSize} done`
 			: `step ${currentStepIndex + 1}/${totalSteps} · parallel group: ${done}/${groupSize} done`;
-		return { headerLabel, itemTitle, totalCount: groupSize, hasParallelInChain, activeParallelGroup, groupStartIndex: groupStart, groupEndIndex: groupEnd, showActiveGroupOnly: true };
+		return {
+			headerLabel,
+			itemTitle,
+			totalCount: groupSize,
+			hasParallelInChain,
+			activeParallelGroup,
+			groupStartIndex: groupStart,
+			groupEndIndex: groupEnd,
+			showActiveGroupOnly: true,
+		};
 	}
 
 	if (details.mode === "chain" && details.chainAgents?.length) {
@@ -800,34 +928,69 @@ function buildMultiProgressLabel(details: Pick<Details, "mode" | "results" | "pr
 			if (span.count === 0) return span.status === "completed";
 			for (let index = span.start; index < span.start + span.count; index++) {
 				const progressEntry = details.progress?.find((progress) => progress.index === index);
-				const resultEntry = details.results.find((result) => result.progress?.index === index) ?? details.results[index];
-				if (progressEntry?.status === "running" || progressEntry?.status === "pending" || progressEntry?.status === "failed") return false;
+				const resultEntry =
+					details.results.find((result) => result.progress?.index === index) ?? details.results[index];
+				if (
+					progressEntry?.status === "running" ||
+					progressEntry?.status === "pending" ||
+					progressEntry?.status === "failed"
+				)
+					return false;
 				if (!resultEntry || !isDoneResult(resultEntry)) return false;
 			}
 			return true;
 		}).length;
-		const currentStep = details.currentStepIndex !== undefined ? details.currentStepIndex + 1 : Math.min(totalCount, doneLogical + (hasRunning ? 1 : 0));
+		const currentStep =
+			details.currentStepIndex !== undefined
+				? details.currentStepIndex + 1
+				: Math.min(totalCount, doneLogical + (hasRunning ? 1 : 0));
 		const headerLabel = hasRunning ? `step ${currentStep}/${totalCount}` : `step ${doneLogical}/${totalCount}`;
-		return { headerLabel, itemTitle, totalCount, hasParallelInChain, activeParallelGroup, groupStartIndex: 0, groupEndIndex: details.results.length, showActiveGroupOnly: false };
+		return {
+			headerLabel,
+			itemTitle,
+			totalCount,
+			hasParallelInChain,
+			activeParallelGroup,
+			groupStartIndex: 0,
+			groupEndIndex: details.results.length,
+			showActiveGroupOnly: false,
+		};
 	}
 
 	const totalCount = details.totalSteps ?? details.results.length;
-	const currentStep = details.currentStepIndex !== undefined ? details.currentStepIndex + 1 : Math.min(totalCount, details.results.filter(isDoneResult).length + (hasRunning ? 1 : 0));
+	const currentStep =
+		details.currentStepIndex !== undefined
+			? details.currentStepIndex + 1
+			: Math.min(totalCount, details.results.filter(isDoneResult).length + (hasRunning ? 1 : 0));
 	const done = details.results.filter(isDoneResult).length;
 	const headerLabel = hasRunning ? `step ${currentStep}/${totalCount}` : `step ${done}/${totalCount}`;
-	return { headerLabel, itemTitle, totalCount, hasParallelInChain, activeParallelGroup, groupStartIndex: 0, groupEndIndex: details.results.length, showActiveGroupOnly: false };
+	return {
+		headerLabel,
+		itemTitle,
+		totalCount,
+		hasParallelInChain,
+		activeParallelGroup,
+		groupStartIndex: 0,
+		groupEndIndex: details.results.length,
+		showActiveGroupOnly: false,
+	};
 }
 
-function resultRowLabel(details: Pick<Details, "mode" | "chainAgents" | "workflowGraph">, label: MultiProgressLabel, resultIndex: number, stepNumber: number): string {
+function resultRowLabel(
+	details: Pick<Details, "mode" | "chainAgents" | "workflowGraph">,
+	label: MultiProgressLabel,
+	resultIndex: number,
+	stepNumber: number,
+): string {
 	if (details.mode === "chain" && label.hasParallelInChain) {
-		const span = buildChainStepSpans(details).find((candidate) => resultIndex >= candidate.start && resultIndex < candidate.start + candidate.count);
+		const span = buildChainStepSpans(details).find(
+			(candidate) => resultIndex >= candidate.start && resultIndex < candidate.start + candidate.count,
+		);
 		if (span?.isParallel) return `Agent ${resultIndex - span.start + 1}/${span.count}`;
 		if (span) return `Step ${span.stepIndex + 1}`;
 	}
 	if (label.itemTitle === "Agent") {
-		const localStepNumber = label.activeParallelGroup
-			? Math.max(1, stepNumber - label.groupStartIndex)
-			: stepNumber;
+		const localStepNumber = label.activeParallelGroup ? Math.max(1, stepNumber - label.groupStartIndex) : stepNumber;
 		return `Agent ${localStepNumber}/${label.totalCount}`;
 	}
 	return `Step ${stepNumber}`;
@@ -835,7 +998,7 @@ function resultRowLabel(details: Pick<Details, "mode" | "chainAgents" | "workflo
 
 function widgetStats(job: AsyncJobState, theme: Theme, now = Date.now()): string {
 	const parts: string[] = [];
-	const stepsTotal = job.stepsTotal ?? (job.agents?.length ?? 1);
+	const stepsTotal = job.stepsTotal ?? job.agents?.length ?? 1;
 	if (job.activeParallelGroup) {
 		const running = job.runningSteps ?? (job.status === "running" ? 1 : 0);
 		const done = job.completedSteps ?? (job.status === "complete" ? stepsTotal : 0);
@@ -843,9 +1006,12 @@ function widgetStats(job: AsyncJobState, theme: Theme, now = Date.now()): string
 			if (job.status === "running" && running > 0) parts.push(formatAgentRunningLabel(running));
 			if (stepsTotal > 0) parts.push(`${done}/${stepsTotal} done`);
 		} else {
-			const activeGroup = job.currentStep !== undefined
-				? job.parallelGroups?.find((group) => job.currentStep! >= group.start && job.currentStep! < group.start + group.count)
-				: job.parallelGroups?.find((group) => group.start === 0);
+			const activeGroup =
+				job.currentStep !== undefined
+					? job.parallelGroups?.find(
+							(group) => job.currentStep! >= group.start && job.currentStep! < group.start + group.count,
+						)
+					: job.parallelGroups?.find((group) => group.start === 0);
 			const logicalStep = activeGroup?.stepIndex ?? job.currentStep ?? 0;
 			const total = job.chainStepCount ?? stepsTotal;
 			const groupParts = [`${done}/${stepsTotal} done`];
@@ -866,18 +1032,20 @@ function widgetStats(job: AsyncJobState, theme: Theme, now = Date.now()): string
 	if (job.totalTokens?.total) parts.push(formatTokenStat(job.totalTokens.total));
 	if (job.startedAt !== undefined) {
 		const end = job.status === "running" ? now : job.updatedAt;
-		if (end !== undefined) parts.push(`${job.status === "running" ? "" : "ran for "}${formatDuration(Math.max(0, end - job.startedAt))}`);
+		if (end !== undefined)
+			parts.push(`${job.status === "running" ? "" : "ran for "}${formatDuration(Math.max(0, end - job.startedAt))}`);
 	}
 	return statJoin(theme, parts);
 }
 
-	function widgetStepStats(theme: Theme, step: NonNullable<AsyncJobState["steps"]>[number], now = Date.now()): string {
+function widgetStepStats(theme: Theme, step: NonNullable<AsyncJobState["steps"]>[number], now = Date.now()): string {
 	const running = step.status === "running";
-	const durationMs = step.durationMs !== undefined
-		? step.durationMs + (running && step.lastActivityAt !== undefined ? Math.max(0, now - step.lastActivityAt) : 0)
-		: step.startedAt !== undefined
-			? Math.max(0, (running ? now : step.endedAt ?? step.lastActivityAt ?? now) - step.startedAt)
-			: undefined;
+	const durationMs =
+		step.durationMs !== undefined
+			? step.durationMs + (running && step.lastActivityAt !== undefined ? Math.max(0, now - step.lastActivityAt) : 0)
+			: step.startedAt !== undefined
+				? Math.max(0, (running ? now : (step.endedAt ?? step.lastActivityAt ?? now)) - step.startedAt)
+				: undefined;
 	return statJoin(theme, [
 		step.turnCount !== undefined ? `${step.turnCount} turns` : "",
 		step.toolCount !== undefined ? formatToolUseStat(step.toolCount) : "",
@@ -886,7 +1054,12 @@ function widgetStats(job: AsyncJobState, theme: Theme, now = Date.now()): string
 	]);
 }
 
-function modelThinkingBadge(theme: Theme, model?: string, thinking?: string, selection?: import("../shared/types.ts").ModelSelection): string {
+function modelThinkingBadge(
+	theme: Theme,
+	model?: string,
+	thinking?: string,
+	selection?: import("../shared/types.ts").ModelSelection,
+): string {
 	const label = formatModelSelection(selection, model, thinking);
 	return label ? theme.fg("dim", ` (${label})`) : "";
 }
@@ -906,7 +1079,11 @@ function nestedRunName(run: NestedRunSummary): string {
 	return run.id;
 }
 
-function nestedStatusGlyph(state: NestedRunSummary["state"] | NestedStepSummary["status"], theme: Theme, seed?: number): string {
+function nestedStatusGlyph(
+	state: NestedRunSummary["state"] | NestedStepSummary["status"],
+	theme: Theme,
+	seed?: number,
+): string {
 	if (state === "running") return theme.fg("accent", runningGlyph(seed));
 	if (state === "complete" || state === "completed") return theme.fg("success", "✓");
 	if (state === "failed") return theme.fg("error", "✗");
@@ -916,12 +1093,34 @@ function nestedStatusGlyph(state: NestedRunSummary["state"] | NestedStepSummary[
 }
 
 function nestedRunSeed(run: NestedRunSummary): number | undefined {
-	return runningSeed(run.lastUpdate, run.lastActivityAt, run.currentStep, run.toolCount, run.turnCount, run.totalTokens?.total, run.currentToolStartedAt);
+	return runningSeed(
+		run.lastUpdate,
+		run.lastActivityAt,
+		run.currentStep,
+		run.toolCount,
+		run.turnCount,
+		run.totalTokens?.total,
+		run.currentToolStartedAt,
+	);
 }
 
-function nestedActivity(input: Pick<NestedRunSummary | NestedStepSummary, "activityState" | "lastActivityAt" | "currentTool" | "currentToolStartedAt" | "currentPath" | "turnCount" | "toolCount">, state: NestedRunSummary["state"] | NestedStepSummary["status"], snapshotNow?: number): string {
+function nestedActivity(
+	input: Pick<
+		NestedRunSummary | NestedStepSummary,
+		| "activityState"
+		| "lastActivityAt"
+		| "currentTool"
+		| "currentToolStartedAt"
+		| "currentPath"
+		| "turnCount"
+		| "toolCount"
+	>,
+	state: NestedRunSummary["state"] | NestedStepSummary["status"],
+	snapshotNow?: number,
+): string {
 	const facts: string[] = [];
-	if (input.currentTool && input.currentToolStartedAt !== undefined && snapshotNow !== undefined) facts.push(`${input.currentTool} ${formatDuration(Math.max(0, snapshotNow - input.currentToolStartedAt))}`);
+	if (input.currentTool && input.currentToolStartedAt !== undefined && snapshotNow !== undefined)
+		facts.push(`${input.currentTool} ${formatDuration(Math.max(0, snapshotNow - input.currentToolStartedAt))}`);
 	else if (input.currentTool) facts.push(input.currentTool);
 	if (input.currentPath) facts.push(shortenPath(input.currentPath));
 	if (input.turnCount !== undefined) facts.push(`${input.turnCount} turns`);
@@ -938,7 +1137,14 @@ function nestedActivity(input: Pick<NestedRunSummary | NestedStepSummary, "activ
 	return "Done";
 }
 
-function formatNestedWidgetLines(children: NestedRunSummary[] | undefined, theme: Theme, width: number, expanded: boolean, snapshotNow?: number, lineBudget = expanded ? 12 : 1): string[] {
+function formatNestedWidgetLines(
+	children: NestedRunSummary[] | undefined,
+	theme: Theme,
+	width: number,
+	expanded: boolean,
+	snapshotNow?: number,
+	lineBudget = expanded ? 12 : 1,
+): string[] {
 	if (!children?.length || lineBudget <= 0) return [];
 	if (!expanded) {
 		const aggregate = formatNestedAggregate(children);
@@ -962,15 +1168,28 @@ function formatNestedWidgetLines(children: NestedRunSummary[] | undefined, theme
 			}
 			const activity = nestedActivity(child, child.state, snapshotNow ?? child.lastUpdate);
 			const error = child.error ? ` · ${child.error}` : "";
-			lines.push(theme.fg("dim", `${prefix}↳ ${nestedStatusGlyph(child.state, theme, nestedRunSeed(child))} ${nestedRunName(child)} · ${child.state} · ${activity}${error}`));
+			lines.push(
+				theme.fg(
+					"dim",
+					`${prefix}↳ ${nestedStatusGlyph(child.state, theme, nestedRunSeed(child))} ${nestedRunName(child)} · ${child.state} · ${activity}${error}`,
+				),
+			);
 			if (depth === maxDepth) {
-				const aggregate = formatNestedAggregate([...(child.steps?.flatMap((step) => step.children ?? []) ?? []), ...(child.children ?? [])]);
+				const aggregate = formatNestedAggregate([
+					...(child.steps?.flatMap((step) => step.children ?? []) ?? []),
+					...(child.children ?? []),
+				]);
 				if (aggregate && lines.length < lineBudget) lines.push(theme.fg("dim", `${prefix}  ↳ ${aggregate}`));
 				continue;
 			}
 			for (const step of child.steps ?? []) {
 				if (lines.length >= lineBudget) return;
-				lines.push(theme.fg("dim", `${prefix}  ↳ ${nestedStatusGlyph(step.status, theme)} ${step.agent} · ${step.status} · ${nestedActivity(step, step.status, snapshotNow ?? child.lastUpdate)}`));
+				lines.push(
+					theme.fg(
+						"dim",
+						`${prefix}  ↳ ${nestedStatusGlyph(step.status, theme)} ${step.agent} · ${step.status} · ${nestedActivity(step, step.status, snapshotNow ?? child.lastUpdate)}`,
+					),
+				);
 				append(step.children, depth + 1, `${prefix}    `);
 			}
 			append(child.children, depth + 1, `${prefix}  `);
@@ -993,7 +1212,9 @@ function foregroundStyleWidgetStepLines(
 	const status = widgetStepStatus(step.status, theme);
 	const stats = widgetStepStats(theme, step);
 	const modelDisplay = modelThinkingBadge(theme, step.model, step.thinking, step.modelSelection);
-	const lines = [`  ${widgetStepGlyph(step.status, theme, widgetStepRunningSeed(step, index - 1))} ${itemTitle} ${index}/${total}: ${themeBold(theme, step.agent)} ${theme.fg("dim", "·")} ${status}${modelDisplay}${stats ? ` ${theme.fg("dim", "·")} ${stats}` : ""}`];
+	const lines = [
+		`  ${widgetStepGlyph(step.status, theme, widgetStepRunningSeed(step, index - 1))} ${itemTitle} ${index}/${total}: ${themeBold(theme, step.agent)} ${theme.fg("dim", "·")} ${status}${modelDisplay}${stats ? ` ${theme.fg("dim", "·")} ${stats}` : ""}`,
+	];
 	const activity = widgetStepActivityLine(step, width, expanded, job.updatedAt);
 	if (activity) lines.push(`    ${theme.fg("dim", `⎿  ${activity}`)}`);
 	for (const nestedLine of formatNestedWidgetLines(step.children, theme, width, expanded, job.updatedAt)) {
@@ -1018,11 +1239,15 @@ function foregroundStyleWidgetStepLines(
 }
 
 function foregroundStyleWidgetDetails(job: AsyncJobState, theme: Theme, expanded: boolean, width: number): string[] {
-	if (!job.steps?.length) return [
-		`  ${theme.fg("dim", `⎿  ${widgetActivity(job)}`)}`,
-		...formatNestedWidgetLines(job.nestedChildren, theme, width, expanded, job.updatedAt).map((line) => `  ${line}`),
-	];
-	if (job.mode === "chain" && !job.activeParallelGroup && job.parallelGroups?.length) return widgetChainDetails(job, theme, expanded, width);
+	if (!job.steps?.length)
+		return [
+			`  ${theme.fg("dim", `⎿  ${widgetActivity(job)}`)}`,
+			...formatNestedWidgetLines(job.nestedChildren, theme, width, expanded, job.updatedAt).map(
+				(line) => `  ${line}`,
+			),
+		];
+	if (job.mode === "chain" && !job.activeParallelGroup && job.parallelGroups?.length)
+		return widgetChainDetails(job, theme, expanded, width);
 	const total = job.stepsTotal ?? job.steps.length;
 	const itemTitle = job.mode === "parallel" || job.activeParallelGroup ? "Agent" : "Step";
 	const lines: string[] = [];
@@ -1047,7 +1272,11 @@ function compactTerminalStatus(
 	return undefined;
 }
 
-function compactJobProgress(job: AsyncJobState, step?: WidgetStep, now = Date.now()): { tokens: number; durationMs: number } {
+function compactJobProgress(
+	job: AsyncJobState,
+	step?: WidgetStep,
+	now = Date.now(),
+): { tokens: number; durationMs: number } {
 	const running = (step?.status ?? job.status) === "running";
 	const wholeJob = !step || (!job.steps?.length && job.agents?.length === 1);
 	const tokens = step?.tokens?.total ?? (wholeJob ? job.totalTokens?.total : undefined) ?? 0;
@@ -1059,34 +1288,50 @@ function compactJobProgress(job: AsyncJobState, step?: WidgetStep, now = Date.no
 	}
 	const startedAt = step?.startedAt ?? (wholeJob ? job.startedAt : undefined);
 	if (startedAt === undefined) return { tokens, durationMs: 0 };
-	const endedAt = running ? now : step?.endedAt ?? step?.lastActivityAt ?? job.updatedAt ?? now;
+	const endedAt = running ? now : (step?.endedAt ?? step?.lastActivityAt ?? job.updatedAt ?? now);
 	return { tokens, durationMs: Math.max(0, endedAt - startedAt) };
 }
 
 function compactJobLead(job: AsyncJobState, step?: WidgetStep): string {
-	return compactRowLead({
-		description: step?.description ?? step?.agent ?? job.agents?.[0],
-		task: step?.description ?? step?.agent,
-	}) || widgetJobName(job);
+	return (
+		compactRowLead({
+			description: step?.description ?? step?.agent ?? job.agents?.[0],
+			task: step?.description ?? step?.agent,
+		}) || widgetJobName(job)
+	);
 }
 
-function compactJobLines(job: AsyncJobState, step: WidgetStep | undefined, theme: Theme, width: number, now = Date.now()): string[] {
+function compactJobLines(
+	job: AsyncJobState,
+	step: WidgetStep | undefined,
+	theme: Theme,
+	width: number,
+	now = Date.now(),
+): string[] {
 	const running = (step?.status ?? job.status) === "running";
 	const lead = compactJobLead(job, step);
 	const modelBadge = formatCompactModelBadge(step?.modelSelection, step?.model);
 	const glyph = step
-		? widgetStepGlyph(step.status, theme, running ? (widgetStepRunningSeed(step, step.index) ?? 0) + widgetAnimFrame(now) : widgetStepRunningSeed(step, step.index))
+		? widgetStepGlyph(
+				step.status,
+				theme,
+				running
+					? (widgetStepRunningSeed(step, step.index) ?? 0) + widgetAnimFrame(now)
+					: widgetStepRunningSeed(step, step.index),
+			)
 		: widgetStatusGlyph(job, theme, now);
 	const progress = compactJobProgress(job, step, now);
-	return [formatCompactSubagentRow(theme, width, {
-		glyph,
-		description: lead,
-		modelBadge,
-		tokens: progress.tokens,
-		durationMs: progress.durationMs,
-		terminalStatus: compactTerminalStatus(step?.status ?? job.status),
-		waiting: step?.status === "pending" || (step?.status ?? job.status) === "queued",
-	})];
+	return [
+		formatCompactSubagentRow(theme, width, {
+			glyph,
+			description: lead,
+			modelBadge,
+			tokens: progress.tokens,
+			durationMs: progress.durationMs,
+			terminalStatus: compactTerminalStatus(step?.status ?? job.status),
+			waiting: step?.status === "pending" || (step?.status ?? job.status) === "queued",
+		}),
+	];
 }
 
 type WidgetRenderTier = "full" | "progressive";
@@ -1121,9 +1366,11 @@ function currentTerminalColumns(): number {
 }
 
 function widgetSessionMatches(expanded: boolean): boolean {
-	return widgetLayoutSession?.expanded === expanded
-		&& widgetLayoutSession.rows === currentTerminalRows()
-		&& widgetLayoutSession.columns === currentTerminalColumns();
+	return (
+		widgetLayoutSession?.expanded === expanded &&
+		widgetLayoutSession.rows === currentTerminalRows() &&
+		widgetLayoutSession.columns === currentTerminalColumns()
+	);
 }
 
 function orderedWidgetJobs(jobs: AsyncJobState[]): AsyncJobState[] {
@@ -1140,9 +1387,7 @@ function collapsedWidgetLineBudget(rows: number): number {
 
 function fitWidgetLineBudget(lines: string[], theme: Theme, width: number, expanded: boolean): string[] {
 	const rows = process.stdout.rows || 30;
-	const budget = expanded
-		? Math.max(12, Math.min(24, Math.floor(rows * 0.55)))
-		: collapsedWidgetLineBudget(rows);
+	const budget = expanded ? Math.max(12, Math.min(24, Math.floor(rows * 0.55))) : collapsedWidgetLineBudget(rows);
 	if (lines.length <= budget) return lines;
 	const visibleLines = Math.max(1, budget - 1);
 	const hiddenCount = lines.length - visibleLines;
@@ -1152,7 +1397,13 @@ function fitWidgetLineBudget(lines: string[], theme: Theme, width: number, expan
 	return [...lines.slice(0, visibleLines), truncLine(theme.fg("dim", hint), width)];
 }
 
-function fitAdaptiveWidgetLines(_jobs: AsyncJobState[], lines: string[], theme: Theme, width: number, expanded: boolean): string[] {
+function fitAdaptiveWidgetLines(
+	_jobs: AsyncJobState[],
+	lines: string[],
+	theme: Theme,
+	width: number,
+	expanded: boolean,
+): string[] {
 	if (expanded) {
 		resetWidgetLayoutSession();
 		return fitWidgetLineBudget(lines, theme, width, true);
@@ -1166,9 +1417,10 @@ function fitAdaptiveWidgetLines(_jobs: AsyncJobState[], lines: string[], theme: 
 		return fitWidgetLineBudget(lines, theme, width, false);
 	}
 
-	const lockedRows = widgetSessionMatches(expanded) && widgetLayoutSession?.tier === "progressive"
-		? widgetLayoutSession.lockedRows ?? 1
-		: Math.max(1, Math.min(availableRows, collapsedWidgetLineBudget(rows)));
+	const lockedRows =
+		widgetSessionMatches(expanded) && widgetLayoutSession?.tier === "progressive"
+			? (widgetLayoutSession.lockedRows ?? 1)
+			: Math.max(1, Math.min(availableRows, collapsedWidgetLineBudget(rows)));
 	widgetLayoutSession = { expanded, rows, columns, tier: "progressive", lockedRows };
 	if (lockedRows === 1) return lines.slice(0, 1);
 	const visibleCount = Math.max(1, lockedRows - 1);
@@ -1193,7 +1445,7 @@ function widgetExpandedDiagnostics(
 	lines.push(truncLine(theme.fg("dim", `  ⎿ run ${runLabel} · ${status}`), width));
 	const error = step?.error;
 	if (error) lines.push(truncLine(theme.fg("error", `    ${error}`), width));
-	const snapshotNow = status === "running" ? now : step?.endedAt ?? job.updatedAt;
+	const snapshotNow = status === "running" ? now : (step?.endedAt ?? job.updatedAt);
 	const activity = step
 		? widgetStepActivityLine(step, Math.max(1, width - 4), true, snapshotNow)
 		: widgetActivity(job, now);
@@ -1204,13 +1456,25 @@ function widgetExpandedDiagnostics(
 	for (const output of step?.recentOutput?.slice(-5) ?? []) {
 		lines.push(truncLine(theme.fg("dim", `    ${output}`), width));
 	}
-	for (const nestedLine of formatNestedWidgetLines(step?.children ?? job.nestedChildren, theme, width, true, snapshotNow)) {
+	for (const nestedLine of formatNestedWidgetLines(
+		step?.children ?? job.nestedChildren,
+		theme,
+		width,
+		true,
+		snapshotNow,
+	)) {
 		lines.push(truncLine(`    ${nestedLine}`, width));
 	}
 	return lines;
 }
 
-export function buildWidgetLines(jobs: AsyncJobState[], theme: Theme, width = getTermWidth(), expanded = false, now = Date.now()): string[] {
+export function buildWidgetLines(
+	jobs: AsyncJobState[],
+	theme: Theme,
+	width = getTermWidth(),
+	expanded = false,
+	now = Date.now(),
+): string[] {
 	const lines: string[] = [];
 	for (const job of orderedWidgetJobs(jobs)) {
 		const steps = job.steps?.length
@@ -1409,23 +1673,30 @@ function renderSingleCompact(d: Details, r: Details["results"][number], theme: T
 	const isRunning = r.progress?.status === "running";
 	const width = getTermWidth() - 4;
 	const lead = compactRowLead({ description: r.description ?? r.agent, task: r.task });
-	const modelBadge = formatCompactModelBadge(
-		r.modelSelection ?? progress?.modelSelection,
-		r.model ?? progress?.model,
+	const modelBadge = formatCompactModelBadge(r.modelSelection ?? progress?.modelSelection, r.model ?? progress?.model);
+	return animatedLine(
+		(animationTick, now) =>
+			formatCompactSubagentRow(theme, width, {
+				glyph: resultGlyph(r, output, theme, isRunning, undefined, foregroundSpinnerFrame(animationTick)),
+				description: lead,
+				modelBadge,
+				tokens: compactResultTokens(r),
+				durationMs: liveDurationMs(progress, isRunning, now),
+				terminalStatus: compactResultTerminalStatus(r),
+			}),
+		frame,
+		isRunning,
 	);
-	return animatedLine((animationTick, now) => formatCompactSubagentRow(theme, width, {
-		glyph: resultGlyph(r, output, theme, isRunning, undefined, foregroundSpinnerFrame(animationTick)),
-		description: lead,
-		modelBadge,
-		tokens: compactResultTokens(r),
-		durationMs: liveDurationMs(progress, isRunning, now),
-		terminalStatus: compactResultTerminalStatus(r),
-	}), frame, isRunning);
 }
 
-function progressStatusGlyph(progress: (ProgressSeedSource & { status: AgentProgress["status"] | WorkflowNodeStatus }) | undefined, theme: Theme, frame?: number): string {
+function progressStatusGlyph(
+	progress: (ProgressSeedSource & { status: AgentProgress["status"] | WorkflowNodeStatus }) | undefined,
+	theme: Theme,
+	frame?: number,
+): string {
 	if (!progress || progress.status === "pending") return theme.fg("muted", "◦");
-	if (progress.status === "running") return theme.fg("accent", runningGlyph((progressRunningSeed(progress) ?? 0) + (frame ?? 0)));
+	if (progress.status === "running")
+		return theme.fg("accent", runningGlyph((progressRunningSeed(progress) ?? 0) + (frame ?? 0)));
 	if (progress.status === "completed") return theme.fg("success", "✓");
 	if (progress.status === "failed") return theme.fg("error", "✗");
 	return theme.fg("warning", "■");
@@ -1449,9 +1720,10 @@ function compactForegroundEntries(d: Details): CompactForegroundEntry[] {
 	const workflowNodes = flattenCompactWorkflowNodes(d.workflowGraph?.nodes ?? []);
 	if (workflowNodes.length === 0) {
 		const progressCount = d.progress?.reduce((count, entry) => Math.max(count, entry.index + 1), 0) ?? 0;
-		const chainCount = d.mode === "chain"
-			? buildChainStepSpans(d).reduce((count, span) => Math.max(count, span.start + span.count), 0)
-			: 0;
+		const chainCount =
+			d.mode === "chain"
+				? buildChainStepSpans(d).reduce((count, span) => Math.max(count, span.start + span.count), 0)
+				: 0;
 		const count = Math.max(
 			d.results.length,
 			progressCount,
@@ -1463,7 +1735,7 @@ function compactForegroundEntries(d: Details): CompactForegroundEntry[] {
 	}
 
 	const entries: CompactForegroundEntry[] = workflowNodes.map((node) => ({ flatIndex: node.flatIndex, node }));
-	const seen = new Set(entries.flatMap((entry) => entry.flatIndex === undefined ? [] : [entry.flatIndex]));
+	const seen = new Set(entries.flatMap((entry) => (entry.flatIndex === undefined ? [] : [entry.flatIndex])));
 	const progressCount = d.progress?.reduce((count, entry) => Math.max(count, entry.index + 1), 0) ?? 0;
 	const dataCount = Math.max(d.results.length, progressCount, d.chainChildren?.length ?? 0);
 	for (let flatIndex = 0; flatIndex < dataCount; flatIndex++) {
@@ -1480,41 +1752,48 @@ function renderMultiCompact(d: Details, theme: Theme, frame?: number): Component
 	for (const [rowIndex, entry] of entries.entries()) {
 		const flatIndex = entry.flatIndex;
 		const result = flatIndex === undefined ? undefined : resultAtFlatIndex(d, flatIndex);
-		const progress = result?.progress
-			?? (flatIndex === undefined ? undefined : d.progress?.find((candidate) => candidate.index === flatIndex))
-			?? result?.progressSummary;
+		const progress =
+			result?.progress ??
+			(flatIndex === undefined ? undefined : d.progress?.find((candidate) => candidate.index === flatIndex)) ??
+			result?.progressSummary;
 		const status = progress?.status ?? entry.node?.status ?? "pending";
-		const description = compactRowLead({
-			description: result?.description
-				?? progress?.description
-				?? entry.node?.label
-				?? (flatIndex === undefined ? undefined : d.chainChildren?.[flatIndex]?.description)
-				?? (flatIndex === undefined ? undefined : d.chainAgents?.[flatIndex])
-				?? result?.agent
-				?? progress?.agent,
-			task: result?.task ?? progress?.task,
-		}) || `child ${rowIndex + 1}`;
+		const description =
+			compactRowLead({
+				description:
+					result?.description ??
+					progress?.description ??
+					entry.node?.label ??
+					(flatIndex === undefined ? undefined : d.chainChildren?.[flatIndex]?.description) ??
+					(flatIndex === undefined ? undefined : d.chainAgents?.[flatIndex]) ??
+					result?.agent ??
+					progress?.agent,
+				task: result?.task ?? progress?.task,
+			}) || `child ${rowIndex + 1}`;
 		const running = status === "running";
 		const output = result ? getSingleResultOutput(result) : "";
 		const modelBadge = formatCompactModelBadge(
 			result?.modelSelection ?? progress?.modelSelection,
 			result?.model ?? progress?.model,
 		);
-		c.addChild(animatedLine((animationTick, now) => {
-			const animationFrame = foregroundSpinnerFrame(animationTick);
-			return formatCompactSubagentRow(theme, width, {
-				glyph: result
-					? resultGlyph(result, output, theme, running, progressRunningSeed(progress), animationFrame)
-					: progressStatusGlyph({ ...progress, status, index: flatIndex }, theme, animationFrame),
-				description,
-				modelBadge,
-				tokens: result ? compactResultTokens(result) : progress?.tokens ?? 0,
-				durationMs: liveDurationMs(progress, running, now),
-				terminalStatus: result
-					? compactResultTerminalStatus(result)
-					: compactTerminalStatus(status),
-			});
-		}, frame, running));
+		c.addChild(
+			animatedLine(
+				(animationTick, now) => {
+					const animationFrame = foregroundSpinnerFrame(animationTick);
+					return formatCompactSubagentRow(theme, width, {
+						glyph: result
+							? resultGlyph(result, output, theme, running, progressRunningSeed(progress), animationFrame)
+							: progressStatusGlyph({ ...progress, status, index: flatIndex }, theme, animationFrame),
+						description,
+						modelBadge,
+						tokens: result ? compactResultTokens(result) : (progress?.tokens ?? 0),
+						durationMs: liveDurationMs(progress, running, now),
+						terminalStatus: result ? compactResultTerminalStatus(result) : compactTerminalStatus(status),
+					});
+				},
+				frame,
+				running,
+			),
+		);
 	}
 	return c;
 }
@@ -1529,8 +1808,9 @@ export function renderSubagentResult(
 	frame?: number,
 ): Component {
 	const d = result.details;
-	const hasWorkflowRows = d?.mode !== "management"
-		&& Boolean(d?.workflowGraph?.nodes.length || d?.progress?.length || d?.chainChildren?.length);
+	const hasWorkflowRows =
+		d?.mode !== "management" &&
+		Boolean(d?.workflowGraph?.nodes.length || d?.progress?.length || d?.chainChildren?.length);
 	if (!d || (!d.results.length && !hasWorkflowRows)) {
 		const t = result.content[0];
 		const text = t?.type === "text" ? t.text : "(no output)";
@@ -1561,23 +1841,36 @@ export function renderSubagentResult(
 		const output = r.truncation?.text || getSingleResultOutput(r);
 
 		const w = getTermWidth() - 4;
-		const fit = (text: string) => expanded ? text : truncLine(text, w);
+		const fit = (text: string) => (expanded ? text : truncLine(text, w));
 		const toolCallLines = getToolCallLines(r, expanded);
 		const c = new Container();
-		const modelDisplay = modelThinkingBadge(theme, r.model, r.thinking ?? r.progress?.thinking, r.modelSelection ?? r.progress?.modelSelection);
+		const modelDisplay = modelThinkingBadge(
+			theme,
+			r.model,
+			r.thinking ?? r.progress?.thinking,
+			r.modelSelection ?? r.progress?.modelSelection,
+		);
 		const progress = r.progress ?? r.progressSummary;
-		c.addChild(animatedLine((_f, now) => {
-			const stats = formatProgressStats(theme, progress, true, { running: isRunning, terminal: !isRunning, now });
-			return fit(`${icon} ${theme.fg("toolTitle", theme.bold(r.agent))}${modelDisplay}${contextBadge}${stats ? ` | ${stats}` : ""}`);
-		}, frame, isRunning));
+		c.addChild(
+			animatedLine(
+				(_f, now) => {
+					const stats = formatProgressStats(theme, progress, true, {
+						running: isRunning,
+						terminal: !isRunning,
+						now,
+					});
+					return fit(
+						`${icon} ${theme.fg("toolTitle", theme.bold(r.agent))}${modelDisplay}${contextBadge}${stats ? ` | ${stats}` : ""}`,
+					);
+				},
+				frame,
+				isRunning,
+			),
+		);
 		c.addChild(new Spacer(1));
 		const taskMaxLen = Math.max(20, w - 8);
-		const taskPreview = expanded || r.task.length <= taskMaxLen
-			? r.task
-			: `${r.task.slice(0, taskMaxLen)}...`;
-		c.addChild(
-			new Text(fit(theme.fg("dim", `Task: ${taskPreview}`)), 0, 0),
-		);
+		const taskPreview = expanded || r.task.length <= taskMaxLen ? r.task : `${r.task.slice(0, taskMaxLen)}...`;
+		c.addChild(new Text(fit(theme.fg("dim", `Task: ${taskPreview}`)), 0, 0));
 		if (!isRunning && compactResultTerminalStatus(r)) {
 			c.addChild(new Text(fit(theme.fg(r.exitCode !== 0 ? "error" : "warning", resultStatusLine(r, output))), 0, 0));
 		}
@@ -1600,16 +1893,21 @@ export function renderSubagentResult(
 			if (r.progress.recentTools?.length) {
 				for (const t of r.progress.recentTools.slice(-3)) {
 					const maxArgsLen = Math.max(40, w - 24);
-					const argsPreview = expanded || t.args.length <= maxArgsLen
-						? t.args
-						: `${t.args.slice(0, maxArgsLen)}...`;
+					const argsPreview =
+						expanded || t.args.length <= maxArgsLen ? t.args : `${t.args.slice(0, maxArgsLen)}...`;
 					c.addChild(new Text(fit(theme.fg("dim", `${t.tool}: ${argsPreview}`)), 0, 0));
 				}
 			}
 			for (const line of (r.progress.recentOutput ?? []).slice(-5)) {
 				c.addChild(new Text(fit(theme.fg("dim", `  ${line}`)), 0, 0));
 			}
-			if (toolLine || liveStatusLine || r.progress.recentTools?.length || r.progress.recentOutput?.length || r.artifactPaths) {
+			if (
+				toolLine ||
+				liveStatusLine ||
+				r.progress.recentTools?.length ||
+				r.progress.recentOutput?.length ||
+				r.artifactPaths
+			) {
 				c.addChild(new Spacer(1));
 			}
 		}
@@ -1646,17 +1944,22 @@ export function renderSubagentResult(
 
 	if (!expanded) return renderMultiCompact(d, theme, frame);
 
-	const hasRunning = d.progress?.some((p) => p.status === "running") 
-		|| d.results.some((r) => r.progress?.status === "running")
-		|| workflowGraphHasStatus(d, ["running"]);
-	const ok = d.results.filter((r) => r.progress?.status === "completed" || (r.exitCode === 0 && r.progress?.status !== "running")).length;
-	const hasEmptyWithoutTarget = d.results.some((r) =>
-		r.exitCode === 0
-		&& r.progress?.status !== "running"
-		&& hasEmptyTextOutputWithoutOutputTarget(r.task, getSingleResultOutput(r)),
+	const hasRunning =
+		d.progress?.some((p) => p.status === "running") ||
+		d.results.some((r) => r.progress?.status === "running") ||
+		workflowGraphHasStatus(d, ["running"]);
+	const ok = d.results.filter(
+		(r) => r.progress?.status === "completed" || (r.exitCode === 0 && r.progress?.status !== "running"),
+	).length;
+	const hasEmptyWithoutTarget = d.results.some(
+		(r) =>
+			r.exitCode === 0 &&
+			r.progress?.status !== "running" &&
+			hasEmptyTextOutputWithoutOutputTarget(r.task, getSingleResultOutput(r)),
 	);
 	const hasWorkflowFailure = workflowGraphHasStatus(d, ["failed"]);
-	const hasWorkflowStop = d.results.some((r) => r.stopped && r.progress?.status !== "running") || workflowGraphHasStatus(d, ["stopped"]);
+	const hasWorkflowStop =
+		d.results.some((r) => r.stopped && r.progress?.status !== "running") || workflowGraphHasStatus(d, ["stopped"]);
 	const hasWorkflowPause = workflowGraphHasStatus(d, ["paused", "detached"]);
 	const hasWorkflowPending = workflowGraphHasStatus(d, ["pending"]);
 	const icon = hasRunning
@@ -1671,9 +1974,9 @@ export function renderSubagentResult(
 						? theme.fg("warning", "paused")
 						: hasWorkflowPending
 							? theme.fg("dim", "pending")
-					: ok === d.results.length
-						? theme.fg("success", "ok")
-						: theme.fg("error", "failed");
+							: ok === d.results.length
+								? theme.fg("success", "ok")
+								: theme.fg("error", "failed");
 
 	const totalSummary =
 		d.progressSummary ||
@@ -1684,9 +1987,7 @@ export function renderSubagentResult(
 					acc.toolCount += prog.toolCount;
 					acc.tokens += prog.tokens;
 					acc.durationMs =
-						d.mode === "chain"
-							? acc.durationMs + prog.durationMs
-							: Math.max(acc.durationMs, prog.durationMs);
+						d.mode === "chain" ? acc.durationMs + prog.durationMs : Math.max(acc.durationMs, prog.durationMs);
 				}
 				return acc;
 			},
@@ -1697,58 +1998,72 @@ export function renderSubagentResult(
 	const contextBadge = d.context === "fork" ? theme.fg("warning", " [fork]") : "";
 	const multiLabel = buildMultiProgressLabel(d, hasRunning);
 	const itemTitle = multiLabel.itemTitle;
-	
-	const chainVis = d.chainAgents?.length && !multiLabel.hasParallelInChain
-		? d.chainAgents
-				.map((agent, i) => {
-					const result = d.results[i];
-					const isFailed = result && result.exitCode !== 0 && result.progress?.status !== "running";
-					const isComplete = result && result.exitCode === 0 && result.progress?.status !== "running";
-					const isEmptyWithoutTarget = Boolean(result)
-						&& Boolean(isComplete)
-						&& hasEmptyTextOutputWithoutOutputTarget(result.task, getSingleResultOutput(result));
-					const isCurrent = i === (d.currentStepIndex ?? d.results.length);
-					const stepIcon = isFailed
-						? theme.fg("error", "failed")
-						: isEmptyWithoutTarget
-							? theme.fg("warning", "warning")
-							: isComplete
-								? theme.fg("success", "done")
-								: isCurrent && hasRunning
-									? theme.fg("warning", "running")
-									: theme.fg("dim", "pending");
-					return `${stepIcon} ${agent}`;
-				})
-				.join(theme.fg("dim", " → "))
-		: null;
+
+	const chainVis =
+		d.chainAgents?.length && !multiLabel.hasParallelInChain
+			? d.chainAgents
+					.map((agent, i) => {
+						const result = d.results[i];
+						const isFailed = result && result.exitCode !== 0 && result.progress?.status !== "running";
+						const isComplete = result && result.exitCode === 0 && result.progress?.status !== "running";
+						const isEmptyWithoutTarget =
+							Boolean(result) &&
+							Boolean(isComplete) &&
+							hasEmptyTextOutputWithoutOutputTarget(result.task, getSingleResultOutput(result));
+						const isCurrent = i === (d.currentStepIndex ?? d.results.length);
+						const stepIcon = isFailed
+							? theme.fg("error", "failed")
+							: isEmptyWithoutTarget
+								? theme.fg("warning", "warning")
+								: isComplete
+									? theme.fg("success", "done")
+									: isCurrent && hasRunning
+										? theme.fg("warning", "running")
+										: theme.fg("dim", "pending");
+						return `${stepIcon} ${agent}`;
+					})
+					.join(theme.fg("dim", " → "))
+			: null;
 
 	const w = getTermWidth() - 4;
-	const fit = (text: string) => expanded ? text : truncLine(text, w);
+	const fit = (text: string) => (expanded ? text : truncLine(text, w));
 	const c = new Container();
-	c.addChild(animatedLine((_f, now) => {
-		const durations = d.results
-			.map((result) => result.progress ?? result.progressSummary)
-			.filter((progress) => progress !== undefined)
-			.map((progress) => liveDurationMs(progress, progress.status === "running", now));
-		const durationMs = d.mode === "chain" ? durations.reduce((sum, value) => sum + value, 0) : Math.max(0, ...durations);
-		const summaryParts = [
-			totalSummary.toolCount || totalSummary.tokens || durationMs
-				? `${totalSummary.toolCount} tools, ${formatTokens(totalSummary.tokens)} tok, ${hasRunning ? "" : "ran for "}${formatDuration(durationMs)}`
-				: "",
-			formatTotalCostStat(d.totalCost),
-		].filter(Boolean);
-		const summaryStr = summaryParts.length ? ` | ${summaryParts.join(", ")}` : "";
-		return fit(`${icon} ${theme.fg("toolTitle", theme.bold(modeLabel))}${contextBadge} · ${multiLabel.headerLabel}${summaryStr}`);
-	}, frame, hasRunning));
+	c.addChild(
+		animatedLine(
+			(_f, now) => {
+				const durations = d.results
+					.map((result) => result.progress ?? result.progressSummary)
+					.filter((progress) => progress !== undefined)
+					.map((progress) => liveDurationMs(progress, progress.status === "running", now));
+				const durationMs =
+					d.mode === "chain" ? durations.reduce((sum, value) => sum + value, 0) : Math.max(0, ...durations);
+				const summaryParts = [
+					totalSummary.toolCount || totalSummary.tokens || durationMs
+						? `${totalSummary.toolCount} tools, ${formatTokens(totalSummary.tokens)} tok, ${hasRunning ? "" : "ran for "}${formatDuration(durationMs)}`
+						: "",
+					formatTotalCostStat(d.totalCost),
+				].filter(Boolean);
+				const summaryStr = summaryParts.length ? ` | ${summaryParts.join(", ")}` : "";
+				return fit(
+					`${icon} ${theme.fg("toolTitle", theme.bold(modeLabel))}${contextBadge} · ${multiLabel.headerLabel}${summaryStr}`,
+				);
+			},
+			frame,
+			hasRunning,
+		),
+	);
 	if (chainVis) {
 		c.addChild(new Text(fit(`  ${chainVis}`), 0, 0));
 	}
 
 	const chainEntries = buildChainRenderEntries(d, multiLabel);
 	const fallbackEntries = compactForegroundEntries(d)
-		.filter((entry) => !multiLabel.showActiveGroupOnly
-			|| entry.flatIndex === undefined
-			|| (entry.flatIndex >= multiLabel.groupStartIndex && entry.flatIndex < multiLabel.groupEndIndex))
+		.filter(
+			(entry) =>
+				!multiLabel.showActiveGroupOnly ||
+				entry.flatIndex === undefined ||
+				(entry.flatIndex >= multiLabel.groupStartIndex && entry.flatIndex < multiLabel.groupEndIndex),
+		)
 		.map((entry, rowIndex): ChainRenderEntry => {
 			if (entry.flatIndex === undefined) {
 				return {
@@ -1768,11 +2083,12 @@ export function renderSubagentResult(
 				kind: "result",
 				resultIndex: entry.flatIndex,
 				rowNumber,
-				agentName: result?.agent
-					?? entry.node?.label
-					?? d.chainChildren?.[entry.flatIndex]?.description
-					?? d.chainAgents?.[entry.flatIndex]
-					?? `step-${rowNumber}`,
+				agentName:
+					result?.agent ??
+					entry.node?.label ??
+					d.chainChildren?.[entry.flatIndex]?.description ??
+					d.chainAgents?.[entry.flatIndex] ??
+					`step-${rowNumber}`,
 				status: entry.node?.status,
 				error: entry.node?.error,
 			};
@@ -1785,7 +2101,9 @@ export function renderSubagentResult(
 		if (entry.kind === "placeholder") {
 			const statusLabel = widgetStepStatus(entry.status as AsyncJobStep["status"], theme);
 			c.addChild(new Text(fit(`  ${statusLabel} ${entry.stepLabel}: ${theme.bold(entry.agentName)}`), 0, 0));
-			c.addChild(new Text(theme.fg(entry.status === "failed" ? "error" : "dim", `    status: ${entry.status}`), 0, 0));
+			c.addChild(
+				new Text(theme.fg(entry.status === "failed" ? "error" : "dim", `    status: ${entry.status}`), 0, 0),
+			);
 			if (entry.error) c.addChild(new Text(theme.fg("error", `    error: ${entry.error}`), 0, 0));
 			c.addChild(new Spacer(1));
 			continue;
@@ -1798,15 +2116,18 @@ export function renderSubagentResult(
 		if (!r) {
 			const rowLabel = chainEntries ? resultRowLabel(d, multiLabel, i, rowNumber) : `${itemTitle} ${rowNumber}`;
 			const status = entry.status ?? "pending";
-			c.addChild(new Text(fit(theme.fg(status === "failed" ? "error" : "dim", `  ${rowLabel}: ${agentName}`)), 0, 0));
+			c.addChild(
+				new Text(fit(theme.fg(status === "failed" ? "error" : "dim", `  ${rowLabel}: ${agentName}`)), 0, 0),
+			);
 			c.addChild(new Text(theme.fg(status === "failed" ? "error" : "dim", `    status: ${status}`), 0, 0));
 			if (entry.error) c.addChild(new Text(theme.fg("error", `    error: ${entry.error}`), 0, 0));
 			c.addChild(new Spacer(1));
 			continue;
 		}
 
-		const progressFromArray = d.progress?.find((p) => p.index === i) 
-			|| d.progress?.find((p) => p.agent === r.agent && p.status === "running");
+		const progressFromArray =
+			d.progress?.find((p) => p.index === i) ||
+			d.progress?.find((p) => p.agent === r.agent && p.status === "running");
 		const rProg = r.progress || progressFromArray || r.progressSummary;
 		const rRunning = rProg?.status === "running";
 		const stepNumber = typeof rProg?.index === "number" ? rProg.index + 1 : i + 1;
@@ -1819,23 +2140,40 @@ export function renderSubagentResult(
 				: hasEmptyTextOutputWithoutOutputTarget(r.task, resultOutput)
 					? theme.fg("warning", "warning")
 					: theme.fg("success", "done");
-		const modelDisplay = modelThinkingBadge(theme, r.model, r.thinking ?? (rProg && "thinking" in rProg ? rProg.thinking : undefined), r.modelSelection ?? (rProg && "modelSelection" in rProg ? rProg.modelSelection : undefined));
+		const modelDisplay = modelThinkingBadge(
+			theme,
+			r.model,
+			r.thinking ?? (rProg && "thinking" in rProg ? rProg.thinking : undefined),
+			r.modelSelection ?? (rProg && "modelSelection" in rProg ? rProg.modelSelection : undefined),
+		);
 		const stepLabel = resultRowLabel(d, multiLabel, i, stepNumber);
 		const toolCallLines = getToolCallLines(r, expanded);
-		c.addChild(animatedLine((_f, now) => {
-			const stats = formatProgressStats(theme, rProg, true, { running: rRunning, terminal: !rRunning, now });
-			return fit(rRunning
-				? `${statusIcon} ${stepLabel}: ${theme.bold(theme.fg("warning", r.agent))}${modelDisplay}${stats ? ` | ${stats}` : ""}`
-				: `${statusIcon} ${stepLabel}: ${theme.bold(r.agent)}${modelDisplay}${stats ? ` | ${stats}` : ""}`);
-		}, frame, rRunning));
+		c.addChild(
+			animatedLine(
+				(_f, now) => {
+					const stats = formatProgressStats(theme, rProg, true, { running: rRunning, terminal: !rRunning, now });
+					return fit(
+						rRunning
+							? `${statusIcon} ${stepLabel}: ${theme.bold(theme.fg("warning", r.agent))}${modelDisplay}${stats ? ` | ${stats}` : ""}`
+							: `${statusIcon} ${stepLabel}: ${theme.bold(r.agent)}${modelDisplay}${stats ? ` | ${stats}` : ""}`,
+					);
+				},
+				frame,
+				rRunning,
+			),
+		);
 
 		const taskMaxLen = Math.max(20, w - 12);
-		const taskPreview = expanded || r.task.length <= taskMaxLen
-			? r.task
-			: `${r.task.slice(0, taskMaxLen)}...`;
+		const taskPreview = expanded || r.task.length <= taskMaxLen ? r.task : `${r.task.slice(0, taskMaxLen)}...`;
 		c.addChild(new Text(fit(theme.fg("dim", `    task: ${taskPreview}`)), 0, 0));
 		if (!rRunning && compactResultTerminalStatus(r)) {
-			c.addChild(new Text(fit(theme.fg(r.exitCode !== 0 ? "error" : "warning", `    ${resultStatusLine(r, resultOutput)}`)), 0, 0));
+			c.addChild(
+				new Text(
+					fit(theme.fg(r.exitCode !== 0 ? "error" : "warning", `    ${resultStatusLine(r, resultOutput)}`)),
+					0,
+					0,
+				),
+			);
 		}
 
 		if (r.skills?.length) {
@@ -1863,14 +2201,15 @@ export function renderSubagentResult(
 			}
 			c.addChild(new Text(fit(theme.fg("accent", `    ${liveDetailHintText()}`)), 0, 0));
 			if (r.artifactPaths) {
-				c.addChild(new Text(fit(theme.fg("dim", `    artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0));
+				c.addChild(
+					new Text(fit(theme.fg("dim", `    artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0),
+				);
 			}
 			if (rProg.recentTools?.length) {
 				for (const t of rProg.recentTools.slice(-3)) {
 					const maxArgsLen = Math.max(40, w - 30);
-					const argsPreview = expanded || t.args.length <= maxArgsLen
-						? t.args
-						: `${t.args.slice(0, maxArgsLen)}...`;
+					const argsPreview =
+						expanded || t.args.length <= maxArgsLen ? t.args : `${t.args.slice(0, maxArgsLen)}...`;
 					c.addChild(new Text(fit(theme.fg("dim", `      ${t.tool}: ${argsPreview}`)), 0, 0));
 				}
 			}

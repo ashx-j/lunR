@@ -87,12 +87,17 @@ export function createChildRun(attempt: AttemptState, resolve: (code: number) =>
 		activeLongRunningNotified: false,
 	};
 	const run = {
-		attempt, proc, jsonlWriter, resolve,
+		attempt,
+		proc,
+		jsonlWriter,
+		resolve,
 		mutatingFailures: createMutatingFailureState(),
 		decodeChildEvent: createChildEventDecoder(),
 		...flags,
 	};
-	proc.once("spawn", () => { run.spawned = true; });
+	proc.once("spawn", () => {
+		run.spawned = true;
+	});
 	return run;
 }
 
@@ -130,7 +135,15 @@ export function signalChild(run: ChildRun, signal: NodeJS.Signals): boolean {
 	if (!sent && !run.childExited && !run.processClosed && !run.settled && !run.detached) {
 		recordProcessError(run, `Subagent ${signal} could not be delivered; child exit is not confirmed.`);
 	}
-	if (signal === "SIGKILL" && !run.childExited && !run.processClosed && !run.settled && !run.detached && !run.terminationCheckTimer && !run.terminationUnconfirmedReported) {
+	if (
+		signal === "SIGKILL" &&
+		!run.childExited &&
+		!run.processClosed &&
+		!run.settled &&
+		!run.detached &&
+		!run.terminationCheckTimer &&
+		!run.terminationUnconfirmedReported
+	) {
 		run.terminationCheckTimer = setTimeout(() => {
 			run.terminationCheckTimer = undefined;
 			if (run.childExited || run.processClosed || run.settled || run.detached) return;
@@ -235,7 +248,9 @@ export function startFinalDrain(run: ChildRun): void {
 		const termSent = signalChild(run, "SIGTERM");
 		run.forcedTerminationSignal = termSent || run.forcedTerminationSignal;
 		if (!run.cleanTerminalAssistantStopReceived && !run.agentSettledReceived && !run.assistantError) {
-			result.error = result.error ?? `Subagent process did not exit within ${FINAL_STOP_GRACE_MS}ms after its terminal event. Forcing termination.`;
+			result.error =
+				result.error ??
+				`Subagent process did not exit within ${FINAL_STOP_GRACE_MS}ms after its terminal event. Forcing termination.`;
 		}
 		run.finalHardKillTimer = setTimeout(() => {
 			if (run.settled || run.processClosed || run.detached) return;
@@ -247,7 +262,14 @@ export function startFinalDrain(run: ChildRun): void {
 }
 
 export function armWatchdogTail(run: ChildRun): void {
-	if ((!run.cleanTerminalAssistantStopReceived && !run.agentSettledReceived) || run.watchdogTailTimer || run.settled || run.processClosed || run.detached) return;
+	if (
+		(!run.cleanTerminalAssistantStopReceived && !run.agentSettledReceived) ||
+		run.watchdogTailTimer ||
+		run.settled ||
+		run.processClosed ||
+		run.detached
+	)
+		return;
 	run.watchdogTailTimer = setTimeout(() => {
 		run.watchdogTailTimer = undefined;
 		updateChildWatchdogState(run, {
@@ -318,6 +340,9 @@ export function fireUpdate(run: ChildRun): void {
 	const { options, progress, result, startTime } = run.attempt;
 	if (!options.onUpdate || run.processClosed) return;
 	progress.durationMs = Date.now() - startTime;
-	const output = (result.timedOut || result.turnBudgetExceeded) && result.finalOutput ? result.finalOutput : getFinalOutput(result.messages);
+	const output =
+		(result.timedOut || result.turnBudgetExceeded) && result.finalOutput
+			? result.finalOutput
+			: getFinalOutput(result.messages);
 	emitUpdateSnapshot(run, output || "(running...)");
 }

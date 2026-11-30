@@ -23,202 +23,202 @@ export type SyntheticDotChecker = (uri: string) => boolean;
 const MAX_TRACKED_DOCUMENTS = 100;
 
 interface TrackedDocument {
-  uri: string;
-  languageId: string;
-  version: number;
-  /** The client that got didOpen. A restarted server is a new client that has not seen the document. */
-  client: LspClient;
+	uri: string;
+	languageId: string;
+	version: number;
+	/** The client that got didOpen. A restarted server is a new client that has not seen the document. */
+	client: LspClient;
 }
 
 export class FileSync {
-  /** LRU map: most-recently-used documents are at the end (Map preserves insertion order) */
-  private tracked: Map<string, TrackedDocument> = new Map();
-  private treeSitter: TreeSitterManager | null = null;
-  private workspaceIndex: WorkspaceIndex | null = null;
-  private isSyntheticDotActive: SyntheticDotChecker = () => false;
-  private maxTracked: number;
-  private manager: LspManager;
+	/** LRU map: most-recently-used documents are at the end (Map preserves insertion order) */
+	private tracked: Map<string, TrackedDocument> = new Map();
+	private treeSitter: TreeSitterManager | null = null;
+	private workspaceIndex: WorkspaceIndex | null = null;
+	private isSyntheticDotActive: SyntheticDotChecker = () => false;
+	private maxTracked: number;
+	private manager: LspManager;
 
-  constructor(manager: LspManager, maxTracked?: number) {
-    this.manager = manager;
-    this.maxTracked = maxTracked ?? MAX_TRACKED_DOCUMENTS;
-  }
+	constructor(manager: LspManager, maxTracked?: number) {
+		this.manager = manager;
+		this.maxTracked = maxTracked ?? MAX_TRACKED_DOCUMENTS;
+	}
 
-  /** Set the synthetic dot checker to coordinate with the completions tool */
-  setSyntheticDotChecker(checker: SyntheticDotChecker): void {
-    this.isSyntheticDotActive = checker;
-  }
+	/** Set the synthetic dot checker to coordinate with the completions tool */
+	setSyntheticDotChecker(checker: SyntheticDotChecker): void {
+		this.isSyntheticDotActive = checker;
+	}
 
-  /** Set the tree-sitter manager for cache invalidation */
-  setTreeSitter(treeSitter: TreeSitterManager, workspaceIndex?: WorkspaceIndex): void {
-    this.treeSitter = treeSitter;
-    this.workspaceIndex = workspaceIndex ?? null;
-  }
+	/** Set the tree-sitter manager for cache invalidation */
+	setTreeSitter(treeSitter: TreeSitterManager, workspaceIndex?: WorkspaceIndex): void {
+		this.treeSitter = treeSitter;
+		this.workspaceIndex = workspaceIndex ?? null;
+	}
 
-  /**
-   * Touch a URI in the LRU — moves it to the end (most-recently-used position).
-   * If the map exceeds maxTracked, evicts the oldest entry and sends didClose.
-   */
-  private touchAndEvict(uri: string): void {
-    const doc = this.tracked.get(uri);
-    if (doc) {
-      // Move to end by deleting and re-inserting
-      this.tracked.delete(uri);
-      this.tracked.set(uri, doc);
-    }
+	/**
+	 * Touch a URI in the LRU — moves it to the end (most-recently-used position).
+	 * If the map exceeds maxTracked, evicts the oldest entry and sends didClose.
+	 */
+	private touchAndEvict(uri: string): void {
+		const doc = this.tracked.get(uri);
+		if (doc) {
+			// Move to end by deleting and re-inserting
+			this.tracked.delete(uri);
+			this.tracked.set(uri, doc);
+		}
 
-    // Evict oldest if over capacity
-    while (this.tracked.size > this.maxTracked) {
-      const oldest = this.tracked.entries().next();
-      if (oldest.done) break;
-      const [evictUri, evictDoc] = oldest.value;
-      this.tracked.delete(evictUri);
+		// Evict oldest if over capacity
+		while (this.tracked.size > this.maxTracked) {
+			const oldest = this.tracked.entries().next();
+			if (oldest.done) break;
+			const [evictUri, evictDoc] = oldest.value;
+			this.tracked.delete(evictUri);
 
-      // Send didClose to the server that has it open, unless that server has since been replaced
-      if (this.manager.getRunningClient(evictDoc.languageId) === evictDoc.client) {
-        evictDoc.client.didClose(evictUri);
-      }
-    }
-  }
+			// Send didClose to the server that has it open, unless that server has since been replaced
+			if (this.manager.getRunningClient(evictDoc.languageId) === evictDoc.client) {
+				evictDoc.client.didClose(evictUri);
+			}
+		}
+	}
 
-  /**
-   * Handle a file being read — sends didOpen if not yet tracked.
-   * Called from tool_result handler for the `read` tool.
-   */
-  async handleFileRead(filePath: string): Promise<void> {
-    const absPath = this.manager.resolvePath(filePath);
-    const uri = this.manager.getFileUri(absPath);
+	/**
+	 * Handle a file being read — sends didOpen if not yet tracked.
+	 * Called from tool_result handler for the `read` tool.
+	 */
+	async handleFileRead(filePath: string): Promise<void> {
+		const absPath = this.manager.resolvePath(filePath);
+		const uri = this.manager.getFileUri(absPath);
 
-    const languageId = this.manager.getLanguageId(absPath);
-    if (!languageId) return;
+		const languageId = this.manager.getLanguageId(absPath);
+		if (!languageId) return;
 
-    // Only sync if we have a client already running for this language (don't start one just for a read)
-    const client = this.manager.getRunningClient(languageId);
-    const existing = this.tracked.get(uri);
-    // Already open on this server? Just touch it for LRU freshness.
-    if (existing && (!client || existing.client === client)) {
-      this.touchAndEvict(uri);
-      return;
-    }
-    if (!client) return;
+		// Only sync if we have a client already running for this language (don't start one just for a read)
+		const client = this.manager.getRunningClient(languageId);
+		const existing = this.tracked.get(uri);
+		// Already open on this server? Just touch it for LRU freshness.
+		if (existing && (!client || existing.client === client)) {
+			this.touchAndEvict(uri);
+			return;
+		}
+		if (!client) return;
 
-    try {
-      const content = await readFile(absPath, "utf-8");
-      this.open(uri, languageId, client, content, existing);
-      this.touchAndEvict(uri);
-    } catch {
-      // File might not exist or be unreadable — ignore
-    }
-  }
+		try {
+			const content = await readFile(absPath, "utf-8");
+			this.open(uri, languageId, client, content, existing);
+			this.touchAndEvict(uri);
+		} catch {
+			// File might not exist or be unreadable — ignore
+		}
+	}
 
-  /**
-   * Handle a file being written/edited — sends didOpen or didChange.
-   * Called from tool_result handler for `write` and `edit` tools.
-   */
-  async handleFileWrite(filePath: string): Promise<void> {
-    const absPath = this.manager.resolvePath(filePath);
-    const uri = this.manager.getFileUri(absPath);
-    const languageId = this.manager.getLanguageId(absPath);
+	/**
+	 * Handle a file being written/edited — sends didOpen or didChange.
+	 * Called from tool_result handler for `write` and `edit` tools.
+	 */
+	async handleFileWrite(filePath: string): Promise<void> {
+		const absPath = this.manager.resolvePath(filePath);
+		const uri = this.manager.getFileUri(absPath);
+		const languageId = this.manager.getLanguageId(absPath);
 
-    // Invalidate tree-sitter cache and re-index
-    if (this.treeSitter) {
-      this.treeSitter.invalidate(absPath);
-      if (this.workspaceIndex) {
-        // Re-index in the background (don't block the write)
-        this.workspaceIndex.indexFile(absPath).catch(() => {});
-      }
-    }
+		// Invalidate tree-sitter cache and re-index
+		if (this.treeSitter) {
+			this.treeSitter.invalidate(absPath);
+			if (this.workspaceIndex) {
+				// Re-index in the background (don't block the write)
+				this.workspaceIndex.indexFile(absPath).catch(() => {});
+			}
+		}
 
-    if (!languageId) return;
+		if (!languageId) return;
 
-    // If a synthetic dot operation is in progress for this URI, defer the
-    // didChange to avoid version conflicts. The completions tool will revert
-    // the document to the correct content when it's done.
-    if (this.isSyntheticDotActive(uri)) {
-      // Schedule a retry after the synthetic dot window (200ms should be enough
-      // for the 100ms settle delay + completion request + revert)
-      setTimeout(() => {
-        // Re-check: if still active, skip — another retry would be needed
-        if (!this.isSyntheticDotActive(uri)) {
-          this.handleFileWrite(filePath).catch(() => {});
-        }
-      }, 200);
-      return;
-    }
+		// If a synthetic dot operation is in progress for this URI, defer the
+		// didChange to avoid version conflicts. The completions tool will revert
+		// the document to the correct content when it's done.
+		if (this.isSyntheticDotActive(uri)) {
+			// Schedule a retry after the synthetic dot window (200ms should be enough
+			// for the 100ms settle delay + completion request + revert)
+			setTimeout(() => {
+				// Re-check: if still active, skip — another retry would be needed
+				if (!this.isSyntheticDotActive(uri)) {
+					this.handleFileWrite(filePath).catch(() => {});
+				}
+			}, 200);
+			return;
+		}
 
-    // Get client (start server lazily if configured)
-    const client = await this.manager.getClientForFile(absPath).catch(() => null);
-    if (!client) return;
+		// Get client (start server lazily if configured)
+		const client = await this.manager.getClientForFile(absPath).catch(() => null);
+		if (!client) return;
 
-    try {
-      const content = await readFile(absPath, "utf-8");
-      const existing = this.tracked.get(uri);
+		try {
+			const content = await readFile(absPath, "utf-8");
+			const existing = this.tracked.get(uri);
 
-      if (existing && existing.client === client) {
-        // Already open — send didChange with incremented version
-        existing.version++;
-        client.didChange(uri, existing.version, content);
-      } else {
-        // First time, or the server restarted since its didOpen — send didOpen
-        this.open(uri, languageId, client, content, existing);
-      }
-      this.touchAndEvict(uri);
-    } catch {
-      // File might not exist or be unreadable — ignore
-    }
-  }
+			if (existing && existing.client === client) {
+				// Already open — send didChange with incremented version
+				existing.version++;
+				client.didChange(uri, existing.version, content);
+			} else {
+				// First time, or the server restarted since its didOpen — send didOpen
+				this.open(uri, languageId, client, content, existing);
+			}
+			this.touchAndEvict(uri);
+		} catch {
+			// File might not exist or be unreadable — ignore
+		}
+	}
 
-  /**
-   * Opens every tracked document on the running server of its language when that server is not
-   * the one that got its didOpen (a restart). Called when a server becomes ready.
-   */
-  async reopen(): Promise<void> {
-    for (const doc of [...this.tracked.values()]) {
-      const client = this.manager.getRunningClient(doc.languageId);
-      if (!client || client === doc.client) continue;
-      try {
-        const content = await readFile(fileURLToPath(doc.uri), "utf-8");
-        if (this.tracked.get(doc.uri) === doc) this.open(doc.uri, doc.languageId, client, content, doc);
-      } catch {
-        // Deleted since it was opened: the next write opens it again
-      }
-    }
-  }
+	/**
+	 * Opens every tracked document on the running server of its language when that server is not
+	 * the one that got its didOpen (a restart). Called when a server becomes ready.
+	 */
+	async reopen(): Promise<void> {
+		for (const doc of [...this.tracked.values()]) {
+			const client = this.manager.getRunningClient(doc.languageId);
+			if (!client || client === doc.client) continue;
+			try {
+				const content = await readFile(fileURLToPath(doc.uri), "utf-8");
+				if (this.tracked.get(doc.uri) === doc) this.open(doc.uri, doc.languageId, client, content, doc);
+			} catch {
+				// Deleted since it was opened: the next write opens it again
+			}
+		}
+	}
 
-  /**
-   * Sends didOpen and tracks the document. A document known from a replaced server keeps
-   * counting its version, so callers holding the old version see it move forward.
-   */
-  private open(uri: string, languageId: string, client: LspClient, content: string, known?: TrackedDocument): void {
-    const doc: TrackedDocument = { uri, languageId, client, version: known ? known.version + 1 : 1 };
-    this.tracked.set(uri, doc);
-    client.didOpen(uri, languageId, doc.version, content);
-  }
+	/**
+	 * Sends didOpen and tracks the document. A document known from a replaced server keeps
+	 * counting its version, so callers holding the old version see it move forward.
+	 */
+	private open(uri: string, languageId: string, client: LspClient, content: string, known?: TrackedDocument): void {
+		const doc: TrackedDocument = { uri, languageId, client, version: known ? known.version + 1 : 1 };
+		this.tracked.set(uri, doc);
+		client.didOpen(uri, languageId, doc.version, content);
+	}
 
-  /**
-   * Get the current tracked version for a URI, or null if not tracked.
-   * Used by tools that need to send temporary didChange notifications
-   * while keeping versions in sync.
-   */
-  getTrackedVersion(uri: string): number | null {
-    const doc = this.tracked.get(uri);
-    return doc ? doc.version : null;
-  }
+	/**
+	 * Get the current tracked version for a URI, or null if not tracked.
+	 * Used by tools that need to send temporary didChange notifications
+	 * while keeping versions in sync.
+	 */
+	getTrackedVersion(uri: string): number | null {
+		const doc = this.tracked.get(uri);
+		return doc ? doc.version : null;
+	}
 
-  /**
-   * Update the tracked version for a URI after external didChange calls.
-   * This keeps FileSync in sync when other code (e.g., completions tool)
-   * sends didChange notifications directly to the LSP client.
-   */
-  setTrackedVersion(uri: string, version: number): void {
-    const doc = this.tracked.get(uri);
-    if (doc) {
-      doc.version = version;
-    }
-  }
+	/**
+	 * Update the tracked version for a URI after external didChange calls.
+	 * This keeps FileSync in sync when other code (e.g., completions tool)
+	 * sends didChange notifications directly to the LSP client.
+	 */
+	setTrackedVersion(uri: string, version: number): void {
+		const doc = this.tracked.get(uri);
+		if (doc) {
+			doc.version = version;
+		}
+	}
 
-  /** Get the number of tracked documents */
-  get trackedCount(): number {
-    return this.tracked.size;
-  }
+	/** Get the number of tracked documents */
+	get trackedCount(): number {
+		return this.tracked.size;
+	}
 }

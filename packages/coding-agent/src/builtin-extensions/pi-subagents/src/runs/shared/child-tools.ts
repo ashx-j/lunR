@@ -29,12 +29,7 @@ export const PARENT_OWNED_CHILD_TOOLS = [
 ] as const;
 
 /** Mutating coding tools omitted from the read-only child registry. */
-export const READ_ONLY_EXCLUDED_CHILD_TOOLS = [
-	"edit",
-	"write",
-	"code_rewrite",
-	"lsp_rename",
-] as const;
+export const READ_ONLY_EXCLUDED_CHILD_TOOLS = ["edit", "write", "code_rewrite", "lsp_rename"] as const;
 
 const PARENT_OWNED_SET = new Set<string>(PARENT_OWNED_CHILD_TOOLS);
 const READ_ONLY_SET = new Set<string>(READ_ONLY_EXCLUDED_CHILD_TOOLS);

@@ -53,14 +53,38 @@ function renderOutputSection(
 	if (options.expanded || lines.length <= PREVIEW_LINES) {
 		box.addChild(new Text(theme.fg("toolOutput", value), 0, 0));
 		if (meta.truncated) {
-			box.addChild(new Text(theme.fg("warning", `\n... (stored preview capped, ${Math.max(0, meta.totalChars - value.length)} more chars hidden)`), 0, 0));
+			box.addChild(
+				new Text(
+					theme.fg(
+						"warning",
+						`\n... (stored preview capped, ${Math.max(0, meta.totalChars - value.length)} more chars hidden)`,
+					),
+					0,
+					0,
+				),
+			);
 		}
 		return;
 	}
 	box.addChild(new Text(theme.fg("toolOutput", lines.slice(0, PREVIEW_LINES).join("\n")), 0, 0));
-	box.addChild(new Text(theme.fg("warning", `\n... (${lines.length - PREVIEW_LINES} more lines hidden — Ctrl+O to expand)`), 0, 0));
+	box.addChild(
+		new Text(
+			theme.fg("warning", `\n... (${lines.length - PREVIEW_LINES} more lines hidden — Ctrl+O to expand)`),
+			0,
+			0,
+		),
+	);
 	if (meta.truncated) {
-		box.addChild(new Text(theme.fg("warning", `\n... (stored preview capped, ${Math.max(0, meta.totalChars - value.length)} more chars hidden)`), 0, 0));
+		box.addChild(
+			new Text(
+				theme.fg(
+					"warning",
+					`\n... (stored preview capped, ${Math.max(0, meta.totalChars - value.length)} more chars hidden)`,
+				),
+				0,
+				0,
+			),
+		);
 	}
 }
 
@@ -78,7 +102,13 @@ export function renderDeterministicResult(message: DeterministicMessage, options
 	const icon = theme.fg(failed ? "error" : "success", failed ? "fail" : "ok");
 	const status = failed ? "failed" : "succeeded";
 	const title = formatDeterministicExecution(details.execution, details.resolvedScriptPath);
-	box.addChild(new Text(`${icon} ${theme.fg("toolTitle", theme.bold("deterministic"))} | ${status} · exit ${details.exitCode} · ${formatDuration(details.durationMs)}`, 0, 0));
+	box.addChild(
+		new Text(
+			`${icon} ${theme.fg("toolTitle", theme.bold("deterministic"))} | ${status} · exit ${details.exitCode} · ${formatDuration(details.durationMs)}`,
+			0,
+			0,
+		),
+	);
 	box.addChild(new Spacer(1));
 	box.addChild(new Text(theme.fg("dim", `command: ${title}`), 0, 0));
 	if (details.resolvedScriptPath) {
@@ -93,17 +123,31 @@ export function renderDeterministicResult(message: DeterministicMessage, options
 	}
 	box.addChild(new Text(theme.fg("dim", `nonInteractive: ${details.nonInteractive ? "true" : "false"}`), 0, 0));
 	box.addChild(new Spacer(1));
-	renderOutputSection(box, "stdout", details.stdout, {
-		totalChars: details.stdoutTotalChars,
-		totalLines: details.stdoutTotalLines,
-		truncated: details.stdoutTruncated,
-	}, options, theme);
+	renderOutputSection(
+		box,
+		"stdout",
+		details.stdout,
+		{
+			totalChars: details.stdoutTotalChars,
+			totalLines: details.stdoutTotalLines,
+			truncated: details.stdoutTruncated,
+		},
+		options,
+		theme,
+	);
 	box.addChild(new Spacer(1));
-	renderOutputSection(box, "stderr", details.stderr, {
-		totalChars: details.stderrTotalChars,
-		totalLines: details.stderrTotalLines,
-		truncated: details.stderrTruncated,
-	}, options, theme);
+	renderOutputSection(
+		box,
+		"stderr",
+		details.stderr,
+		{
+			totalChars: details.stderrTotalChars,
+			totalLines: details.stderrTotalLines,
+			truncated: details.stderrTruncated,
+		},
+		options,
+		theme,
+	);
 	container.addChild(box);
 	return container;
 }
@@ -124,7 +168,13 @@ export function renderDeterministicCompletion(
 	const failed = details.status === "failed";
 	const box = new Box(1, 1, (text: string) => theme.bg(failed ? "toolPendingBg" : "toolSuccessBg", text));
 	const icon = theme.fg(failed ? "error" : "success", failed ? "fail" : "ok");
-	box.addChild(new Text(`${icon} ${theme.fg("toolTitle", theme.bold("deterministic complete"))} | ${details.status} · exit ${details.exitCode}`, 0, 0));
+	box.addChild(
+		new Text(
+			`${icon} ${theme.fg("toolTitle", theme.bold("deterministic complete"))} | ${details.status} · exit ${details.exitCode}`,
+			0,
+			0,
+		),
+	);
 	box.addChild(new Spacer(1));
 	box.addChild(new Text(theme.fg("dim", `prompt: ${details.promptName}`), 0, 0));
 	box.addChild(new Text(theme.fg("dim", "model handoff: skipped"), 0, 0));

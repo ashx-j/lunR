@@ -24,10 +24,7 @@ export async function readBoundedBody(
 				break;
 			}
 			size += value.byteLength;
-			if (size > maxBytes)
-				throw new Error(
-					`Response too large (limit ${maxBytes / 1024 / 1024}MiB)`,
-				);
+			if (size > maxBytes) throw new Error(`Response too large (limit ${maxBytes / 1024 / 1024}MiB)`);
 			chunks.push(value);
 		}
 		const body = new Uint8Array(size);

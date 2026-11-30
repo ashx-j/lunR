@@ -5,7 +5,22 @@ import type { MainWatchdogRuntime } from "../../watchdog/runtime.ts";
 import type { ModelScopeConfig } from "../shared/model-scope.ts";
 import type { ChainStep, Materialized, MaterializedChainStep } from "../../shared/settings.ts";
 import type { IntercomBridgeState } from "../../intercom/intercom-bridge.ts";
-import type { AcceptanceInput, ToolBudgetConfig, TurnBudgetConfig, ControlConfig, MaxOutputConfig, SubagentState, ExtensionConfig, Details, ChildRuntimeConfig, ArtifactConfig, ResolvedControlConfig, NestedRouteInfo, ResolvedTurnBudget, ResolvedToolBudget } from "../../shared/types.ts";
+import type {
+	AcceptanceInput,
+	ToolBudgetConfig,
+	TurnBudgetConfig,
+	ControlConfig,
+	MaxOutputConfig,
+	SubagentState,
+	ExtensionConfig,
+	Details,
+	ChildRuntimeConfig,
+	ArtifactConfig,
+	ResolvedControlConfig,
+	NestedRouteInfo,
+	ResolvedTurnBudget,
+	ResolvedToolBudget,
+} from "../../shared/types.ts";
 
 export interface TaskParam {
 	agent?: string;
@@ -93,7 +108,11 @@ export interface ExecutorDeps {
 
 export type ForkSessionFileForTask = (agentName: string, idx?: number, modelOverride?: string) => string | undefined;
 
-export type ForkThinkingOverrideForTask = (agentName: string, idx?: number, modelOverride?: string) => ChildRuntimeConfig["thinking"] | undefined;
+export type ForkThinkingOverrideForTask = (
+	agentName: string,
+	idx?: number,
+	modelOverride?: string,
+) => ChildRuntimeConfig["thinking"] | undefined;
 
 export interface ExecutionContextData {
 	params: MaterializedParams;

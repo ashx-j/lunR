@@ -6,11 +6,7 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
 import { formatDuration, shortenPath } from "../../shared/formatters.ts";
 import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
-import {
-	TEMP_ROOT_DIR,
-	type Details,
-	type ExtensionConfig,
-} from "../../shared/types.ts";
+import { TEMP_ROOT_DIR, type Details, type ExtensionConfig } from "../../shared/types.ts";
 import type { SubagentParamsLike } from "../foreground/subagent-executor.ts";
 import { validateExecutionAcceptance } from "../shared/acceptance.ts";
 
@@ -21,7 +17,7 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647;
 const DEFAULT_MAX_LATENESS_MS = 5 * 60 * 1000;
 const DEFAULT_MAX_PENDING = 20;
 
-export type ScheduledRunAction = typeof SCHEDULED_RUN_ACTIONS[number];
+export type ScheduledRunAction = (typeof SCHEDULED_RUN_ACTIONS)[number];
 export type ScheduledRunState = "scheduled" | "running" | "fired" | "canceled" | "missed" | "failed";
 
 type ScheduledRunJob = {
@@ -70,7 +66,10 @@ export function scheduledRunsEnabled(config: ExtensionConfig): boolean {
 }
 
 export function scheduledRunStorePath(cwd: string, sessionId: string, root = SCHEDULED_RUNS_DIR): string {
-	const digest = createHash("sha256").update(`${path.resolve(cwd)}\0${sessionId}`).digest("hex").slice(0, 20);
+	const digest = createHash("sha256")
+		.update(`${path.resolve(cwd)}\0${sessionId}`)
+		.digest("hex")
+		.slice(0, 20);
 	return path.join(root, `${digest}.json`);
 }
 
@@ -79,15 +78,22 @@ export function parseScheduledRunTime(schedule: string, now = Date.now()): numbe
 	const relative = trimmed.match(/^\+(\d+)(s|m|h|d)$/);
 	if (relative) {
 		const amount = Number(relative[1]);
-		if (!Number.isSafeInteger(amount) || amount < 1) throw new Error(`Invalid schedule "${schedule}". Relative schedules must be positive, such as "+10m".`);
+		if (!Number.isSafeInteger(amount) || amount < 1)
+			throw new Error(`Invalid schedule "${schedule}". Relative schedules must be positive, such as "+10m".`);
 		const unitMs = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[relative[2] as "s" | "m" | "h" | "d"];
 		const runAt = now + amount * unitMs;
-		if (!Number.isSafeInteger(runAt) || Number.isNaN(new Date(runAt).getTime())) throw new Error(`Invalid schedule "${schedule}". Relative delay is too large.`);
+		if (!Number.isSafeInteger(runAt) || Number.isNaN(new Date(runAt).getTime()))
+			throw new Error(`Invalid schedule "${schedule}". Relative delay is too large.`);
 		return runAt;
 	}
 	if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
-		const iso = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/);
-		if (!iso) throw new Error(`Invalid schedule "${schedule}". Absolute ISO timestamps must include a timezone, such as "2030-01-01T09:00:00Z".`);
+		const iso = trimmed.match(
+			/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/,
+		);
+		if (!iso)
+			throw new Error(
+				`Invalid schedule "${schedule}". Absolute ISO timestamps must include a timezone, such as "2030-01-01T09:00:00Z".`,
+			);
 		const year = Number(iso[1]);
 		const month = Number(iso[2]);
 		const day = Number(iso[3]);
@@ -98,7 +104,17 @@ export function parseScheduledRunTime(schedule: string, now = Date.now()): numbe
 		const offsetHour = offset === "Z" ? 0 : Number(offset.slice(1, 3));
 		const offsetMinute = offset === "Z" ? 0 : Number(offset.slice(4, 6));
 		const daysInMonth = month >= 1 && month <= 12 ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 0;
-		if (month < 1 || month > 12 || day < 1 || day > daysInMonth || hour > 23 || minute > 59 || second > 59 || offsetHour > 23 || offsetMinute > 59) {
+		if (
+			month < 1 ||
+			month > 12 ||
+			day < 1 ||
+			day > daysInMonth ||
+			hour > 23 ||
+			minute > 59 ||
+			second > 59 ||
+			offsetHour > 23 ||
+			offsetMinute > 59
+		) {
 			throw new Error(`Invalid schedule "${schedule}". Use a valid future ISO timestamp.`);
 		}
 		const parsed = new Date(trimmed).getTime();
@@ -107,7 +123,9 @@ export function parseScheduledRunTime(schedule: string, now = Date.now()): numbe
 			return parsed;
 		}
 	}
-	throw new Error(`Invalid schedule "${schedule}". Use a one-shot relative delay like "+10m" or a future ISO timestamp with timezone.`);
+	throw new Error(
+		`Invalid schedule "${schedule}". Use a one-shot relative delay like "+10m" or a future ISO timestamp with timezone.`,
+	);
 }
 
 function readStoreData(filePath: string, cwd: string, sessionId: string): ScheduledRunStoreData {
@@ -117,7 +135,9 @@ function readStoreData(filePath: string, cwd: string, sessionId: string): Schedu
 		parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
-		throw new Error(`Failed to parse scheduled subagent store '${filePath}': ${message}`, { cause: error instanceof Error ? error : undefined });
+		throw new Error(`Failed to parse scheduled subagent store '${filePath}': ${message}`, {
+			cause: error instanceof Error ? error : undefined,
+		});
 	}
 	if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
 		throw new Error(`Scheduled subagent store '${filePath}' must be a JSON object.`);
@@ -128,17 +148,30 @@ function readStoreData(filePath: string, cwd: string, sessionId: string): Schedu
 	const jobs: ScheduledRunJob[] = [];
 	const validStates = new Set<ScheduledRunState>(["scheduled", "running", "fired", "canceled", "missed", "failed"]);
 	for (const [index, job] of data.jobs.entries()) {
-		if (!job || typeof job !== "object" || Array.isArray(job)) throw new Error(`Scheduled subagent store '${filePath}' job ${index} must be an object.`);
+		if (!job || typeof job !== "object" || Array.isArray(job))
+			throw new Error(`Scheduled subagent store '${filePath}' job ${index} must be an object.`);
 		const candidate = job as Partial<ScheduledRunJob>;
-		if (typeof candidate.id !== "string" || typeof candidate.name !== "string" || typeof candidate.schedule !== "string" || typeof candidate.cwd !== "string" || typeof candidate.sessionId !== "string") {
+		if (
+			typeof candidate.id !== "string" ||
+			typeof candidate.name !== "string" ||
+			typeof candidate.schedule !== "string" ||
+			typeof candidate.cwd !== "string" ||
+			typeof candidate.sessionId !== "string"
+		) {
 			throw new Error(`Scheduled subagent store '${filePath}' job ${index} has invalid string fields.`);
 		}
 		const timestamps = [candidate.runAt, candidate.createdAt, candidate.updatedAt];
-		if (timestamps.some((value) => typeof value !== "number" || !Number.isFinite(value) || Number.isNaN(new Date(value).getTime()))) {
+		if (
+			timestamps.some(
+				(value) => typeof value !== "number" || !Number.isFinite(value) || Number.isNaN(new Date(value).getTime()),
+			)
+		) {
 			throw new Error(`Scheduled subagent store '${filePath}' job ${index} has invalid timestamps.`);
 		}
-		if (!candidate.state || !validStates.has(candidate.state)) throw new Error(`Scheduled subagent store '${filePath}' job ${index} has invalid state.`);
-		if (!candidate.params || typeof candidate.params !== "object" || Array.isArray(candidate.params)) throw new Error(`Scheduled subagent store '${filePath}' job ${index} has invalid params.`);
+		if (!candidate.state || !validStates.has(candidate.state))
+			throw new Error(`Scheduled subagent store '${filePath}' job ${index} has invalid state.`);
+		if (!candidate.params || typeof candidate.params !== "object" || Array.isArray(candidate.params))
+			throw new Error(`Scheduled subagent store '${filePath}' job ${index} has invalid params.`);
 		jobs.push(candidate as ScheduledRunJob);
 	}
 	return {
@@ -215,7 +248,10 @@ function resolveJobById(jobs: ScheduledRunJob[], requestedId: string): Scheduled
 	if (exact) return exact;
 	const matches = jobs.filter((job) => job.id.startsWith(requestedId));
 	if (matches.length === 1) return matches[0]!;
-	if (matches.length > 1) throw new Error(`Ambiguous scheduled run id prefix '${requestedId}' matched: ${matches.map((job) => job.id).join(", ")}. Provide a longer id.`);
+	if (matches.length > 1)
+		throw new Error(
+			`Ambiguous scheduled run id prefix '${requestedId}' matched: ${matches.map((job) => job.id).join(", ")}. Provide a longer id.`,
+		);
 	throw new Error(`Scheduled run '${requestedId}' not found.`);
 }
 
@@ -224,12 +260,20 @@ export function sanitizeScheduledParams(params: SubagentParamsLike): { params?: 
 	const hasTasks = (params.tasks?.length ?? 0) > 0;
 	const hasSingle = !hasChain && !hasTasks && Boolean(params.task);
 	if (Number(hasChain) + Number(hasTasks) + Number(hasSingle) !== 1) {
-		return { error: "action='schedule' requires exactly one execution mode: {task, description, permissions?}, tasks, or chain." };
+		return {
+			error: "action='schedule' requires exactly one execution mode: {task, description, permissions?}, tasks, or chain.",
+		};
 	}
-	if (!params.schedule?.trim()) return { error: "action='schedule' requires schedule, such as '+10m' or a future ISO timestamp." };
-	if (params.context === "fork") return { error: "Scheduled subagent runs require fresh context. Forked parent-session context is not safe at fire time." };
-	if (params.async === false) return { error: "Scheduled subagent runs are always async; omit async or set async: true." };
-	if (params.clarify === true) return { error: "Scheduled subagent runs cannot open clarify UI; omit clarify or set clarify: false." };
+	if (!params.schedule?.trim())
+		return { error: "action='schedule' requires schedule, such as '+10m' or a future ISO timestamp." };
+	if (params.context === "fork")
+		return {
+			error: "Scheduled subagent runs require fresh context. Forked parent-session context is not safe at fire time.",
+		};
+	if (params.async === false)
+		return { error: "Scheduled subagent runs are always async; omit async or set async: true." };
+	if (params.clarify === true)
+		return { error: "Scheduled subagent runs cannot open clarify UI; omit clarify or set clarify: false." };
 	const acceptanceErrors = validateExecutionAcceptance(params);
 	if (acceptanceErrors.length > 0) return { error: acceptanceErrors.join(" ") };
 
@@ -287,16 +331,25 @@ export class ScheduledRunManager {
 		this.ctx = ctx;
 		try {
 			if (!scheduledRunsEnabled(this.deps.config)) {
-				return textResult(this.deps.disabledReason ?? "Scheduled subagent runs are disabled. Set { \"scheduledRuns\": { \"enabled\": true } } in ~/.lunr/agent/extensions/subagent/config.json, then reload lunR. Schedule only explicit delayed runs the user asked for.", true);
+				return textResult(
+					this.deps.disabledReason ??
+						'Scheduled subagent runs are disabled. Set { "scheduledRuns": { "enabled": true } } in ~/.lunr/agent/extensions/subagent/config.json, then reload lunR. Schedule only explicit delayed runs the user asked for.',
+					true,
+				);
 			}
 			if (!this.store) this.bindSession(ctx);
 			if (!this.store) return textResult("Scheduled subagent store is unavailable for this session.", true);
 			switch (params.action) {
-				case "schedule": return this.createJob(params, ctx);
-				case "schedule-list": return this.listJobs();
-				case "schedule-status": return this.statusJob(params);
-				case "schedule-cancel": return this.cancelJob(params);
-				default: return textResult(`Unknown scheduled-run action: ${params.action}`, true);
+				case "schedule":
+					return this.createJob(params, ctx);
+				case "schedule-list":
+					return this.listJobs();
+				case "schedule-status":
+					return this.statusJob(params);
+				case "schedule-cancel":
+					return this.cancelJob(params);
+				default:
+					return textResult(`Unknown scheduled-run action: ${params.action}`, true);
 			}
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -312,7 +365,11 @@ export class ScheduledRunManager {
 		const runAt = parseScheduledRunTime(scheduleInput, this.now());
 		const pendingCount = store.list().filter((job) => job.state === "scheduled" || job.state === "running").length;
 		const maxPending = resolveMaxPending(this.deps.config);
-		if (pendingCount >= maxPending) return textResult(`Scheduled subagent limit reached (${pendingCount}/${maxPending} pending or running). Cancel an existing scheduled run before adding another.`, true);
+		if (pendingCount >= maxPending)
+			return textResult(
+				`Scheduled subagent limit reached (${pendingCount}/${maxPending} pending or running). Cancel an existing scheduled run before adding another.`,
+				true,
+			);
 		const id = this.randomId();
 		const sessionId = resolveCurrentSessionId(ctx.sessionManager);
 		const scheduleName = params.scheduleName?.trim();
@@ -334,19 +391,23 @@ export class ScheduledRunManager {
 			data.jobs.push(job);
 		});
 		this.arm(job);
-		return textResult([
-			`Scheduled subagent run ${job.id}.`,
-			`Name: ${job.name}`,
-			`When: ${new Date(job.runAt).toISOString()}`,
-			`Mode: ${jobMode(executionParams)}`,
-			`Context: fresh (scheduled runs never fork parent-session context)`,
-			`Status: subagent({ action: "schedule-status", id: "${job.id}" })`,
-			`Cancel before it fires: subagent({ action: "schedule-cancel", id: "${job.id}" })`,
-		].join("\n"));
+		return textResult(
+			[
+				`Scheduled subagent run ${job.id}.`,
+				`Name: ${job.name}`,
+				`When: ${new Date(job.runAt).toISOString()}`,
+				`Mode: ${jobMode(executionParams)}`,
+				`Context: fresh (scheduled runs never fork parent-session context)`,
+				`Status: subagent({ action: "schedule-status", id: "${job.id}" })`,
+				`Cancel before it fires: subagent({ action: "schedule-cancel", id: "${job.id}" })`,
+			].join("\n"),
+		);
 	}
 
 	private listJobs(): AgentToolResult<Details> {
-		const jobs = this.requireStore().list().sort((left, right) => left.runAt - right.runAt);
+		const jobs = this.requireStore()
+			.list()
+			.sort((left, right) => left.runAt - right.runAt);
 		if (jobs.length === 0) return textResult("No scheduled subagent runs for this session.");
 		const lines = [`Scheduled subagent runs: ${jobs.length}`, ""];
 		for (const job of jobs) {
@@ -386,7 +447,11 @@ export class ScheduledRunManager {
 		if (!requestedId) return textResult("action='schedule-cancel' requires id.", true);
 		const store = this.requireStore();
 		const job = resolveJobById(store.list(), requestedId);
-		if (job.state === "running") return textResult(`Scheduled run ${job.id} already launched async run ${job.lastRunId ?? "unknown"}; interrupt that async run instead.`, true);
+		if (job.state === "running")
+			return textResult(
+				`Scheduled run ${job.id} already launched async run ${job.lastRunId ?? "unknown"}; interrupt that async run instead.`,
+				true,
+			);
 		if (terminalState(job.state)) return textResult(`Scheduled run ${job.id} is already ${job.state}.`, true);
 		const now = this.now();
 		this.clearTimer(job.id);
@@ -424,9 +489,12 @@ export class ScheduledRunManager {
 	private arm(job: ScheduledRunJob): void {
 		this.clearTimer(job.id);
 		const delayMs = Math.max(0, job.runAt - this.now());
-		const timer = this.timersApi.setTimeout(() => {
-			void this.fire(job.id);
-		}, Math.min(delayMs, MAX_TIMER_DELAY_MS));
+		const timer = this.timersApi.setTimeout(
+			() => {
+				void this.fire(job.id);
+			},
+			Math.min(delayMs, MAX_TIMER_DELAY_MS),
+		);
 		timer.unref?.();
 		this.timers.set(job.id, timer);
 	}
@@ -474,7 +542,8 @@ export class ScheduledRunManager {
 				stored.updatedAt = this.now();
 				if (result.isError || !launchRunId) {
 					stored.state = "failed";
-					stored.lastError = result.content.find((item) => item.type === "text")?.text ?? "Scheduled subagent launch failed.";
+					stored.lastError =
+						result.content.find((item) => item.type === "text")?.text ?? "Scheduled subagent launch failed.";
 					return;
 				}
 				stored.state = "fired";

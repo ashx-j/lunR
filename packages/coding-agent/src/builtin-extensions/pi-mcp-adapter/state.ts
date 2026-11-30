@@ -8,36 +8,36 @@ import type { UiResourceHandler } from "./ui-resource-handler.ts";
 import type { UiServerHandle } from "./ui-server.ts";
 
 export interface CompletedUiSession {
-  serverName: string;
-  toolName: string;
-  completedAt: Date;
-  reason: string;
-  messages: UiSessionMessages;
-  stream?: UiStreamSummary;
+	serverName: string;
+	toolName: string;
+	completedAt: Date;
+	reason: string;
+	messages: UiSessionMessages;
+	stream?: UiStreamSummary;
 }
 
 export type SendMessageFn = (
-  message: {
-    customType: string;
-    content: Array<{ type: "text"; text: string }>;
-    display?: string;
-    details?: unknown;
-  },
-  options?: { triggerTurn?: boolean }
+	message: {
+		customType: string;
+		content: Array<{ type: "text"; text: string }>;
+		display?: string;
+		details?: unknown;
+	},
+	options?: { triggerTurn?: boolean },
 ) => void;
 
 export interface McpExtensionState {
-  authFlow: McpAuthFlow;
-  manager: McpServerManager;
-  lifecycle: McpLifecycleManager;
-  toolMetadata: Map<string, ToolMetadata[]>;
-  config: McpConfig;
-  failureTracker: Map<string, number>;
-  uiResourceHandler: UiResourceHandler;
-  consentManager: ConsentManager;
-  uiServer: UiServerHandle | null;
-  completedUiSessions: CompletedUiSession[];
-  openBrowser: (url: string) => Promise<void>;
-  ui?: ExtensionContext["ui"];
-  sendMessage?: SendMessageFn;
+	authFlow: McpAuthFlow;
+	manager: McpServerManager;
+	lifecycle: McpLifecycleManager;
+	toolMetadata: Map<string, ToolMetadata[]>;
+	config: McpConfig;
+	failureTracker: Map<string, number>;
+	uiResourceHandler: UiResourceHandler;
+	consentManager: ConsentManager;
+	uiServer: UiServerHandle | null;
+	completedUiSessions: CompletedUiSession[];
+	openBrowser: (url: string) => Promise<void>;
+	ui?: ExtensionContext["ui"];
+	sendMessage?: SendMessageFn;
 }

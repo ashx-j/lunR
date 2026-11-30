@@ -131,7 +131,13 @@ export class LspRuntimeHost {
 		if (gen !== this.generation || !options) {
 			throw new Error("LSP runtime initialization aborted: session replaced");
 		}
-		const manager = new managerMod.LspManager(options.cwd, undefined, options.callbacks, undefined, options.pendingProvider ?? undefined);
+		const manager = new managerMod.LspManager(
+			options.cwd,
+			undefined,
+			options.callbacks,
+			undefined,
+			options.pendingProvider ?? undefined,
+		);
 		const treeSitter = new treeSitterMod.TreeSitterManager();
 		try {
 			const fileSync = new fileSyncMod.FileSync(manager);

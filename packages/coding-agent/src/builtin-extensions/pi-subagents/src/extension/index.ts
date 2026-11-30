@@ -23,7 +23,16 @@ import type { ExtensionAPI, ExtensionContext, Theme, ToolDefinition } from "@ear
 import type { ToolRenderContext } from "../../../../core/extensions/types.ts";
 import type { Static } from "typebox";
 import { awaitWithAbort } from "../../../../utils/await-with-abort.ts";
-import { Box, Container, Spacer, Text, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component } from "@earendil-works/pi-tui";
+import {
+	Box,
+	Container,
+	Spacer,
+	Text,
+	truncateToWidth,
+	visibleWidth,
+	wrapTextWithAnsi,
+	type Component,
+} from "@earendil-works/pi-tui";
 
 import { cleanupAllArtifactDirs, cleanupOldArtifacts, getArtifactsDir } from "../shared/artifacts.ts";
 import { resolveCurrentSessionId } from "../shared/session-identity.ts";
@@ -42,7 +51,11 @@ import { resolveSubagentRequestParams } from "../runs/foreground/request-params.
 import { createAsyncJobTracker } from "../runs/background/async-job-tracker.ts";
 import { createResultWatcher } from "../runs/background/result-watcher.ts";
 import { createScheduledRunManager } from "../runs/background/scheduled-runs.ts";
-import { isAsyncSubagentExecution, normalizeAsyncLaunchConfig, subagentLaunchRunsAsync } from "../runs/background/top-level-async.ts";
+import {
+	isAsyncSubagentExecution,
+	normalizeAsyncLaunchConfig,
+	subagentLaunchRunsAsync,
+} from "../runs/background/top-level-async.ts";
 import { registerSlashCommands } from "../slash/slash-commands.ts";
 import { registerPromptTemplateDelegationBridge } from "../slash/prompt-template-bridge.ts";
 import { registerMainWatchdog } from "../watchdog/register-main.ts";
@@ -50,13 +63,27 @@ import { registerSlashSubagentBridge } from "../slash/slash-bridge.ts";
 import { createNativeSupervisorChannel, registerSupervisorRenderers } from "../intercom/native-supervisor-channel.ts";
 import { renderCommunicationCall, renderCommunicationResult } from "../tui/communication.ts";
 import { registerSubagentRpcBridge } from "./rpc.ts";
-import { clearSlashSnapshots, getSlashRenderableSnapshot, resolveSlashMessageDetails, restoreSlashFinalSnapshots, type SlashMessageDetails } from "../slash/slash-live-state.ts";
+import {
+	clearSlashSnapshots,
+	getSlashRenderableSnapshot,
+	resolveSlashMessageDetails,
+	restoreSlashFinalSnapshots,
+	type SlashMessageDetails,
+} from "../slash/slash-live-state.ts";
 import { inspectSubagentStatus } from "../runs/background/run-status.ts";
 import { resolveWaitToolConfig } from "../runs/background/subagent-wait.ts";
 import { registerWaitTool } from "../runs/background/wait-tool.ts";
 import { drainOutstandingWork } from "../runs/background/auto-drain.ts";
-import registerSubagentNotify, { parseSubagentNotifyContent, type SubagentNotifyDetails } from "../runs/background/notify.ts";
-import { formatSteeringNotice, handleSubagentSteeringNotice, SUBAGENT_STEERING_MESSAGE_TYPE, type SubagentSteeringMessageDetails } from "./steering-notices.ts";
+import registerSubagentNotify, {
+	parseSubagentNotifyContent,
+	type SubagentNotifyDetails,
+} from "../runs/background/notify.ts";
+import {
+	formatSteeringNotice,
+	handleSubagentSteeringNotice,
+	SUBAGENT_STEERING_MESSAGE_TYPE,
+	type SubagentSteeringMessageDetails,
+} from "./steering-notices.ts";
 import { controlNotificationKey } from "../runs/shared/subagent-control.ts";
 import { SUBAGENT_CHILD_ENV } from "../runs/shared/pi-args.ts";
 
@@ -131,9 +158,11 @@ function ensureAccessibleDir(dirPath: string): void {
 }
 
 function isSlashResultRunning(result: { details?: Details }): boolean {
-	return result.details?.progress?.some((entry) => entry.status === "running")
-		|| result.details?.results.some((entry) => entry.progress?.status === "running")
-		|| false;
+	return (
+		result.details?.progress?.some((entry) => entry.status === "running") ||
+		result.details?.results.some((entry) => entry.progress?.status === "running") ||
+		false
+	);
 }
 
 // Drives the inline running-indicator braille animation for foreground subagent
@@ -145,9 +174,11 @@ function isSlashResultRunning(result: { details?: Details }): boolean {
 // the whole tool component (a full renderSubagentResult rebuild 12.5x/s made the
 // spinner laggy).
 function subagentResultIsRunning(result: { details?: Details }): boolean {
-	return result.details?.progress?.some((entry) => entry.status === "running")
-		|| result.details?.results.some((entry) => entry.progress?.status === "running")
-		|| false;
+	return (
+		result.details?.progress?.some((entry) => entry.status === "running") ||
+		result.details?.results.some((entry) => entry.progress?.status === "running") ||
+		false
+	);
 }
 
 function effectiveParallelTaskCount(tasks: Array<{ count?: unknown }> | undefined): number {
@@ -170,7 +201,10 @@ function matchingActionJobs(state: SubagentState, requestedId: string): AsyncJob
 // The subagent tool's arguments as the schema types them (enums come through as strings).
 type SubagentToolArgs = Static<typeof SubagentParams>;
 
-export function resolveSubagentActionDisplayTitle(args: Pick<SubagentToolArgs, "id" | "runId" | "index">, state: SubagentState): string | undefined {
+export function resolveSubagentActionDisplayTitle(
+	args: Pick<SubagentToolArgs, "id" | "runId" | "index">,
+	state: SubagentState,
+): string | undefined {
 	const requestedId = (args.id || args.runId || "").trim();
 	if (!requestedId) return undefined;
 	const matches = matchingActionJobs(state, requestedId);
@@ -192,13 +226,18 @@ export function renderSubagentCall(
 	rawArgs: SubagentToolArgs,
 	theme: Theme,
 	// Partial: every field is optional and read with optional chaining.
-	context: Partial<Pick<ToolRenderContext<unknown, SubagentToolArgs>, "result" | "isPartial" | "expanded" | "isError">> | undefined,
+	context:
+		| Partial<Pick<ToolRenderContext<unknown, SubagentToolArgs>, "result" | "isPartial" | "expanded" | "isError">>
+		| undefined,
 	options?: { resolveActionTitle?: (args: SubagentToolArgs) => string | undefined },
 ): Component {
 	const args = resolveSubagentRequestParams(rawArgs);
 	if (args.action) {
 		const details = context?.result?.details;
-		const resultTitle = details && typeof details === "object" && "displayTitle" in details && typeof details.displayTitle === "string" ? details.displayTitle : undefined;
+		const resultTitle =
+			details && typeof details === "object" && "displayTitle" in details && typeof details.displayTitle === "string"
+				? details.displayTitle
+				: undefined;
 		const resolvedTitle = resultTitle || options?.resolveActionTitle?.(args);
 		const target = resolvedTitle || args.id || args.runId || "";
 		if ((args.action === "steer" || args.action === "resume") && args.message) {
@@ -228,11 +267,7 @@ export function renderSubagentCall(
 		);
 	}
 	if (isParallel) {
-		return new Text(
-			`${theme.fg("toolTitle", theme.bold("subagent "))}${asyncMark}parallel (${parallelCount})`,
-			0,
-			0,
-		);
+		return new Text(`${theme.fg("toolTitle", theme.bold("subagent "))}${asyncMark}parallel (${parallelCount})`, 0, 0);
 	}
 	const showDescription = !context?.result && !context?.isPartial && !context?.expanded && !context?.isError;
 	const description = showDescription ? theme.fg("accent", args.description || args.task || "?") : "";
@@ -243,16 +278,21 @@ export function renderSubagentCall(
 
 export function renderSubagentNotify(details: SubagentNotifyDetails, theme: Theme): Component {
 	const status = typeof details?.status === "string" ? details.status : "";
-	const icon = status === "completed"
-		? theme.fg("success", "✓")
-		: status === "failed"
-			? theme.fg("error", "✗")
-			: theme.fg("warning", "■");
+	const icon =
+		status === "completed"
+			? theme.fg("success", "✓")
+			: status === "failed"
+				? theme.fg("error", "✗")
+				: theme.fg("warning", "■");
 	const title = details?.agent || "child";
 	return new Text(`${icon} ${theme.bold(title)} ${theme.fg("dim", status)}`, 0, 0);
 }
 
-function ensureSubagentResultAnimation(context: { state: Record<string, unknown>; invalidate?: () => void; requestRender?: () => void }): void {
+function ensureSubagentResultAnimation(context: {
+	state: Record<string, unknown>;
+	invalidate?: () => void;
+	requestRender?: () => void;
+}): void {
 	const state = context.state as {
 		subagentResultAnimationTimer?: ReturnType<typeof setInterval>;
 		frame?: number;
@@ -277,7 +317,9 @@ function ensureSubagentResultAnimation(context: { state: Record<string, unknown>
 }
 
 function isSlashResultError(result: { details?: Details }): boolean {
-	return result.details?.results.some((entry) => entry.exitCode !== 0 && entry.progress?.status !== "running") || false;
+	return (
+		result.details?.results.some((entry) => entry.exitCode !== 0 && entry.progress?.status !== "running") || false
+	);
 }
 
 function isStaleExtensionContextError(error: unknown): boolean {
@@ -292,7 +334,11 @@ function rebuildSlashResultContainer(
 ): void {
 	container.clear();
 	container.addChild(new Spacer(1));
-	const boxTheme = isSlashResultRunning(result) ? "toolPendingBg" : isSlashResultError(result) ? "toolErrorBg" : "toolSuccessBg";
+	const boxTheme = isSlashResultRunning(result)
+		? "toolPendingBg"
+		: isSlashResultError(result)
+			? "toolErrorBg"
+			: "toolSuccessBg";
 	const box = new Box(1, 1, (text: string) => theme.bg(boxTheme, text));
 	box.addChild(renderSubagentResult(result, options, theme));
 	container.addChild(box);
@@ -406,7 +452,14 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	const cancelledDeliveries = new Set<string>();
 	let cancellingOwnedWork = 0;
 
-	const { ensurePoller, refreshWidget, handleStarted, handleComplete: trackComplete, resetJobs, restoreActiveJobs } = createAsyncJobTracker(pi, state, ASYNC_DIR, {
+	const {
+		ensurePoller,
+		refreshWidget,
+		handleStarted,
+		handleComplete: trackComplete,
+		resetJobs,
+		restoreActiveJobs,
+	} = createAsyncJobTracker(pi, state, ASYNC_DIR, {
 		widgetEnabled: config.asyncWidget !== false,
 	});
 	const handleComplete = (data: unknown) => {
@@ -417,7 +470,15 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 			supervisorChannel.settleRunQuestions(result.id, "async run settled");
 		}
 	};
-	let executorExecute: ((id: string, params: SubagentParamsLike, signal: AbortSignal | undefined, onUpdate: ((r: AgentToolResult<Details>) => void) | undefined, ctx: ExtensionContext) => Promise<AgentToolResult<Details>>) | undefined;
+	let executorExecute:
+		| ((
+				id: string,
+				params: SubagentParamsLike,
+				signal: AbortSignal | undefined,
+				onUpdate: ((r: AgentToolResult<Details>) => void) | undefined,
+				ctx: ExtensionContext,
+		  ) => Promise<AgentToolResult<Details>>)
+		| undefined;
 	const scheduledRunManager = createScheduledRunManager({
 		config,
 		disabledReason: acpWorker ? ACP_SCHEDULING_DISABLED : undefined,
@@ -447,18 +508,25 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 				resolveLaunchReady();
 			};
 			pendingLaunches.add(launchReadyPromise);
-			if (isAsyncSubagentExecution(resolveSubagentRequestParams(params))) pendingAsyncLaunches.add(launchReadyPromise);
+			if (isAsyncSubagentExecution(resolveSubagentRequestParams(params)))
+				pendingAsyncLaunches.add(launchReadyPromise);
 			try {
 				const currentGeneration = generation;
 				signal?.throwIfAborted();
 				if (!executorPromise) {
 					const pending = import("../runs/foreground/subagent-executor.ts").then(({ createSubagentExecutor }) => {
-						if (generation !== currentGeneration) throw new Error("Subagent session changed before initialization");
+						if (generation !== currentGeneration)
+							throw new Error("Subagent session changed before initialization");
 						return createSubagentExecutor({
-							pi, state, config,
+							pi,
+							state,
+							config,
 							waitToolEnabled: waitToolConfig.enabled,
 							handleScheduledRunAction: (params, ctx) => scheduledRunManager.handleToolCall(params, ctx),
-							watchdog: mainWatchdog, tempArtifactsDir, getSubagentSessionRoot, expandTilde,
+							watchdog: mainWatchdog,
+							tempArtifactsDir,
+							getSubagentSessionRoot,
+							expandTilde,
 						});
 					});
 					executorPromise = pending;
@@ -488,12 +556,13 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	});
 
 	pi.registerMessageRenderer<undefined>(SLASH_TEXT_RESULT_TYPE, (message, _options, _theme) => {
-		const content = typeof message.content === "string"
-			? message.content
-			: message.content
-				.filter((entry) => entry.type === "text")
-				.map((entry) => entry.text)
-				.join("\n");
+		const content =
+			typeof message.content === "string"
+				? message.content
+				: message.content
+						.filter((entry) => entry.type === "text")
+						.map((entry) => entry.text)
+						.join("\n");
 		return new Text(content, 0, 0);
 	});
 
@@ -504,24 +573,42 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		return renderSubagentNotify(details, theme);
 	});
 
-	pi.registerMessageRenderer<SubagentSteeringMessageDetails>(SUBAGENT_STEERING_MESSAGE_TYPE, (message, _options, theme) => {
-		const details = message.details as SubagentSteeringMessageDetails | undefined;
-		if (!details) return undefined;
-		return new Text(theme.fg(details.state === "recovered" ? "warning" : "error", formatSteeringNotice(details)), 0, 0);
-	});
+	pi.registerMessageRenderer<SubagentSteeringMessageDetails>(
+		SUBAGENT_STEERING_MESSAGE_TYPE,
+		(message, _options, theme) => {
+			const details = message.details as SubagentSteeringMessageDetails | undefined;
+			if (!details) return undefined;
+			return new Text(
+				theme.fg(details.state === "recovered" ? "warning" : "error", formatSteeringNotice(details)),
+				0,
+				0,
+			);
+		},
+	);
 
 	pi.registerMessageRenderer<SubagentControlMessageDetails>(SUBAGENT_CONTROL_MESSAGE_TYPE, () => undefined);
 
-	const executeSubagentCollapsed = async (id: string, params: SubagentParamsLike, signal: AbortSignal | undefined, onUpdate: ((result: AgentToolResult<Details>) => void) | undefined, ctx: ExtensionContext) => {
+	const executeSubagentCollapsed = async (
+		id: string,
+		params: SubagentParamsLike,
+		signal: AbortSignal | undefined,
+		onUpdate: ((result: AgentToolResult<Details>) => void) | undefined,
+		ctx: ExtensionContext,
+	) => {
 		if (ctx.hasUI) ctx.ui.setToolsExpanded(false);
-		const isCommunication = (params.action === "steer" || params.action === "resume") && typeof params.message === "string";
+		const isCommunication =
+			(params.action === "steer" || params.action === "resume") && typeof params.message === "string";
 		const displayTitle = isCommunication ? resolveSubagentActionDisplayTitle(params, state) : undefined;
 		const jobs = isCommunication ? matchingActionJobs(state, (params.id || params.runId || "").trim()) : [];
-		const targetNames = new Map(jobs.length === 1 ? jobs[0]!.steps?.map((step, index) => [step.index ?? index, childRowLabel(step)]) : []);
+		const targetNames = new Map(
+			jobs.length === 1 ? jobs[0]!.steps?.map((step, index) => [step.index ?? index, childRowLabel(step)]) : [],
+		);
 		const result = await executor.execute(id, params, signal, onUpdate, ctx);
 		if (displayTitle && result.details) result.details.displayTitle = displayTitle;
 		if (isCommunication && result.details && typeof params.message === "string") {
-			const targets = result.details.steering?.targets.map((target) => targetNames.get(target.index) ?? `Subagent ${target.index + 1}`);
+			const targets = result.details.steering?.targets.map(
+				(target) => targetNames.get(target.index) ?? `Subagent ${target.index + 1}`,
+			);
 			const peer = targets?.length ? targets.join(", ") : displayTitle || "Subagent";
 			result.details.communication = { direction: "to", peer, kind: "steer", message: params.message };
 		}
@@ -531,8 +618,7 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	const slashBridge = registerSlashSubagentBridge({
 		events: pi.events,
 		getContext: () => state.lastUiContext,
-		execute: (id, params, signal, onUpdate, ctx) =>
-			executeSubagentCollapsed(id, params, signal, onUpdate, ctx),
+		execute: (id, params, signal, onUpdate, ctx) => executeSubagentCollapsed(id, params, signal, onUpdate, ctx),
 	});
 
 	const promptTemplateBridge = registerPromptTemplateDelegationBridge({
@@ -569,18 +655,23 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 			return executeSubagentCollapsed(id, params as SubagentParamsLike, signal, onUpdate, ctx);
 		},
 
-		renderCall: (args, theme, context) => renderSubagentCall(args, theme, context, {
-			resolveActionTitle: (params) => resolveSubagentActionDisplayTitle(params, state),
-		}),
+		renderCall: (args, theme, context) =>
+			renderSubagentCall(args, theme, context, {
+				resolveActionTitle: (params) => resolveSubagentActionDisplayTitle(params, state),
+			}),
 
 		renderResult(result, options, theme, context) {
-			if (result.details?.communication) return renderCommunicationResult(result.content, result.details, options.expanded, context.isError, theme);
+			if (result.details?.communication)
+				return renderCommunicationResult(result.content, result.details, options.expanded, context.isError, theme);
 			if (subagentResultIsRunning(result)) {
 				ensureSubagentResultAnimation(context);
 			} else {
 				clearLegacyResultAnimationTimer(context);
 			}
-			const state = context.state as { frame?: number; animEntries?: Array<{ text: Text; line: (frame: number) => string }> };
+			const state = context.state as {
+				frame?: number;
+				animEntries?: Array<{ text: Text; line: (frame: number) => string }>;
+			};
 			// lunr: collect running-glyph line templates while rendering so the
 			// animation timer can rewrite them in place (see ensureSubagentResultAnimation).
 			const entries: Array<{ text: Text; line: (frame: number) => string }> = [];
@@ -592,7 +683,6 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 				subagentAnimSink.current = null;
 			}
 		},
-
 	};
 
 	pi.registerTool(tool);
@@ -611,7 +701,10 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 	registerWaitTool(pi, state, waitToolConfig.enabled, async (signal) => {
 		const launches = [...pendingLaunches];
 		if (launches.length === 0) return;
-		await awaitWithAbort(Promise.all(launches).then(() => {}), signal);
+		await awaitWithAbort(
+			Promise.all(launches).then(() => {}),
+			signal,
+		);
 	});
 
 	pi.on("agent_end", async (_event, ctx) => {
@@ -703,7 +796,11 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		clearPendingForegroundControlNotices(state);
 		visibleControlNotices.clear();
 		for (const entry of ctx.sessionManager.getEntries()) {
-			if ((entry.type !== "custom_message" && entry.type !== "custom") || entry.customType !== SUBAGENT_CONTROL_MESSAGE_TYPE) continue;
+			if (
+				(entry.type !== "custom_message" && entry.type !== "custom") ||
+				entry.customType !== SUBAGENT_CONTROL_MESSAGE_TYPE
+			)
+				continue;
 			const data = entry.type === "custom_message" ? entry.details : entry.data;
 			if (!data || typeof data !== "object" || !("event" in data)) continue;
 			const details = data as SubagentControlMessageDetails;
@@ -713,7 +810,8 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 		resetJobs(ctx);
 		restoreActiveJobs(ctx);
 		for (const job of state.asyncJobs.values()) {
-			if (job.sessionId === state.currentSessionId && (job.status === "queued" || job.status === "running")) undeliveredRuns.add(job.asyncId);
+			if (job.sessionId === state.currentSessionId && (job.status === "queued" || job.status === "running"))
+				undeliveredRuns.add(job.asyncId);
 		}
 		const sessionId = state.currentSessionId;
 		const sessionGeneration = generation;
@@ -721,18 +819,27 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 			const cancellation = createSubagentCancellation({
 				pendingLaunches: pendingAsyncLaunches,
 				isCurrent: () => generation === sessionGeneration && state.currentSessionId === sessionId,
-				getActiveRunIds: () => [...state.asyncJobs.values()]
-					.filter((job) => job.sessionId === sessionId && (job.status === "queued" || job.status === "running"))
-					.map((job) => job.asyncId),
+				getActiveRunIds: () =>
+					[...state.asyncJobs.values()]
+						.filter((job) => job.sessionId === sessionId && (job.status === "queued" || job.status === "running"))
+						.map((job) => job.asyncId),
 				async stopRun(id) {
-					const result = await executor.execute(randomUUID(), { action: "stop", id }, new AbortController().signal, undefined, ctx);
+					const result = await executor.execute(
+						randomUUID(),
+						{ action: "stop", id },
+						new AbortController().signal,
+						undefined,
+						ctx,
+					);
 					return !result.isError;
 				},
 			});
 			// Results use the session file identity; gateway controls use its UUID.
 			const ownedCancellation = {
 				...cancellation,
-				hasPendingWork: () => generation === sessionGeneration && state.currentSessionId === sessionId &&
+				hasPendingWork: () =>
+					generation === sessionGeneration &&
+					state.currentSessionId === sessionId &&
 					(pendingAsyncLaunches.size > 0 || undeliveredRuns.size > 0 || disposeNotify.hasPendingCompletions()),
 				async stop() {
 					if (!readAcpWorkerConfig() || generation !== sessionGeneration) return cancellation.stop();
@@ -752,7 +859,8 @@ export default function registerSubagentExtension(pi: ExtensionAPI): void {
 				},
 			};
 			const identities = new Set([sessionId, ctx.sessionManager.getSessionId()]);
-			const unregisters = [...identities].filter((id): id is string => Boolean(id))
+			const unregisters = [...identities]
+				.filter((id): id is string => Boolean(id))
 				.map((id) => registerSubagentCancellation(id, ownedCancellation));
 			unregisterCancellation = () => {
 				for (const unregister of unregisters) unregister();

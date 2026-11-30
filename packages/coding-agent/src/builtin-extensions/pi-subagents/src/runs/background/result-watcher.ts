@@ -22,7 +22,10 @@ import { resolveWatchPath } from "../../shared/utils.ts";
 const WATCHER_RESTART_DELAY_MS = 3000;
 const POLL_INTERVAL_MS = 3000;
 
-type ResultWatcherFs = Pick<typeof fs, "existsSync" | "readFileSync" | "unlinkSync" | "readdirSync" | "mkdirSync" | "realpathSync" | "watch">;
+type ResultWatcherFs = Pick<
+	typeof fs,
+	"existsSync" | "readFileSync" | "unlinkSync" | "readdirSync" | "mkdirSync" | "realpathSync" | "watch"
+>;
 
 type ResultWatcherTimers = {
 	setTimeout: typeof setTimeout;
@@ -66,15 +69,26 @@ type ResultFileData = {
 	intercomTarget?: string;
 };
 
-function sanitizeNestedResultChildren(value: unknown, resultPath: string, label: string, report: (message: string) => void): NestedRunSummary[] | undefined {
+function sanitizeNestedResultChildren(
+	value: unknown,
+	resultPath: string,
+	label: string,
+	report: (message: string) => void,
+): NestedRunSummary[] | undefined {
 	if (value === undefined) return undefined;
 	if (!Array.isArray(value)) {
-		report(`Ignoring invalid nested children in subagent result file '${resultPath}' at ${label}: expected an array.`);
+		report(
+			`Ignoring invalid nested children in subagent result file '${resultPath}' at ${label}: expected an array.`,
+		);
 		return undefined;
 	}
-	const children = value.map((child) => sanitizeSummary(child)).filter((child): child is NestedRunSummary => Boolean(child));
+	const children = value
+		.map((child) => sanitizeSummary(child))
+		.filter((child): child is NestedRunSummary => Boolean(child));
 	if (children.length !== value.length) {
-		report(`Ignoring ${value.length - children.length} invalid nested child record(s) in subagent result file '${resultPath}' at ${label}.`);
+		report(
+			`Ignoring ${value.length - children.length} invalid nested child record(s) in subagent result file '${resultPath}' at ${label}.`,
+		);
 	}
 	return children.length ? children : undefined;
 }
@@ -93,7 +107,6 @@ function shouldFallBackToPolling(error: unknown): boolean {
 	const code = getErrorCode(error);
 	return code === "EMFILE" || code === "ENOSPC";
 }
-
 
 export function createResultWatcher(
 	pi: { events: IntercomEventBus; appendEntry?: (type: string, data: unknown) => void },
@@ -130,12 +143,17 @@ export function createResultWatcher(
 
 			const runId = data.runId ?? data.id ?? file.replace(/\.json$/i, "");
 			const hasExplicitNestedChildren = data.nestedChildren !== undefined;
-			let nestedChildren = compactNestedResultChildren(sanitizeNestedResultChildren(data.nestedChildren, resultPath, "nestedChildren", report));
+			let nestedChildren = compactNestedResultChildren(
+				sanitizeNestedResultChildren(data.nestedChildren, resultPath, "nestedChildren", report),
+			);
 			if (!nestedChildren?.length && !hasExplicitNestedChildren) {
 				try {
 					nestedChildren = compactNestedResultChildren(projectNestedRegistryForRoot(runId)?.children);
 				} catch (error) {
-					report(`Failed to enrich subagent result file '${resultPath}' with nested registry children; will retry later:`, error);
+					report(
+						`Failed to enrich subagent result file '${resultPath}' with nested registry children; will retry later:`,
+						error,
+					);
 					return;
 				}
 			}
@@ -145,59 +163,88 @@ export function createResultWatcher(
 			const hasResultChildren = Array.isArray(data.results) && data.results.length > 0;
 			const resultChildren = hasResultChildren
 				? data.results!
-				: [{
-					agent: data.agent,
-					output: data.summary,
-					success: data.success,
-				}];
-			const normalizedChildren = attachNestedChildrenToResultChildren(runId, resultChildren.map((result = {}, index): SubagentResultIntercomChild => {
-				const baseOutput = result.output ?? data.summary;
-				const hasRealOutput = typeof baseOutput === "string" && baseOutput.trim().length > 0;
-				const output = hasRealOutput ? baseOutput : "(no output)";
-				const summary = result.success === false && result.error
-					? `${result.error}${hasRealOutput ? `\n\nOutput:\n${baseOutput}` : ""}`
-					: output;
-				const sessionPath = result.sessionFile ?? (resultChildren.length === 1 ? data.sessionFile : undefined);
-				const childNestedChildren = sanitizeNestedResultChildren(result.children, resultPath, `results[${index}].children`, report);
-				const childState = result.state === "paused" || result.state === "stopped"
-					? result.state
-					: result.stopped === true
-						? "stopped"
-						: data.state === "paused" || (!hasResultChildren && (data.state === "stopped" || typeof result.success !== "boolean"))
-							? data.state
-							: undefined;
-				return {
-					agent: result.agent ?? data.agent ?? `step-${index + 1}`,
-					status: resolveSubagentResultStatus({
-						success: result.success,
-						state: childState,
-					}),
-					summary,
-					index,
-					artifactPath: result.artifactPaths?.outputPath,
-					...(typeof sessionPath === "string" && fsApi.existsSync(sessionPath) ? { sessionPath } : {}),
-					...(result.intercomTarget ? { intercomTarget: result.intercomTarget } : {}),
-					...(childNestedChildren ? { children: childNestedChildren } : {}),
-				};
-			}), nestedChildren);
+				: [
+						{
+							agent: data.agent,
+							output: data.summary,
+							success: data.success,
+						},
+					];
+			const normalizedChildren = attachNestedChildrenToResultChildren(
+				runId,
+				resultChildren.map((result = {}, index): SubagentResultIntercomChild => {
+					const baseOutput = result.output ?? data.summary;
+					const hasRealOutput = typeof baseOutput === "string" && baseOutput.trim().length > 0;
+					const output = hasRealOutput ? baseOutput : "(no output)";
+					const summary =
+						result.success === false && result.error
+							? `${result.error}${hasRealOutput ? `\n\nOutput:\n${baseOutput}` : ""}`
+							: output;
+					const sessionPath = result.sessionFile ?? (resultChildren.length === 1 ? data.sessionFile : undefined);
+					const childNestedChildren = sanitizeNestedResultChildren(
+						result.children,
+						resultPath,
+						`results[${index}].children`,
+						report,
+					);
+					const childState =
+						result.state === "paused" || result.state === "stopped"
+							? result.state
+							: result.stopped === true
+								? "stopped"
+								: data.state === "paused" ||
+										(!hasResultChildren && (data.state === "stopped" || typeof result.success !== "boolean"))
+									? data.state
+									: undefined;
+					return {
+						agent: result.agent ?? data.agent ?? `step-${index + 1}`,
+						status: resolveSubagentResultStatus({
+							success: result.success,
+							state: childState,
+						}),
+						summary,
+						index,
+						artifactPath: result.artifactPaths?.outputPath,
+						...(typeof sessionPath === "string" && fsApi.existsSync(sessionPath) ? { sessionPath } : {}),
+						...(result.intercomTarget ? { intercomTarget: result.intercomTarget } : {}),
+						...(childNestedChildren ? { children: childNestedChildren } : {}),
+					};
+				}),
+				nestedChildren,
+			);
 
 			if (!markSeenWithTtl(state.completionSeen, completionKey, now, completionTtlMs)) {
 				pi.events.emit(SUBAGENT_ASYNC_COMPLETE_EVENT, {
 					...data,
 					runId,
 					...(nestedChildren?.length ? { nestedChildren } : {}),
-					...(Array.isArray(data.results) ? { results: hasResultChildren ? normalizedChildren.map((child, index) => ({
-						...data.results![index], agent: child.agent, status: child.status, summary: child.summary,
-						index: child.index, artifactPath: child.artifactPath, sessionPath: child.sessionPath, children: child.children,
-					})) : [] } : {}),
+					...(Array.isArray(data.results)
+						? {
+								results: hasResultChildren
+									? normalizedChildren.map((child, index) => ({
+											...data.results![index],
+											agent: child.agent,
+											status: child.status,
+											summary: child.summary,
+											index: child.index,
+											artifactPath: child.artifactPath,
+											sessionPath: child.sessionPath,
+											children: child.children,
+										}))
+									: [],
+							}
+						: {}),
 				});
 			}
 			if (!isCurrent()) return;
 			const intercomTarget = data.state === "stopped" ? undefined : data.intercomTarget?.trim();
 			if (intercomTarget) {
-				const mode = data.mode === "single" || data.mode === "parallel" || data.mode === "chain"
-					? data.mode
-					: resultChildren.length > 1 ? "chain" : "single";
+				const mode =
+					data.mode === "single" || data.mode === "parallel" || data.mode === "chain"
+						? data.mode
+						: resultChildren.length > 1
+							? "chain"
+							: "single";
 				const payload = buildSubagentResultIntercomPayload({
 					to: intercomTarget,
 					runId,
@@ -235,7 +282,8 @@ export function createResultWatcher(
 
 	const primeExistingResults = () => {
 		try {
-			fsApi.readdirSync(resultsDir)
+			fsApi
+				.readdirSync(resultsDir)
 				.filter((f) => f.endsWith(".json"))
 				.forEach((file) => state.resultFileCoalescer.schedule(file, 0));
 		} catch (error) {

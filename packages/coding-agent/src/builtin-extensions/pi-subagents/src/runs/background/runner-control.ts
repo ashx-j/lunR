@@ -1,7 +1,17 @@
 // Run-level control of a background run: interrupt, stop and timeout of the run, its active children and its nested runs,
 // and the signal, control inbox and timers that trigger them.
-import { consumeInterruptRequest, deliverInterruptRequest, deliverStopRequest, deliverTimeoutRequest, watchAsyncControlInbox } from "./control-channel.ts";
-import { type NestedRunSummary, type TurnBudgetState, SUBAGENT_LIFECYCLE_ARTIFACT_VERSION } from "../../shared/types.ts";
+import {
+	consumeInterruptRequest,
+	deliverInterruptRequest,
+	deliverStopRequest,
+	deliverTimeoutRequest,
+	watchAsyncControlInbox,
+} from "./control-channel.ts";
+import {
+	type NestedRunSummary,
+	type TurnBudgetState,
+	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
+} from "../../shared/types.ts";
 import { projectNestedEvents, resolveNestedAsyncDir } from "../shared/nested-events.ts";
 import { appendJsonl } from "./runner-event-log.ts";
 import { updateRunnerActivityState } from "./runner-child-events.ts";
@@ -41,7 +51,11 @@ export function registerStepStop(run: RunState, flatIndex: number, stop: (() => 
 	if (run.stopped) stop();
 }
 
-export function registerStepTurnBudgetAbort(run: RunState, flatIndex: number, abort: ((message: string, state?: TurnBudgetState) => void) | undefined): void {
+export function registerStepTurnBudgetAbort(
+	run: RunState,
+	flatIndex: number,
+	abort: ((message: string, state?: TurnBudgetState) => void) | undefined,
+): void {
 	const { activeChildTurnBudgetAborts } = run;
 	if (!abort) {
 		activeChildTurnBudgetAborts.delete(flatIndex);
@@ -77,12 +91,15 @@ function interruptNestedAsyncDescendants(run: RunState): void {
 	try {
 		registry = projectNestedEvents(config.nestedRoute);
 	} catch (error) {
-		appendJsonl(eventsPath, JSON.stringify({
-			type: "subagent.nested.interrupt_failed",
-			ts: Date.now(),
-			runId: id,
-			message: error instanceof Error ? error.message : String(error),
-		}));
+		appendJsonl(
+			eventsPath,
+			JSON.stringify({
+				type: "subagent.nested.interrupt_failed",
+				ts: Date.now(),
+				runId: id,
+				message: error instanceof Error ? error.message : String(error),
+			}),
+		);
 		return;
 	}
 	for (const nestedRun of nestedRuns(registry.children)) {
@@ -92,13 +109,16 @@ function interruptNestedAsyncDescendants(run: RunState): void {
 		try {
 			deliverInterruptRequest({ asyncDir: nestedAsyncDir, pid: nestedRun.pid, source: "ancestor-interrupt" });
 		} catch (error) {
-			appendJsonl(eventsPath, JSON.stringify({
-				type: "subagent.nested.interrupt_failed",
-				ts: Date.now(),
-				runId: id,
-				targetRunId: nestedRun.id,
-				message: error instanceof Error ? error.message : String(error),
-			}));
+			appendJsonl(
+				eventsPath,
+				JSON.stringify({
+					type: "subagent.nested.interrupt_failed",
+					ts: Date.now(),
+					runId: id,
+					targetRunId: nestedRun.id,
+					message: error instanceof Error ? error.message : String(error),
+				}),
+			);
 		}
 	}
 }
@@ -110,12 +130,15 @@ function stopNestedAsyncDescendants(run: RunState): void {
 	try {
 		registry = projectNestedEvents(config.nestedRoute);
 	} catch (error) {
-		appendJsonl(eventsPath, JSON.stringify({
-			type: "subagent.nested.stop_failed",
-			ts: Date.now(),
-			runId: id,
-			message: error instanceof Error ? error.message : String(error),
-		}));
+		appendJsonl(
+			eventsPath,
+			JSON.stringify({
+				type: "subagent.nested.stop_failed",
+				ts: Date.now(),
+				runId: id,
+				message: error instanceof Error ? error.message : String(error),
+			}),
+		);
 		return;
 	}
 	for (const nestedRun of nestedRuns(registry.children)) {
@@ -125,13 +148,16 @@ function stopNestedAsyncDescendants(run: RunState): void {
 		try {
 			deliverStopRequest({ asyncDir: nestedAsyncDir, pid: nestedRun.pid, source: "ancestor-stop" });
 		} catch (error) {
-			appendJsonl(eventsPath, JSON.stringify({
-				type: "subagent.nested.stop_failed",
-				ts: Date.now(),
-				runId: id,
-				targetRunId: nestedRun.id,
-				message: error instanceof Error ? error.message : String(error),
-			}));
+			appendJsonl(
+				eventsPath,
+				JSON.stringify({
+					type: "subagent.nested.stop_failed",
+					ts: Date.now(),
+					runId: id,
+					targetRunId: nestedRun.id,
+					message: error instanceof Error ? error.message : String(error),
+				}),
+			);
 		}
 	}
 }
@@ -143,12 +169,15 @@ function timeoutNestedAsyncDescendants(run: RunState): void {
 	try {
 		registry = projectNestedEvents(config.nestedRoute);
 	} catch (error) {
-		appendJsonl(eventsPath, JSON.stringify({
-			type: "subagent.nested.timeout_failed",
-			ts: Date.now(),
-			runId: id,
-			message: error instanceof Error ? error.message : String(error),
-		}));
+		appendJsonl(
+			eventsPath,
+			JSON.stringify({
+				type: "subagent.nested.timeout_failed",
+				ts: Date.now(),
+				runId: id,
+				message: error instanceof Error ? error.message : String(error),
+			}),
+		);
 		return;
 	}
 	for (const nestedRun of nestedRuns(registry.children)) {
@@ -158,13 +187,16 @@ function timeoutNestedAsyncDescendants(run: RunState): void {
 		try {
 			deliverTimeoutRequest({ asyncDir: nestedAsyncDir, pid: nestedRun.pid, source: "ancestor-timeout" });
 		} catch (error) {
-			appendJsonl(eventsPath, JSON.stringify({
-				type: "subagent.nested.timeout_failed",
-				ts: Date.now(),
-				runId: id,
-				targetRunId: nestedRun.id,
-				message: error instanceof Error ? error.message : String(error),
-			}));
+			appendJsonl(
+				eventsPath,
+				JSON.stringify({
+					type: "subagent.nested.timeout_failed",
+					ts: Date.now(),
+					runId: id,
+					targetRunId: nestedRun.id,
+					message: error instanceof Error ? error.message : String(error),
+				}),
+			);
 		}
 	}
 }
@@ -191,11 +223,14 @@ function interruptRunner(run: RunState): void {
 		}
 	}
 	writeStatusPayload(run);
-	appendJsonl(eventsPath, JSON.stringify({
-		type: "subagent.run.paused",
-		ts: now,
-		runId: id,
-	}));
+	appendJsonl(
+		eventsPath,
+		JSON.stringify({
+			type: "subagent.run.paused",
+			ts: now,
+			runId: id,
+		}),
+	);
 	interruptNestedAsyncDescendants(run);
 	interruptActiveChildren(run);
 }
@@ -224,12 +259,15 @@ function stopRunner(run: RunState): void {
 		step.lastActivityAt = now;
 	}
 	writeStatusPayload(run);
-	appendJsonl(eventsPath, JSON.stringify({
-		type: "subagent.run.stopped",
-		ts: now,
-		runId: id,
-		message: stopMessage,
-	}));
+	appendJsonl(
+		eventsPath,
+		JSON.stringify({
+			type: "subagent.run.stopped",
+			ts: now,
+			runId: id,
+			message: stopMessage,
+		}),
+	);
 	stopAbortController.abort();
 	stopNestedAsyncDescendants(run);
 	stopActiveChildren(run);
@@ -260,14 +298,17 @@ function timeoutRunner(run: RunState): void {
 		step.lastActivityAt = now;
 	}
 	writeStatusPayload(run);
-	appendJsonl(eventsPath, JSON.stringify({
-		type: "subagent.run.timed_out",
-		ts: now,
-		runId: id,
-		timeoutMs: config.timeoutMs,
-		deadlineAt: config.deadlineAt,
-		message,
-	}));
+	appendJsonl(
+		eventsPath,
+		JSON.stringify({
+			type: "subagent.run.timed_out",
+			ts: now,
+			runId: id,
+			timeoutMs: config.timeoutMs,
+			deadlineAt: config.deadlineAt,
+			message,
+		}),
+	);
 	timeoutAbortController.abort();
 	timeoutNestedAsyncDescendants(run);
 	timeoutActiveChildren(run);

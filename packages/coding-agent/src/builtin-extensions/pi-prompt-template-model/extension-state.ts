@@ -156,7 +156,8 @@ export function notifyLoopCompletion(
 	requireMultipleIterations: boolean,
 ) {
 	if (converged) {
-		const convergedLabel = totalIterations !== null ? `${completedIterations}/${totalIterations}` : `${completedIterations}`;
+		const convergedLabel =
+			totalIterations !== null ? `${completedIterations}/${totalIterations}` : `${completedIterations}`;
 		notify(ctx, `Loop converged at ${convergedLabel} (no changes)`, "info");
 		return;
 	}

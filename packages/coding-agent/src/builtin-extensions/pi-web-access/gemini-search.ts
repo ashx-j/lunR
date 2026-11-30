@@ -65,7 +65,7 @@ function normalizeSearchModel(value: unknown): string | undefined {
 function normalizeSearchProvider(value: unknown): SearchProvider {
 	const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
 	const valid: SearchProvider[] = ["auto", "openai", "brave", "parallel", "tavily", "perplexity", "gemini", "exa"];
-	return valid.includes(normalized as SearchProvider) ? normalized as SearchProvider : "auto";
+	return valid.includes(normalized as SearchProvider) ? (normalized as SearchProvider) : "auto";
 }
 
 export interface FullSearchOptions extends SearchOptions {
@@ -84,7 +84,11 @@ function isAbortError(err: unknown): boolean {
 
 function shouldTryOpenAIInAuto(options: SearchOptions): boolean {
 	if (options.recencyFilter) return false;
-	if (typeof options.numResults === "number" && Number.isFinite(options.numResults) && Math.floor(options.numResults) !== 5) {
+	if (
+		typeof options.numResults === "number" &&
+		Number.isFinite(options.numResults) &&
+		Math.floor(options.numResults) !== 5
+	) {
 		return false;
 	}
 	return true;
@@ -141,11 +145,13 @@ export async function search(query: string, options: FullSearchOptions = {}): Pr
 	if (provider === "gemini") {
 		const result = await searchWithGemini(query, options, true);
 		if (result) return { ...result, provider: "gemini" };
-		throw new Error(withGeminiWebRemovedNotice(
-			"Gemini search unavailable. Either:\n" +
-			`  1. Set GEMINI_API_KEY in ${CONFIG_PATH}\n` +
-			"  2. Set GOOGLE_GEMINI_BASE_URL + CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing"
-		));
+		throw new Error(
+			withGeminiWebRemovedNotice(
+				"Gemini search unavailable. Either:\n" +
+					`  1. Set GEMINI_API_KEY in ${CONFIG_PATH}\n` +
+					"  2. Set GOOGLE_GEMINI_BASE_URL + CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing",
+			),
+		);
 	}
 
 	if (provider === "exa") {
@@ -257,13 +263,15 @@ export async function search(query: string, options: FullSearchOptions = {}): Pr
 		throw new Error(withGeminiWebRemovedNotice(`Auto provider search failed:\n  - ${fallbackErrors.join("\n  - ")}`));
 	}
 
-	throw new Error(withGeminiWebRemovedNotice(
-		"No search provider available. Either:\n" +
-		"  1. Use /login to sign in with a Codex subscription for OpenAI web search\n" +
-		`  2. Set openaiApiKey, braveApiKey, parallelApiKey, tavilyApiKey, perplexityApiKey, exaApiKey, geminiApiKey, or cloudflareApiKey in ${CONFIG_PATH}\n` +
-		"  3. Set OPENAI_API_KEY, BRAVE_API_KEY, PARALLEL_API_KEY, TAVILY_API_KEY, EXA_API_KEY, PERPLEXITY_API_KEY, GEMINI_API_KEY, or CLOUDFLARE_API_KEY env vars\n" +
-		"  4. Set GOOGLE_GEMINI_BASE_URL with CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing"
-	));
+	throw new Error(
+		withGeminiWebRemovedNotice(
+			"No search provider available. Either:\n" +
+				"  1. Use /login to sign in with a Codex subscription for OpenAI web search\n" +
+				`  2. Set openaiApiKey, braveApiKey, parallelApiKey, tavilyApiKey, perplexityApiKey, exaApiKey, geminiApiKey, or cloudflareApiKey in ${CONFIG_PATH}\n` +
+				"  3. Set OPENAI_API_KEY, BRAVE_API_KEY, PARALLEL_API_KEY, TAVILY_API_KEY, EXA_API_KEY, PERPLEXITY_API_KEY, GEMINI_API_KEY, or CLOUDFLARE_API_KEY env vars\n" +
+				"  4. Set GOOGLE_GEMINI_BASE_URL with CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing",
+		),
+	);
 }
 
 async function searchWithGeminiApi(query: string, options: SearchOptions = {}): Promise<SearchResponse | null> {
@@ -280,26 +288,29 @@ async function searchWithGeminiApi(query: string, options: SearchOptions = {}): 
 			tools: [{ google_search: {} }],
 		};
 
-		const res = await fetch(`${geminiApi.getVersionedApiBase()}/models/${model}:generateContent${geminiApi.buildKeyParam(apiKey)}`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", ...geminiApi.buildAuthHeaders() },
-			body: JSON.stringify(body),
-			signal: AbortSignal.any([
-				AbortSignal.timeout(60000),
-				...(options.signal ? [options.signal] : []),
-			]),
-		});
+		const res = await fetch(
+			`${geminiApi.getVersionedApiBase()}/models/${model}:generateContent${geminiApi.buildKeyParam(apiKey)}`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json", ...geminiApi.buildAuthHeaders() },
+				body: JSON.stringify(body),
+				signal: AbortSignal.any([AbortSignal.timeout(60000), ...(options.signal ? [options.signal] : [])]),
+			},
+		);
 
 		if (!res.ok) {
 			const errorText = await res.text();
 			throw new Error(`Gemini API error ${res.status}: ${errorText.slice(0, 300)}`);
 		}
 
-		const data = await res.json() as GeminiSearchResponse;
+		const data = (await res.json()) as GeminiSearchResponse;
 		activityMonitor.logComplete(activityId, res.status);
 
-		const answer = data.candidates?.[0]?.content?.parts
-			?.map(p => p.text).filter(Boolean).join("\n") ?? "";
+		const answer =
+			data.candidates?.[0]?.content?.parts
+				?.map((p) => p.text)
+				.filter(Boolean)
+				.join("\n") ?? "";
 
 		const metadata = data.candidates?.[0]?.groundingMetadata;
 		const results = await resolveGroundingChunks(metadata?.groundingChunks, options.signal);
@@ -344,10 +355,7 @@ async function resolveRedirect(proxyUrl: string, signal?: AbortSignal): Promise<
 		const res = await fetch(proxyUrl, {
 			method: "HEAD",
 			redirect: "manual",
-			signal: AbortSignal.any([
-				AbortSignal.timeout(5000),
-				...(signal ? [signal] : []),
-			]),
+			signal: AbortSignal.any([AbortSignal.timeout(5000), ...(signal ? [signal] : [])]),
 		});
 		return res.headers.get("location") || null;
 	} catch {

@@ -1,4 +1,9 @@
-import { collectUsageRequests, totalRequestUsage, collectChildUsage, totalChildUsage } from "../../../core/usage-accounting.ts";
+import {
+	collectUsageRequests,
+	totalRequestUsage,
+	collectChildUsage,
+	totalChildUsage,
+} from "../../../core/usage-accounting.ts";
 import type { Usage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "../../../core/session-manager.ts";
 
@@ -20,11 +25,7 @@ interface UsageContext {
 	sessionManager?: unknown;
 }
 
-export function checkpointGoalActiveTime(
-	goal: GoalAccountingState,
-	now: number,
-	continueClock: boolean,
-) {
+export function checkpointGoalActiveTime(goal: GoalAccountingState, now: number, continueClock: boolean) {
 	const accumulated = nonNegativeFiniteNumber(goal.timeUsedSeconds);
 	const startedAt = goal.activeStartedAt;
 	if (typeof startedAt === "number" && Number.isFinite(startedAt)) {
@@ -74,9 +75,7 @@ export function nonNegativeFiniteNumber(value: unknown) {
 }
 
 export function normalizeTokenBudget(value: unknown) {
-	return typeof value === "number" && Number.isSafeInteger(value) && value > 0
-		? value
-		: undefined;
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
 export function assistantUsageTokens(value: unknown) {
@@ -105,7 +104,9 @@ export function cumulativeAssistantTokens(entries: unknown[]) {
 }
 
 export function currentTokenTotal(ctx: UsageContext): number {
-	const sessionManager = ctx.sessionManager as { getEntries?: () => SessionEntry[]; getBranch?: () => SessionEntry[] } | undefined;
+	const sessionManager = ctx.sessionManager as
+		| { getEntries?: () => SessionEntry[]; getBranch?: () => SessionEntry[] }
+		| undefined;
 	const entries = sessionManager?.getEntries?.() ?? sessionManager?.getBranch?.() ?? [];
 	return totalRequestUsage(collectUsageRequests(entries)).total + totalChildUsage(collectChildUsage(entries)).total;
 }

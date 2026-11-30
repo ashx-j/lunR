@@ -15,10 +15,19 @@ import {
 	shouldEscalateMutatingFailures,
 	summarizeRecentMutatingFailures,
 } from "../shared/long-running-guard.ts";
-import { shouldAbortForTurnBudget, turnBudgetExceededMessage, turnBudgetSoftNote, turnBudgetState } from "../shared/turn-budget.ts";
+import {
+	shouldAbortForTurnBudget,
+	turnBudgetExceededMessage,
+	turnBudgetSoftNote,
+	turnBudgetState,
+} from "../shared/turn-budget.ts";
 import { toolBudgetState } from "../shared/tool-budget.ts";
 import { projectChildLifecycle } from "../shared/child-protocol.ts";
-import { acceptChildWatchdogEvent, childWatchdogIsActive, isChildWatchdogStatusEvent } from "../../watchdog/child-status.ts";
+import {
+	acceptChildWatchdogEvent,
+	childWatchdogIsActive,
+	isChildWatchdogStatusEvent,
+} from "../../watchdog/child-status.ts";
 import { appendRecentOutput, emitControlEvent } from "./attempt-state.ts";
 import {
 	type ChildRun,
@@ -47,9 +56,21 @@ function extractThinkingText(content: unknown): string | undefined {
 	return latest || undefined;
 }
 
-const currentToolDurationMs = (progress: AgentProgress, now: number) => progress.currentToolStartedAt ? Math.max(0, now - progress.currentToolStartedAt) : undefined;
+const currentToolDurationMs = (progress: AgentProgress, now: number) =>
+	progress.currentToolStartedAt ? Math.max(0, now - progress.currentToolStartedAt) : undefined;
 
-function emitNeedsAttention(run: ChildRun, now: number, input: { message?: string; reason?: ControlEvent["reason"]; recentFailureSummary?: string; currentTool?: string; currentPath?: string; currentToolDurationMs?: number } = {}): boolean {
+function emitNeedsAttention(
+	run: ChildRun,
+	now: number,
+	input: {
+		message?: string;
+		reason?: ControlEvent["reason"];
+		recentFailureSummary?: string;
+		currentTool?: string;
+		currentPath?: string;
+		currentToolDurationMs?: number;
+	} = {},
+): boolean {
 	const { controlConfig, progress, options, spec, result } = run.attempt;
 	if (!controlConfig.enabled) return false;
 	const previous = progress.activityState;
@@ -79,35 +100,48 @@ function emitNeedsAttention(run: ChildRun, now: number, input: { message?: strin
 
 function emitActiveLongRunning(run: ChildRun, now: number, reason: ControlEvent["reason"]): boolean {
 	const { controlConfig, progress, options, spec, result, startTime } = run.attempt;
-	if (!controlConfig.enabled || run.activeLongRunningNotified || progress.activityState === "needs_attention") return false;
+	if (!controlConfig.enabled || run.activeLongRunningNotified || progress.activityState === "needs_attention")
+		return false;
 	run.activeLongRunningNotified = true;
 	const previous = progress.activityState;
 	progress.activityState = "active_long_running";
-	emitControlEvent(run.attempt, buildControlEvent({
-		type: "active_long_running",
-		from: previous,
-		to: "active_long_running",
-		runId: options.runId,
-		agent: spec.description,
-		index: options.index,
-		ts: now,
-		message: `${spec.description} is still active but long-running`,
-		reason,
-		turns: result.usage.turns,
-		tokens: progress.tokens,
-		toolCount: progress.toolCount,
-		currentTool: progress.currentTool,
-		currentToolDurationMs: currentToolDurationMs(progress, now),
-		currentPath: progress.currentPath,
-		elapsedMs: now - startTime,
-	}));
+	emitControlEvent(
+		run.attempt,
+		buildControlEvent({
+			type: "active_long_running",
+			from: previous,
+			to: "active_long_running",
+			runId: options.runId,
+			agent: spec.description,
+			index: options.index,
+			ts: now,
+			message: `${spec.description} is still active but long-running`,
+			reason,
+			turns: result.usage.turns,
+			tokens: progress.tokens,
+			toolCount: progress.toolCount,
+			currentTool: progress.currentTool,
+			currentToolDurationMs: currentToolDurationMs(progress, now),
+			currentPath: progress.currentPath,
+			elapsedMs: now - startTime,
+		}),
+	);
 	return true;
 }
 
 function requestTurnBudgetAbort(run: ChildRun, turnCount: number): void {
 	const { options, result, progress, startTime } = run.attempt;
 	const budget = options.turnBudget;
-	if (!budget || result.timedOut || result.turnBudgetExceeded || run.attempt.interruptedByControl || run.processClosed || run.settled || run.detached) return;
+	if (
+		!budget ||
+		result.timedOut ||
+		result.turnBudgetExceeded ||
+		run.attempt.interruptedByControl ||
+		run.processClosed ||
+		run.settled ||
+		run.detached
+	)
+		return;
 	const message = turnBudgetExceededMessage(budget, turnCount);
 	result.turnBudgetExceeded = true;
 	result.wrapUpRequested = true;
@@ -190,7 +224,13 @@ export function processLine(run: ChildRun, line: string): void {
 	line = assembled;
 	jsonlWriter.writeLine(line);
 	try {
-		evt = JSON.parse(line) as { type?: string; message?: Message; toolName?: string; args?: unknown; willRetry?: unknown };
+		evt = JSON.parse(line) as {
+			type?: string;
+			message?: Message;
+			toolName?: string;
+			args?: unknown;
+			willRetry?: unknown;
+		};
 	} catch {
 		shared.transcriptWriter?.writeStdoutLine(line);
 		// Non-JSON stdout lines are expected; only structured events are parsed.
@@ -238,9 +278,10 @@ export function processLine(run: ChildRun, line: string): void {
 	}
 
 	if (evt.type === "tool_execution_start") {
-		const toolArgs = evt.args && typeof evt.args === "object" && !Array.isArray(evt.args)
-			? evt.args as Record<string, unknown>
-			: {};
+		const toolArgs =
+			evt.args && typeof evt.args === "object" && !Array.isArray(evt.args)
+				? (evt.args as Record<string, unknown>)
+				: {};
 		if (options.allowIntercomDetach && (evt.toolName === "intercom" || evt.toolName === "contact_supervisor")) {
 			run.intercomStarted = true;
 		}
@@ -279,8 +320,9 @@ export function processLine(run: ChildRun, line: string): void {
 			result.usage.turns++;
 			progress.turnCount = result.usage.turns;
 			const stopReason = (evt.message as { stopReason?: string }).stopReason;
-			const hasToolCall = Array.isArray(evt.message.content)
-				&& evt.message.content.some((part) => (part as { type?: string }).type === "toolCall");
+			const hasToolCall =
+				Array.isArray(evt.message.content) &&
+				evt.message.content.some((part) => (part as { type?: string }).type === "toolCall");
 			const terminalAssistantStop = stopReason === "stop" && !hasToolCall;
 			updateTurnBudget(run, result.usage.turns, terminalAssistantStop);
 			const u = evt.message.usage;
@@ -293,7 +335,8 @@ export function processLine(run: ChildRun, line: string): void {
 				result.usage.unknownRequests += Number(u.measurement === "unknown");
 				result.usage.partialRequests += Number(u.measurement === "partial");
 				result.usage.unknownCosts += Number(u.costSource === "unknown");
-				progress.tokens = result.usage.input + result.usage.output + result.usage.cacheRead + result.usage.cacheWrite;
+				progress.tokens =
+					result.usage.input + result.usage.output + result.usage.cacheRead + result.usage.cacheWrite;
 			}
 			if (!result.model && evt.message.model) {
 				result.model = evt.message.model;
@@ -327,12 +370,21 @@ export function processLine(run: ChildRun, line: string): void {
 		const toolSnapshot = run.pendingToolResult;
 		run.pendingToolResult = undefined;
 		if (toolSnapshot?.mutates && didMutatingToolFail(resultText)) {
-			recordMutatingFailure(run.mutatingFailures, {
-				tool: toolSnapshot.tool,
-				path: toolSnapshot.path,
-				error: resultText.split("\n").find((line) => line.trim())?.trim().slice(0, 180) ?? "mutating tool failed",
-				ts: now,
-			}, mutatingFailureWindowMs);
+			recordMutatingFailure(
+				run.mutatingFailures,
+				{
+					tool: toolSnapshot.tool,
+					path: toolSnapshot.path,
+					error:
+						resultText
+							.split("\n")
+							.find((line) => line.trim())
+							?.trim()
+							.slice(0, 180) ?? "mutating tool failed",
+					ts: now,
+				},
+				mutatingFailureWindowMs,
+			);
 			if (shouldEscalateMutatingFailures(run.mutatingFailures, controlConfig.failedToolAttemptsBeforeAttention)) {
 				emitNeedsAttention(run, now, {
 					message: `${spec.description} needs attention after repeated mutating tool failures`,

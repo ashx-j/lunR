@@ -2,9 +2,29 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getSingleResultOutput } from "../../shared/utils.ts";
 import { type IntercomBridgeState, resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
-import { shouldNotifyControlEvent, formatControlNoticeMessage, formatControlIntercomMessage } from "../shared/subagent-control.ts";
-import { buildSubagentResultIntercomPayload, resolveSubagentResultStatus, attachNestedChildrenToResultChildren, deliverSubagentResultIntercomEvent, formatSubagentResultReceipt, stripDetailsOutputsForIntercomReceipt } from "../../intercom/result-intercom.ts";
-import { type ResolvedControlConfig, type ControlEvent, SUBAGENT_CONTROL_EVENT, SUBAGENT_CONTROL_INTERCOM_EVENT, type SingleResult, type SubagentRunMode, type NestedRunSummary, type Details } from "../../shared/types.ts";
+import {
+	shouldNotifyControlEvent,
+	formatControlNoticeMessage,
+	formatControlIntercomMessage,
+} from "../shared/subagent-control.ts";
+import {
+	buildSubagentResultIntercomPayload,
+	resolveSubagentResultStatus,
+	attachNestedChildrenToResultChildren,
+	deliverSubagentResultIntercomEvent,
+	formatSubagentResultReceipt,
+	stripDetailsOutputsForIntercomReceipt,
+} from "../../intercom/result-intercom.ts";
+import {
+	type ResolvedControlConfig,
+	type ControlEvent,
+	SUBAGENT_CONTROL_EVENT,
+	SUBAGENT_CONTROL_INTERCOM_EVENT,
+	type SingleResult,
+	type SubagentRunMode,
+	type NestedRunSummary,
+	type Details,
+} from "../../shared/types.ts";
 import type { ExecutionContextData, ExecutorDeps } from "./executor-types.ts";
 
 function emitControlNotification(input: {
@@ -26,7 +46,12 @@ function emitControlNotification(input: {
 	if (input.controlConfig.notifyChannels.includes("event")) {
 		input.pi.events.emit(SUBAGENT_CONTROL_EVENT, payload);
 	}
-	if (input.event.type !== "active_long_running" && input.controlConfig.notifyChannels.includes("intercom") && input.intercomBridge.active && input.intercomBridge.orchestratorTarget) {
+	if (
+		input.event.type !== "active_long_running" &&
+		input.controlConfig.notifyChannels.includes("intercom") &&
+		input.intercomBridge.active &&
+		input.intercomBridge.orchestratorTarget
+	) {
 		input.pi.events.emit(SUBAGENT_CONTROL_INTERCOM_EVENT, {
 			...payload,
 			to: input.intercomBridge.orchestratorTarget,
@@ -47,13 +72,17 @@ function resultSummaryForIntercom(result: SingleResult): string {
 	return reference && !summary.includes(reference) ? `${summary}\n\n${reference}` : summary;
 }
 
-export function createForegroundControlNotifier(data: Pick<ExecutionContextData, "controlConfig" | "intercomBridge">, deps: Pick<ExecutorDeps, "pi">): (event: ControlEvent) => void {
-	return (event) => emitControlNotification({
-		pi: deps.pi,
-		controlConfig: data.controlConfig,
-		intercomBridge: data.intercomBridge,
-		event,
-	});
+export function createForegroundControlNotifier(
+	data: Pick<ExecutionContextData, "controlConfig" | "intercomBridge">,
+	deps: Pick<ExecutorDeps, "pi">,
+): (event: ControlEvent) => void {
+	return (event) =>
+		emitControlNotification({
+			pi: deps.pi,
+			controlConfig: data.controlConfig,
+			intercomBridge: data.intercomBridge,
+			event,
+		});
 }
 
 async function emitForegroundResultIntercom(input: {
@@ -66,19 +95,25 @@ async function emitForegroundResultIntercom(input: {
 	nestedChildren?: NestedRunSummary[];
 }): Promise<ReturnType<typeof buildSubagentResultIntercomPayload> | null> {
 	if (!input.intercomBridge.active || !input.intercomBridge.orchestratorTarget) return null;
-	const children = input.results.flatMap((result, index) => result.detached ? [] : [{
-		agent: result.agent,
-		status: resolveSubagentResultStatus({
-			exitCode: result.exitCode,
-			interrupted: result.interrupted,
-			detached: result.detached,
-		}),
-		summary: resultSummaryForIntercom(result),
-		index,
-		artifactPath: result.artifactPaths?.outputPath,
-		sessionPath: result.sessionFile,
-		intercomTarget: resolveSubagentIntercomTarget(input.runId, result.agent, index),
-	}]);
+	const children = input.results.flatMap((result, index) =>
+		result.detached
+			? []
+			: [
+					{
+						agent: result.agent,
+						status: resolveSubagentResultStatus({
+							exitCode: result.exitCode,
+							interrupted: result.interrupted,
+							detached: result.detached,
+						}),
+						summary: resultSummaryForIntercom(result),
+						index,
+						artifactPath: result.artifactPaths?.outputPath,
+						sessionPath: result.sessionFile,
+						intercomTarget: resolveSubagentIntercomTarget(input.runId, result.agent, index),
+					},
+				],
+	);
 	if (children.length === 0) return null;
 	const payload = buildSubagentResultIntercomPayload({
 		to: input.intercomBridge.orchestratorTarget,

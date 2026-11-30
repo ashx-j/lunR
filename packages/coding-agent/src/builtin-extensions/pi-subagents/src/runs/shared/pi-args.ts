@@ -12,9 +12,17 @@ import { TEMP_ROOT_DIR, type JsonSchemaObject, type ResolvedToolBudget } from ".
 import { THINKING_LEVELS } from "../../shared/model-info.ts";
 import { TOOL_BUDGET_ENV, encodeToolBudgetEnv } from "./tool-budget.ts";
 import { CHILD_TOOL_DIAGNOSTIC_PATH_ENV, REQUIRED_CHILD_TOOLS_ENV } from "./tool-availability.ts";
-import { CHILD_WATCHDOG_CONFIG_ENV, encodeChildWatchdogConfig, type ChildWatchdogConfig } from "../../watchdog/child-status.ts";
+import {
+	CHILD_WATCHDOG_CONFIG_ENV,
+	encodeChildWatchdogConfig,
+	type ChildWatchdogConfig,
+} from "../../watchdog/child-status.ts";
 import { WAIT_TOOL_ENABLED_ENV } from "../background/wait-config.ts";
-import { CHILD_DESCRIPTION_ENV, SUPERVISOR_PROTOCOL_ENV, SUPERVISOR_PROTOCOL_VERSION } from "../../intercom/communication.ts";
+import {
+	CHILD_DESCRIPTION_ENV,
+	SUPERVISOR_PROTOCOL_ENV,
+	SUPERVISOR_PROTOCOL_VERSION,
+} from "../../intercom/communication.ts";
 
 const TASK_ARG_LIMIT = 8000;
 // lunr: the bake-in compiles extensions to dist/*.js only; upstream dev mode ships .ts.
@@ -25,8 +33,12 @@ function resolveRuntimeScriptPath(basePathWithoutExt: string): string {
 	if (fs.existsSync(tsPath)) return tsPath;
 	return `${basePathWithoutExt}.js`;
 }
-const PROMPT_RUNTIME_EXTENSION_PATH = resolveRuntimeScriptPath(path.join(path.dirname(fileURLToPath(import.meta.url)), "subagent-prompt-runtime"));
-const FANOUT_CHILD_EXTENSION_PATH = resolveRuntimeScriptPath(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension", "fanout-child"));
+const PROMPT_RUNTIME_EXTENSION_PATH = resolveRuntimeScriptPath(
+	path.join(path.dirname(fileURLToPath(import.meta.url)), "subagent-prompt-runtime"),
+);
+const FANOUT_CHILD_EXTENSION_PATH = resolveRuntimeScriptPath(
+	path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "extension", "fanout-child"),
+);
 export const SUBAGENT_COMMUNICATION_ENV = "PI_SUBAGENT_COMMUNICATION_ENABLED";
 export const SUBAGENT_CHILD_ENV = "PI_SUBAGENT_CHILD";
 export const SUBAGENT_ORCHESTRATOR_TARGET_ENV = "PI_SUBAGENT_ORCHESTRATOR_TARGET";
@@ -116,17 +128,38 @@ interface BuildPiArgsResult {
 }
 
 function sanitizeSupervisorChannelSegment(value: string): string {
-	return value.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "unknown";
+	return (
+		value
+			.trim()
+			.replace(/[^A-Za-z0-9._-]+/g, "-")
+			.replace(/^-+|-+$/g, "") || "unknown"
+	);
 }
 
 function supervisorChannelDir(runId: string, agent: string, childIndex: number): string {
-	return path.join(TEMP_ROOT_DIR, "supervisor-channels", `${sanitizeSupervisorChannelSegment(runId)}-${sanitizeSupervisorChannelSegment(agent)}-${childIndex}`);
+	return path.join(
+		TEMP_ROOT_DIR,
+		"supervisor-channels",
+		`${sanitizeSupervisorChannelSegment(runId)}-${sanitizeSupervisorChannelSegment(agent)}-${childIndex}`,
+	);
 }
 
 // A defined model always comes back as a string.
-export function applyThinkingSuffix(model: string, thinking: string | false | undefined, replaceExisting?: boolean): string;
-export function applyThinkingSuffix(model: string | undefined, thinking: string | false | undefined, replaceExisting?: boolean): string | undefined;
-export function applyThinkingSuffix(model: string | undefined, thinking: string | false | undefined, replaceExisting = false): string | undefined {
+export function applyThinkingSuffix(
+	model: string,
+	thinking: string | false | undefined,
+	replaceExisting?: boolean,
+): string;
+export function applyThinkingSuffix(
+	model: string | undefined,
+	thinking: string | false | undefined,
+	replaceExisting?: boolean,
+): string | undefined;
+export function applyThinkingSuffix(
+	model: string | undefined,
+	thinking: string | false | undefined,
+	replaceExisting = false,
+): string | undefined {
 	if (!model || !thinking) return model;
 	const colonIdx = model.lastIndexOf(":");
 	if (colonIdx !== -1 && THINKING_LEVELS.some((level) => level === model.substring(colonIdx + 1))) {
@@ -136,7 +169,8 @@ export function applyThinkingSuffix(model: string | undefined, thinking: string 
 }
 
 export function buildPiArgs(input: BuildPiArgsInput): BuildPiArgsResult {
-	const communicationEnabled = input.communicationEnabled ?? subagentCommunicationEnabled(input.cwd ?? process.cwd(), getAgentDir());
+	const communicationEnabled =
+		input.communicationEnabled ?? subagentCommunicationEnabled(input.cwd ?? process.cwd(), getAgentDir());
 	const args = [...input.baseArgs];
 
 	if (input.sessionFile) {
@@ -157,19 +191,26 @@ export function buildPiArgs(input: BuildPiArgsInput): BuildPiArgsResult {
 		args.push("--model", modelArg);
 	}
 
-	const declaredBuiltinToolsBase = input.tools?.filter((tool) =>
-		!(tool.includes("/") || tool.endsWith(".ts") || tool.endsWith(".js"))
-		&& (communicationEnabled || (tool !== "contact_supervisor" && tool !== "intercom"))) ?? [];
-	const declaredBuiltinTools = input.requireReadTool && input.tools?.length && !declaredBuiltinToolsBase.includes("read")
-		? ["read", ...declaredBuiltinToolsBase]
-		: declaredBuiltinToolsBase;
+	const declaredBuiltinToolsBase =
+		input.tools?.filter(
+			(tool) =>
+				!(tool.includes("/") || tool.endsWith(".ts") || tool.endsWith(".js")) &&
+				(communicationEnabled || (tool !== "contact_supervisor" && tool !== "intercom")),
+		) ?? [];
+	const declaredBuiltinTools =
+		input.requireReadTool && input.tools?.length && !declaredBuiltinToolsBase.includes("read")
+			? ["read", ...declaredBuiltinToolsBase]
+			: declaredBuiltinToolsBase;
 	const fanoutAuthorized = declaredBuiltinTools.includes("subagent");
 	const toolExtensionPaths: string[] = [];
 	let requiredChildTools: string[] = [];
 	if (input.tools?.length) {
 		const allowedTools = [...declaredBuiltinTools];
 		for (const tool of input.tools) {
-			if (!declaredBuiltinTools.includes(tool) && (tool.includes("/") || tool.endsWith(".ts") || tool.endsWith(".js"))) {
+			if (
+				!declaredBuiltinTools.includes(tool) &&
+				(tool.includes("/") || tool.endsWith(".ts") || tool.endsWith(".js"))
+			) {
 				toolExtensionPaths.push(tool);
 			}
 		}
@@ -182,7 +223,10 @@ export function buildPiArgs(input: BuildPiArgsInput): BuildPiArgsResult {
 			args.push("--tools", requiredChildTools.join(","));
 		}
 	}
-	const excludedTools = [...(input.excludeTools ?? []), ...(communicationEnabled ? [] : ["contact_supervisor", "intercom"])];
+	const excludedTools = [
+		...(input.excludeTools ?? []),
+		...(communicationEnabled ? [] : ["contact_supervisor", "intercom"]),
+	];
 	if (excludedTools.length) {
 		args.push("--exclude-tools", [...new Set(excludedTools)].join(","));
 	}
@@ -192,11 +236,20 @@ export function buildPiArgs(input: BuildPiArgsInput): BuildPiArgsResult {
 		: [PROMPT_RUNTIME_EXTENSION_PATH];
 	if (input.extensions !== undefined) {
 		args.push("--no-extensions");
-		for (const extPath of [...new Set([...runtimeExtensions, ...toolExtensionPaths, ...input.extensions, ...(input.subagentOnlyExtensions ?? [])])]) {
+		for (const extPath of [
+			...new Set([
+				...runtimeExtensions,
+				...toolExtensionPaths,
+				...input.extensions,
+				...(input.subagentOnlyExtensions ?? []),
+			]),
+		]) {
 			args.push("--extension", extPath);
 		}
 	} else {
-		for (const extPath of [...new Set([...runtimeExtensions, ...toolExtensionPaths, ...(input.subagentOnlyExtensions ?? [])])]) {
+		for (const extPath of [
+			...new Set([...runtimeExtensions, ...toolExtensionPaths, ...(input.subagentOnlyExtensions ?? [])]),
+		]) {
 			args.push("--extension", extPath);
 		}
 	}
@@ -235,56 +288,74 @@ export function buildPiArgs(input: BuildPiArgsInput): BuildPiArgsResult {
 	}
 	env[SUBAGENT_CHILD_ENV] = "1";
 	env[SUBAGENT_COMMUNICATION_ENV] = communicationEnabled ? "1" : "0";
-	env[SUBAGENT_CHILD_PERMISSION_ENV] = input.childPermission
-		?? (input.parentPermissionMode === "read-only" ? "read-only" : "full");
+	env[SUBAGENT_CHILD_PERMISSION_ENV] =
+		input.childPermission ?? (input.parentPermissionMode === "read-only" ? "read-only" : "full");
 	env[SUBAGENT_PARENT_PERMISSION_MODE_ENV] = "";
 	// lunr: a full-access child of an auto-mode parent runs in auto with the parent's reviewer.
-	env[SUBAGENT_CHILD_AUTO_REVIEW_ENV] = env[SUBAGENT_CHILD_PERMISSION_ENV] === "full"
-		? input.parentAutoReview ?? snapshotParentAutoReview(input.parentSessionId)
-		: "";
+	env[SUBAGENT_CHILD_AUTO_REVIEW_ENV] =
+		env[SUBAGENT_CHILD_PERMISSION_ENV] === "full"
+			? (input.parentAutoReview ?? snapshotParentAutoReview(input.parentSessionId))
+			: "";
 	env[SUBAGENT_FANOUT_CHILD_ENV] = fanoutAuthorized ? "1" : "0";
 	if (input.waitToolEnabled !== undefined) {
 		env[WAIT_TOOL_ENABLED_ENV] = input.waitToolEnabled ? "true" : "false";
 	}
-	const inheritedNestedRoute = Boolean(process.env[SUBAGENT_PARENT_EVENT_SINK_ENV] && process.env[SUBAGENT_PARENT_ROOT_RUN_ID_ENV] && process.env[SUBAGENT_PARENT_CAPABILITY_TOKEN_ENV]);
-	const parentRunId = input.parentRunId ?? input.runId ?? (inheritedNestedRoute ? process.env[SUBAGENT_RUN_ID_ENV] : undefined) ?? process.env[SUBAGENT_PARENT_RUN_ID_ENV] ?? "";
-	const parentChildIndex = input.parentChildIndex !== undefined
-		? String(input.parentChildIndex)
-		: input.childIndex !== undefined
-			? String(input.childIndex)
-			: process.env[SUBAGENT_PARENT_CHILD_INDEX_ENV] ?? "";
+	const inheritedNestedRoute = Boolean(
+		process.env[SUBAGENT_PARENT_EVENT_SINK_ENV] &&
+			process.env[SUBAGENT_PARENT_ROOT_RUN_ID_ENV] &&
+			process.env[SUBAGENT_PARENT_CAPABILITY_TOKEN_ENV],
+	);
+	const parentRunId =
+		input.parentRunId ??
+		input.runId ??
+		(inheritedNestedRoute ? process.env[SUBAGENT_RUN_ID_ENV] : undefined) ??
+		process.env[SUBAGENT_PARENT_RUN_ID_ENV] ??
+		"";
+	const parentChildIndex =
+		input.parentChildIndex !== undefined
+			? String(input.parentChildIndex)
+			: input.childIndex !== undefined
+				? String(input.childIndex)
+				: (process.env[SUBAGENT_PARENT_CHILD_INDEX_ENV] ?? "");
 	const inheritedDepth = Number(process.env[SUBAGENT_PARENT_DEPTH_ENV]);
-	const parentDepth = input.parentDepth ?? (inheritedNestedRoute && Number.isFinite(inheritedDepth) ? inheritedDepth + 1 : 1);
+	const parentDepth =
+		input.parentDepth ?? (inheritedNestedRoute && Number.isFinite(inheritedDepth) ? inheritedDepth + 1 : 1);
 	const parentPath = input.parentPath ?? [
 		...parseNestedPathEnv(process.env[SUBAGENT_PARENT_PATH_ENV]),
-		...(parentRunId ? [{
-			runId: parentRunId,
-			...(parentChildIndex && /^\d+$/.test(parentChildIndex) ? { stepIndex: Number(parentChildIndex) } : {}),
-			...(input.childAgentName ? { agent: input.childAgentName } : {}),
-		}] : []),
+		...(parentRunId
+			? [
+					{
+						runId: parentRunId,
+						...(parentChildIndex && /^\d+$/.test(parentChildIndex)
+							? { stepIndex: Number(parentChildIndex) }
+							: {}),
+						...(input.childAgentName ? { agent: input.childAgentName } : {}),
+					},
+				]
+			: []),
 	];
 	env[SUBAGENT_PARENT_EVENT_SINK_ENV] = fanoutAuthorized
-		? input.parentEventSink ?? process.env[SUBAGENT_PARENT_EVENT_SINK_ENV] ?? ""
+		? (input.parentEventSink ?? process.env[SUBAGENT_PARENT_EVENT_SINK_ENV] ?? "")
 		: "";
 	env[SUBAGENT_PARENT_CONTROL_INBOX_ENV] = fanoutAuthorized
-		? input.parentControlInbox ?? process.env[SUBAGENT_PARENT_CONTROL_INBOX_ENV] ?? ""
+		? (input.parentControlInbox ?? process.env[SUBAGENT_PARENT_CONTROL_INBOX_ENV] ?? "")
 		: "";
 	env[SUBAGENT_PARENT_ROOT_RUN_ID_ENV] = fanoutAuthorized
-		? input.parentRootRunId ?? process.env[SUBAGENT_PARENT_ROOT_RUN_ID_ENV] ?? input.runId ?? ""
+		? (input.parentRootRunId ?? process.env[SUBAGENT_PARENT_ROOT_RUN_ID_ENV] ?? input.runId ?? "")
 		: "";
 	env[SUBAGENT_PARENT_RUN_ID_ENV] = fanoutAuthorized ? parentRunId : "";
 	env[SUBAGENT_PARENT_CHILD_INDEX_ENV] = fanoutAuthorized ? parentChildIndex : "";
 	env[SUBAGENT_PARENT_DEPTH_ENV] = fanoutAuthorized ? String(parentDepth) : "";
 	env[SUBAGENT_PARENT_PATH_ENV] = fanoutAuthorized ? encodeNestedPathEnv(parentPath) : "";
 	env[SUBAGENT_PARENT_CAPABILITY_TOKEN_ENV] = fanoutAuthorized
-		? input.parentCapabilityToken ?? process.env[SUBAGENT_PARENT_CAPABILITY_TOKEN_ENV] ?? ""
+		? (input.parentCapabilityToken ?? process.env[SUBAGENT_PARENT_CAPABILITY_TOKEN_ENV] ?? "")
 		: "";
 	env.PI_SUBAGENT_INHERIT_PROJECT_CONTEXT = input.inheritProjectContext ? "1" : "0";
 	env.PI_SUBAGENT_INHERIT_SKILLS = input.inheritSkills ? "1" : "0";
-	env.PI_SUBAGENT_INTERCOM_SESSION_NAME = communicationEnabled ? input.intercomSessionName ?? "" : "";
-	env[SUBAGENT_ORCHESTRATOR_TARGET_ENV] = communicationEnabled ? input.orchestratorIntercomTarget ?? "" : "";
-	env[SUBAGENT_ORCHESTRATOR_SESSION_ID_ENV] = communicationEnabled ? input.parentSessionId ?? "" : "";
-	env[SUBAGENT_SUPERVISOR_SESSION_ID_ENV] = communicationEnabled ? input.supervisorSessionId ?? "" : "";
+	env.PI_SUBAGENT_INTERCOM_SESSION_NAME = communicationEnabled ? (input.intercomSessionName ?? "") : "";
+	env[SUBAGENT_ORCHESTRATOR_TARGET_ENV] = communicationEnabled ? (input.orchestratorIntercomTarget ?? "") : "";
+	env[SUBAGENT_ORCHESTRATOR_SESSION_ID_ENV] = communicationEnabled ? (input.parentSessionId ?? "") : "";
+	env[SUBAGENT_SUPERVISOR_SESSION_ID_ENV] = communicationEnabled ? (input.supervisorSessionId ?? "") : "";
 	env[SUBAGENT_SUPERVISOR_CHANNEL_DIR_ENV] = "";
 	env[SUPERVISOR_PROTOCOL_ENV] = String(SUPERVISOR_PROTOCOL_VERSION);
 	env[CHILD_DESCRIPTION_ENV] = input.childDescription ?? input.childAgentName ?? "";

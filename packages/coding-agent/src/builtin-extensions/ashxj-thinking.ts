@@ -53,7 +53,11 @@ interface ExtensionContextLike {
 	model: ModelLike | undefined;
 	ui: {
 		notify(message: string, type?: "info" | "warning" | "error"): void;
-		select(title: string, options: string[], opts?: { signal?: AbortSignal; timeout?: number; initialIndex?: number }): Promise<string | undefined>;
+		select(
+			title: string,
+			options: string[],
+			opts?: { signal?: AbortSignal; timeout?: number; initialIndex?: number },
+		): Promise<string | undefined>;
 	};
 }
 
@@ -69,12 +73,15 @@ interface ExtensionCommandContextLike extends ExtensionContextLike {
 
 /** A trimmed view of `ExtensionAPI` — only the methods we use. */
 interface ExtensionAPI {
-	registerCommand(name: string, options: {
-		description?: string;
-		hidden?: boolean;
-		getArgumentCompletions?(prefix: string): AutocompleteItem[] | null | Promise<AutocompleteItem[] | null>;
-		handler(args: string, ctx: ExtensionCommandContextLike): Promise<void> | void;
-	}): void;
+	registerCommand(
+		name: string,
+		options: {
+			description?: string;
+			hidden?: boolean;
+			getArgumentCompletions?(prefix: string): AutocompleteItem[] | null | Promise<AutocompleteItem[] | null>;
+			handler(args: string, ctx: ExtensionCommandContextLike): Promise<void> | void;
+		},
+	): void;
 	getThinkingLevel(): ThinkingLevel;
 	setThinkingLevel(level: ThinkingLevel): void;
 	on?(event: string, handler: (event: unknown, ctx: ExtensionContextLike) => void): void;
@@ -286,10 +293,7 @@ export default function (pi: ExtensionAPI): void {
 			const levelItems = levels
 				.filter((lvl) => lvl.startsWith(lower))
 				.map((lvl) => ({ value: lvl, label: lvl, description: THINKING_DESCRIPTIONS[lvl] }));
-			return [
-				...visibility.filter((v) => v.value.startsWith(lower)),
-				...levelItems,
-			];
+			return [...visibility.filter((v) => v.value.startsWith(lower)), ...levelItems];
 		},
 		handler: async (args: string, ctx: ExtensionCommandContextLike) => {
 			const trimmed = args.trim();
@@ -344,9 +348,7 @@ export default function (pi: ExtensionAPI): void {
 					ctx.ui.notify("No thinking levels available for this model.", "warning");
 					return;
 				}
-				const options = levels.map((lvl) =>
-					(lvl === currentLevel ? "\u25CF " : "  ") + formatLevelLabel(lvl),
-				);
+				const options = levels.map((lvl) => (lvl === currentLevel ? "\u25CF " : "  ") + formatLevelLabel(lvl));
 				const chosen = await ctx.ui.select(`Thinking level (current: ${currentLevel})`, options, {
 					initialIndex: Math.max(0, levels.indexOf(currentLevel)),
 				});
@@ -367,10 +369,7 @@ export default function (pi: ExtensionAPI): void {
 			// Direct-set form: `/thinking <level>`
 			const requested = trimmed.toLowerCase() as ThinkingLevel;
 			if (!validSet.has(requested)) {
-				ctx.ui.notify(
-					`Invalid thinking level: "${trimmed}". Valid: ${levels.join(", ")}`,
-					"error",
-				);
+				ctx.ui.notify(`Invalid thinking level: "${trimmed}". Valid: ${levels.join(", ")}`, "error");
 				return;
 			}
 			if (requested === currentLevel) return;

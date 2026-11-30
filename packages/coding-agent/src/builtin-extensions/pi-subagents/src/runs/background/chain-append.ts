@@ -3,9 +3,19 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
 import { appendJsonl } from "../../shared/artifacts.ts";
-import type { AsyncParallelGroupStatus, AsyncStatus, WorkflowGraphNode, WorkflowGraphSnapshot } from "../../shared/types.ts";
+import type {
+	AsyncParallelGroupStatus,
+	AsyncStatus,
+	WorkflowGraphNode,
+	WorkflowGraphSnapshot,
+} from "../../shared/types.ts";
 import { readStatus } from "../../shared/utils.ts";
-import type { DynamicRunnerGroup, ParallelStepGroup, RunnerStep, RunnerSubagentStep } from "../shared/parallel-utils.ts";
+import type {
+	DynamicRunnerGroup,
+	ParallelStepGroup,
+	RunnerStep,
+	RunnerSubagentStep,
+} from "../shared/parallel-utils.ts";
 import { isDynamicRunnerGroup, isParallelGroup } from "../shared/parallel-utils.ts";
 
 const APPEND_REQUESTS_DIR = "append-requests";
@@ -34,7 +44,8 @@ function appendRequestPath(asyncDir: string, request: ChainAppendRequest): strin
 function listAppendRequestFiles(asyncDir: string): string[] {
 	const dir = appendDir(asyncDir);
 	try {
-		return fs.readdirSync(dir)
+		return fs
+			.readdirSync(dir)
 			.filter((entry) => entry.endsWith(".json"))
 			.map((entry) => path.join(dir, entry))
 			.sort();
@@ -70,11 +81,19 @@ export function enqueueChainAppendRequest(input: {
 }): ChainAppendResult {
 	const status = readStatus(input.asyncDir);
 	if (!status) throw new Error(`No async run status found for '${input.runId}'.`);
-	if (status.runId !== input.runId) throw new Error(`Async run id mismatch: expected '${input.runId}', found '${status.runId}'.`);
-	if (status.mode !== "chain") throw new Error(`Run '${input.runId}' is ${status.mode}; only active chain runs accept appended steps.`);
-	if (status.state !== "running") throw new Error(`Run '${input.runId}' is ${status.state}; only running chain runs accept appended steps.`);
-	const stillInProgress = (status.steps ?? []).some((step) => step.status === "running" || step.status === "pending") || (status.pendingAppends ?? 0) > 0;
-	if (!stillInProgress) throw new Error(`Run '${input.runId}' has no running or pending chain steps left; append-step must target an in-progress chain.`);
+	if (status.runId !== input.runId)
+		throw new Error(`Async run id mismatch: expected '${input.runId}', found '${status.runId}'.`);
+	if (status.mode !== "chain")
+		throw new Error(`Run '${input.runId}' is ${status.mode}; only active chain runs accept appended steps.`);
+	if (status.state !== "running")
+		throw new Error(`Run '${input.runId}' is ${status.state}; only running chain runs accept appended steps.`);
+	const stillInProgress =
+		(status.steps ?? []).some((step) => step.status === "running" || step.status === "pending") ||
+		(status.pendingAppends ?? 0) > 0;
+	if (!stillInProgress)
+		throw new Error(
+			`Run '${input.runId}' has no running or pending chain steps left; append-step must target an in-progress chain.`,
+		);
 	if (input.steps.length === 0) throw new Error("append-step requires one chain step.");
 
 	const request: ChainAppendRequest = {
@@ -88,14 +107,17 @@ export function enqueueChainAppendRequest(input: {
 	const statusPath = path.join(input.asyncDir, "status.json");
 	const updatedStatus = { ...status, pendingAppends: pendingCount, lastUpdate: request.createdAt };
 	writeAtomicJson(statusPath, updatedStatus);
-	appendJsonl(path.join(input.asyncDir, "events.jsonl"), JSON.stringify({
-		type: "subagent.chain.append.requested",
-		ts: request.createdAt,
-		runId: input.runId,
-		requestId: request.id,
-		stepCount: input.steps.length,
-		pendingAppends: pendingCount,
-	}));
+	appendJsonl(
+		path.join(input.asyncDir, "events.jsonl"),
+		JSON.stringify({
+			type: "subagent.chain.append.requested",
+			ts: request.createdAt,
+			runId: input.runId,
+			requestId: request.id,
+			stepCount: input.steps.length,
+			pendingAppends: pendingCount,
+		}),
+	);
 	return { request, pendingCount };
 }
 
@@ -142,7 +164,12 @@ function statusStepForTask(task: RunnerSubagentStep): StatusStep {
 		model: task.model,
 		thinking: task.thinking,
 		...(task.modelSelection ? { modelSelection: task.modelSelection } : {}),
-		attemptedModels: task.modelCandidates && task.modelCandidates.length > 0 ? task.modelCandidates : task.model ? [task.model] : undefined,
+		attemptedModels:
+			task.modelCandidates && task.modelCandidates.length > 0
+				? task.modelCandidates
+				: task.model
+					? [task.model]
+					: undefined,
 		recentTools: [],
 		recentOutput: [],
 	};
@@ -151,16 +178,18 @@ function statusStepForTask(task: RunnerSubagentStep): StatusStep {
 function statusStepsForRunnerStep(step: RunnerStep): StatusStep[] {
 	if (isParallelGroup(step)) return step.parallel.map(statusStepForTask);
 	if (isDynamicRunnerGroup(step)) {
-		return [{
-			agent: `expand:${step.parallel.agent}`,
-			phase: step.phase ?? step.parallel.phase,
-			label: step.label ?? step.parallel.label ?? `Dynamic fanout (${step.collect.as})`,
-			outputName: step.collect.as,
-			structured: Boolean(step.collect.outputSchema),
-			status: "pending",
-			recentTools: [],
-			recentOutput: [],
-		}];
+		return [
+			{
+				agent: `expand:${step.parallel.agent}`,
+				phase: step.phase ?? step.parallel.phase,
+				label: step.label ?? step.parallel.label ?? `Dynamic fanout (${step.collect.as})`,
+				outputName: step.collect.as,
+				structured: Boolean(step.collect.outputSchema),
+				status: "pending",
+				recentTools: [],
+				recentOutput: [],
+			},
+		];
 	}
 	return [statusStepForTask(step)];
 }
@@ -190,7 +219,12 @@ function graphNodeForSequential(step: RunnerSubagentStep, stepIndex: number, fla
 	};
 }
 
-function graphNodeForParallel(step: ParallelStepGroup, stepIndex: number, flatIndex: number, graph: WorkflowGraphSnapshot): WorkflowGraphNode {
+function graphNodeForParallel(
+	step: ParallelStepGroup,
+	stepIndex: number,
+	flatIndex: number,
+	graph: WorkflowGraphSnapshot,
+): WorkflowGraphNode {
 	const children = step.parallel.map((task, taskIndex) => {
 		const childId = `step-${stepIndex}-agent-${taskIndex}`;
 		pushPhase(graph, task.phase, childId);
@@ -237,7 +271,12 @@ function graphNodeForDynamic(step: DynamicRunnerGroup, stepIndex: number): Workf
 	};
 }
 
-function appendWorkflowNode(graph: WorkflowGraphSnapshot | undefined, step: RunnerStep, stepIndex: number, flatIndex: number): void {
+function appendWorkflowNode(
+	graph: WorkflowGraphSnapshot | undefined,
+	step: RunnerStep,
+	stepIndex: number,
+	flatIndex: number,
+): void {
 	if (!graph) return;
 	if (isParallelGroup(step)) {
 		graph.nodes.push(graphNodeForParallel(step, stepIndex, flatIndex, graph));

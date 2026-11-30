@@ -329,7 +329,9 @@ function parseLineupOverrideSlots(
 ): LineupOverrideAction | undefined {
 	const label = `--${target === "finalApplier" ? "final-applier" : `${target}${mode === "append" ? "-append" : ""}`}`;
 	if (!raw) {
-		errors.push(`Invalid ${label}: expected ${target === "finalApplier" ? "a slot object or a one-element JSON array" : "a JSON array of slot objects"}.`);
+		errors.push(
+			`Invalid ${label}: expected ${target === "finalApplier" ? "a slot object or a one-element JSON array" : "a JSON array of slot objects"}.`,
+		);
 		return undefined;
 	}
 
@@ -341,13 +343,16 @@ function parseLineupOverrideSlots(
 		errors.push(`Invalid ${label}: expected valid JSON (${message}).`);
 		return undefined;
 	}
-	const entries = target === "finalApplier"
-		? (Array.isArray(parsed)
-			? parsed.length === 1
+	const entries =
+		target === "finalApplier"
+			? Array.isArray(parsed)
+				? parsed.length === 1
+					? parsed
+					: null
+				: [parsed]
+			: Array.isArray(parsed) && parsed.length > 0
 				? parsed
-				: null
-			: [parsed])
-		: (Array.isArray(parsed) && parsed.length > 0 ? parsed : null);
+				: null;
 	if (!entries) {
 		errors.push(
 			target === "finalApplier"
@@ -395,7 +400,8 @@ function parseLineupOverrideSlots(
 		}
 		const model = typeof slot.model === "string" && slot.model.trim() ? slot.model.trim() : undefined;
 		const task = typeof slot.task === "string" && slot.task.trim() ? slot.task.trim() : undefined;
-		const taskSuffix = typeof slot.taskSuffix === "string" && slot.taskSuffix.trim() ? slot.taskSuffix.trim() : undefined;
+		const taskSuffix =
+			typeof slot.taskSuffix === "string" && slot.taskSuffix.trim() ? slot.taskSuffix.trim() : undefined;
 		if (target === "finalApplier" && slot.cwd !== undefined) {
 			errors.push(`Invalid ${label}: slot ${i + 1} "cwd" is not supported.`);
 			return undefined;
@@ -531,7 +537,9 @@ function readLineupOverrideValue(input: string, start: number): { value: string;
 function parseLineupOverrideToken(
 	input: string,
 	start: number,
-): { target: "workers" | "reviewers" | "finalApplier"; mode: "replace" | "append"; raw: string; end: number } | undefined {
+):
+	| { target: "workers" | "reviewers" | "finalApplier"; mode: "replace" | "append"; raw: string; end: number }
+	| undefined {
 	for (const spec of LINEUP_OVERRIDE_FLAGS) {
 		if (!input.startsWith(spec.flag, start)) continue;
 		const valueStart = start + spec.flag.length;

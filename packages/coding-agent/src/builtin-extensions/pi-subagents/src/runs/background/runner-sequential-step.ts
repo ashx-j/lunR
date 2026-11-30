@@ -10,13 +10,37 @@ import { runSingleStep } from "./runner-single-step.ts";
 import { resetStepLiveDetail } from "./runner-status.ts";
 import { appendJsonl } from "./runner-event-log.ts";
 import { appendControlEvent, updateStepFromChildEvent, updateStepModel } from "./runner-child-events.ts";
-import { registerStepInterrupt, registerStepStop, registerStepTimeout, registerStepTurnBudgetAbort } from "./runner-control.ts";
+import {
+	registerStepInterrupt,
+	registerStepStop,
+	registerStepTimeout,
+	registerStepTurnBudgetAbort,
+} from "./runner-control.ts";
 import { flushPendingStepSteers } from "./runner-steering.ts";
 import { type RunState, writeStatusPayload } from "./runner-state.ts";
 
 /** Runs the step at `run.flatIndex`. Returns false when the run must not continue to the next step. */
 export async function runSequentialStep(run: RunState, seqStep: SubagentStep, stepIndex: number): Promise<boolean> {
-	const { statusPayload, asyncDir, eventsPath, id, config, placeholder, cwd, sessionEnabled, steps, outputs, artifactsDir, artifactConfig, timeoutAbortController, stopAbortController, timeoutMessage, stopMessage, onWriterProcess, results } = run;
+	const {
+		statusPayload,
+		asyncDir,
+		eventsPath,
+		id,
+		config,
+		placeholder,
+		cwd,
+		sessionEnabled,
+		steps,
+		outputs,
+		artifactsDir,
+		artifactConfig,
+		timeoutAbortController,
+		stopAbortController,
+		timeoutMessage,
+		stopMessage,
+		onWriterProcess,
+		results,
+	} = run;
 	const stepStartTime = Date.now();
 	statusPayload.currentStep = run.flatIndex;
 	statusPayload.steps[run.flatIndex].status = "running";
@@ -31,23 +55,33 @@ export async function runSequentialStep(run: RunState, seqStep: SubagentStep, st
 	statusPayload.outputFile = path.join(asyncDir, `output-${run.flatIndex}.log`);
 	writeStatusPayload(run);
 
-	appendJsonl(eventsPath, JSON.stringify({
-		type: "subagent.step.started",
-		ts: stepStartTime,
-		runId: id,
-		stepIndex: run.flatIndex,
-		agent: seqStep.agent,
-	}));
+	appendJsonl(
+		eventsPath,
+		JSON.stringify({
+			type: "subagent.step.started",
+			ts: stepStartTime,
+			runId: id,
+			stepIndex: run.flatIndex,
+			agent: seqStep.agent,
+		}),
+	);
 
 	flushPendingStepSteers(run, run.flatIndex);
 	const singleResult = await runSingleStep(seqStep, {
 		supervisorSessionId: config.sessionId ?? undefined,
-		previousOutput: run.previousOutput, placeholder, cwd, sessionCwd: config.sessionCwd, sessionEnabled,
+		previousOutput: run.previousOutput,
+		placeholder,
+		cwd,
+		sessionCwd: config.sessionCwd,
+		sessionEnabled,
 		handoffToNext: config.resultMode === "chain" && stepIndex < steps.length - 1,
 		outputs: statusPayload.mode === "single" ? undefined : outputs,
 		sessionDir: config.sessionDir,
-		artifactsDir, artifactConfig, id,
-		flatIndex: run.flatIndex, flatStepCount: Math.max(statusPayload.steps.length, 1),
+		artifactsDir,
+		artifactConfig,
+		id,
+		flatIndex: run.flatIndex,
+		flatStepCount: Math.max(statusPayload.steps.length, 1),
 		outputFile: path.join(asyncDir, `output-${run.flatIndex}.log`),
 		steerInboxDir: stepSteerInboxDir(asyncDir, run.flatIndex),
 		steerCapabilityPath: steerCapabilityPath(asyncDir, run.flatIndex),
@@ -83,11 +117,33 @@ export async function runSequentialStep(run: RunState, seqStep: SubagentStep, st
 		description: singleResult.description,
 		receiptUsage: singleResult.receiptUsage,
 		usageRequests: singleResult.usageRequests,
-		output: run.stopped || childStopped ? stopMessage : run.timedOut ? (timeoutMessage ?? "Subagent timed out.") : singleResult.output,
-		error: run.stopped || childStopped ? stopMessage : run.timedOut ? (timeoutMessage ?? "Subagent timed out.") : singleResult.error,
+		output:
+			run.stopped || childStopped
+				? stopMessage
+				: run.timedOut
+					? (timeoutMessage ?? "Subagent timed out.")
+					: singleResult.output,
+		error:
+			run.stopped || childStopped
+				? stopMessage
+				: run.timedOut
+					? (timeoutMessage ?? "Subagent timed out.")
+					: singleResult.error,
 		protocolError: singleResult.protocolError,
-		success: !run.stopped && !childStopped && !run.timedOut && singleResult.interrupted !== true && singleResult.exitCode === 0,
-		exitCode: run.stopped || childStopped ? 1 : run.timedOut ? 1 : singleResult.interrupted === true ? 0 : singleResult.exitCode,
+		success:
+			!run.stopped &&
+			!childStopped &&
+			!run.timedOut &&
+			singleResult.interrupted !== true &&
+			singleResult.exitCode === 0,
+		exitCode:
+			run.stopped || childStopped
+				? 1
+				: run.timedOut
+					? 1
+					: singleResult.interrupted === true
+						? 0
+						: singleResult.exitCode,
 		sessionFile: singleResult.sessionFile,
 		intercomTarget: singleResult.intercomTarget,
 		model: singleResult.model,
@@ -112,11 +168,14 @@ export async function runSequentialStep(run: RunState, seqStep: SubagentStep, st
 		toolBudgetBlocked: singleResult.toolBudgetBlocked,
 	});
 	if (seqStep.outputName) {
-		outputs[seqStep.outputName] = outputEntryFromAsyncResult({
-			agent: singleResult.agent,
-			output: singleResult.output,
-			structuredOutput: singleResult.structuredOutput,
-		}, stepIndex);
+		outputs[seqStep.outputName] = outputEntryFromAsyncResult(
+			{
+				agent: singleResult.agent,
+				output: singleResult.output,
+				structuredOutput: singleResult.structuredOutput,
+			},
+			stepIndex,
+		);
 	}
 	statusPayload.outputs = outputs;
 
@@ -132,10 +191,20 @@ export async function runSequentialStep(run: RunState, seqStep: SubagentStep, st
 	}
 	const stepEndTime = Date.now();
 	const childInterrupted = singleResult.interrupted === true;
-	statusPayload.steps[run.flatIndex].status = run.stopped || childStopped ? "stopped" : run.timedOut ? "failed" : childInterrupted ? "paused" : singleResult.exitCode === 0 ? "complete" : "failed";
+	statusPayload.steps[run.flatIndex].status =
+		run.stopped || childStopped
+			? "stopped"
+			: run.timedOut
+				? "failed"
+				: childInterrupted
+					? "paused"
+					: singleResult.exitCode === 0
+						? "complete"
+						: "failed";
 	statusPayload.steps[run.flatIndex].endedAt = stepEndTime;
 	statusPayload.steps[run.flatIndex].durationMs = stepEndTime - stepStartTime;
-	statusPayload.steps[run.flatIndex].exitCode = run.stopped || childStopped ? 1 : run.timedOut ? 1 : childInterrupted ? 0 : singleResult.exitCode;
+	statusPayload.steps[run.flatIndex].exitCode =
+		run.stopped || childStopped ? 1 : run.timedOut ? 1 : childInterrupted ? 0 : singleResult.exitCode;
 	statusPayload.steps[run.flatIndex].timedOut = run.timedOut || singleResult.timedOut ? true : undefined;
 	statusPayload.steps[run.flatIndex].stopped = run.stopped || childStopped ? true : undefined;
 	statusPayload.steps[run.flatIndex].turnBudget = singleResult.turnBudget;
@@ -149,12 +218,21 @@ export async function runSequentialStep(run: RunState, seqStep: SubagentStep, st
 	if (singleResult.turnBudgetExceeded) statusPayload.turnBudgetExceeded = true;
 	if (singleResult.wrapUpRequested) statusPayload.wrapUpRequested = true;
 	statusPayload.steps[run.flatIndex].model = singleResult.model;
-	statusPayload.steps[run.flatIndex].thinking = resolveEffectiveThinking(singleResult.model, statusPayload.steps[run.flatIndex].thinking);
+	statusPayload.steps[run.flatIndex].thinking = resolveEffectiveThinking(
+		singleResult.model,
+		statusPayload.steps[run.flatIndex].thinking,
+	);
 	statusPayload.steps[run.flatIndex].attemptedModels = singleResult.attemptedModels;
 	statusPayload.steps[run.flatIndex].modelAttempts = singleResult.modelAttempts;
 	statusPayload.steps[run.flatIndex].totalCost = singleResult.totalCost;
-	statusPayload.steps[run.flatIndex].error = run.stopped || childStopped ? stopMessage : run.timedOut ? (timeoutMessage ?? "Subagent timed out.") : singleResult.error;
-	statusPayload.steps[run.flatIndex].transcriptPath = singleResult.transcriptPath ?? statusPayload.steps[run.flatIndex].transcriptPath;
+	statusPayload.steps[run.flatIndex].error =
+		run.stopped || childStopped
+			? stopMessage
+			: run.timedOut
+				? (timeoutMessage ?? "Subagent timed out.")
+				: singleResult.error;
+	statusPayload.steps[run.flatIndex].transcriptPath =
+		singleResult.transcriptPath ?? statusPayload.steps[run.flatIndex].transcriptPath;
 	statusPayload.steps[run.flatIndex].transcriptError = singleResult.transcriptError;
 	statusPayload.steps[run.flatIndex].structuredOutput = singleResult.structuredOutput;
 	statusPayload.steps[run.flatIndex].structuredOutputPath = singleResult.structuredOutputPath;
@@ -168,16 +246,28 @@ export async function runSequentialStep(run: RunState, seqStep: SubagentStep, st
 	statusPayload.lastUpdate = stepEndTime;
 	writeStatusPayload(run);
 
-	appendJsonl(eventsPath, JSON.stringify({
-		type: run.stopped || childStopped ? "subagent.step.stopped" : run.timedOut ? "subagent.step.failed" : childInterrupted ? "subagent.step.paused" : singleResult.exitCode === 0 ? "subagent.step.completed" : "subagent.step.failed",
-		ts: stepEndTime,
-		runId: id,
-		stepIndex: run.flatIndex,
-		agent: seqStep.agent,
-		exitCode: run.stopped || childStopped ? 1 : run.timedOut ? 1 : childInterrupted ? 0 : singleResult.exitCode,
-		durationMs: stepEndTime - stepStartTime,
-		tokens: stepTokens,
-	}));
+	appendJsonl(
+		eventsPath,
+		JSON.stringify({
+			type:
+				run.stopped || childStopped
+					? "subagent.step.stopped"
+					: run.timedOut
+						? "subagent.step.failed"
+						: childInterrupted
+							? "subagent.step.paused"
+							: singleResult.exitCode === 0
+								? "subagent.step.completed"
+								: "subagent.step.failed",
+			ts: stepEndTime,
+			runId: id,
+			stepIndex: run.flatIndex,
+			agent: seqStep.agent,
+			exitCode: run.stopped || childStopped ? 1 : run.timedOut ? 1 : childInterrupted ? 0 : singleResult.exitCode,
+			durationMs: stepEndTime - stepStartTime,
+			tokens: stepTokens,
+		}),
+	);
 	if (singleResult.completionGuardTriggered) {
 		const event = buildControlEvent({
 			from: statusPayload.steps[run.flatIndex].activityState,

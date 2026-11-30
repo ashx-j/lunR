@@ -95,7 +95,12 @@ export function isParallelGroup(step: RunnerStep): step is ParallelStepGroup {
 }
 
 export function isDynamicRunnerGroup(step: RunnerStep): step is DynamicRunnerGroup {
-	return "expand" in step && "collect" in step && "parallel" in step && !Array.isArray((step as { parallel?: unknown }).parallel);
+	return (
+		"expand" in step &&
+		"collect" in step &&
+		"parallel" in step &&
+		!Array.isArray((step as { parallel?: unknown }).parallel)
+	);
 }
 
 export function flattenSteps(steps: RunnerStep[]): RunnerSubagentStep[] {
@@ -191,7 +196,9 @@ export async function mapConcurrent<T, R>(
 			let acquired = false;
 			try {
 				try {
-					await (i === 0 ? waitForLaunch(0, signal) : launchReady ??= waitForLaunch(launchDeadline - Date.now(), signal));
+					await (i === 0
+						? waitForLaunch(0, signal)
+						: (launchReady ??= waitForLaunch(launchDeadline - Date.now(), signal)));
 					if (globalSemaphore) {
 						await globalSemaphore.acquire(signal);
 						acquired = true;
@@ -228,17 +235,15 @@ export interface ParallelTaskResult {
 
 export function aggregateParallelOutputs(
 	results: ParallelTaskResult[],
-	headerFormat: (index: number, agent: string) => string = (i, agent) =>
-		`=== Parallel Task ${i + 1} (${agent}) ===`,
+	headerFormat: (index: number, agent: string) => string = (i, agent) => `=== Parallel Task ${i + 1} (${agent}) ===`,
 ): string {
 	return results
 		.map((r, i) => {
 			const header = headerFormat(r.taskIndex ?? i, r.agent);
 			const hasOutput = Boolean(r.output?.trim());
-			const status =
-				r.timedOut
-					? `TIMED OUT${r.error ? `: ${r.error}` : ""}`
-					: r.exitCode === -1
+			const status = r.timedOut
+				? `TIMED OUT${r.error ? `: ${r.error}` : ""}`
+				: r.exitCode === -1
 					? "SKIPPED"
 					: r.exitCode !== 0 && r.exitCode !== null
 						? `FAILED (exit code ${r.exitCode})${r.error ? `: ${r.error}` : ""}`
@@ -248,7 +253,7 @@ export function aggregateParallelOutputs(
 								? `EMPTY OUTPUT (expected output file missing: ${r.outputTargetPath})`
 								: !hasOutput && !r.outputTargetPath
 									? "EMPTY OUTPUT (no textual response returned)"
-							: "";
+									: "";
 			const body = status ? (hasOutput ? `${status}\n${r.output}` : status) : r.output;
 			return `${header}\n${body}`;
 		})

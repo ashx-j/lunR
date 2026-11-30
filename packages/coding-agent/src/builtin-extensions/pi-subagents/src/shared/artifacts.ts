@@ -50,7 +50,9 @@ export function ensureArtifactsDir(dir: string): void {
 /** True for a path inside an artifacts dir, whose files and dirs lunR creates private. */
 export function isArtifactsPath(filePath: string): boolean {
 	const resolved = path.resolve(filePath);
-	return resolved.startsWith(`${TEMP_ARTIFACTS_DIR}${path.sep}`) || resolved.split(path.sep).includes(ARTIFACTS_DIR_NAME);
+	return (
+		resolved.startsWith(`${TEMP_ARTIFACTS_DIR}${path.sep}`) || resolved.split(path.sep).includes(ARTIFACTS_DIR_NAME)
+	);
 }
 
 export function writeArtifact(filePath: string, content: string): void {

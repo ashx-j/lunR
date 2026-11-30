@@ -33,8 +33,14 @@ export function writeChildToolDiagnostic(
 export function readChildToolDiagnostic(filePath: string | undefined): ChildToolDiagnostic | undefined {
 	if (!filePath || !fs.existsSync(filePath)) return undefined;
 	const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8")) as Partial<ChildToolDiagnostic>;
-	const stringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.length > 0);
-	if (!stringArray(parsed.required) || !stringArray(parsed.available) || !stringArray(parsed.missing) || (parsed.agent !== undefined && typeof parsed.agent !== "string")) {
+	const stringArray = (value: unknown): value is string[] =>
+		Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.length > 0);
+	if (
+		!stringArray(parsed.required) ||
+		!stringArray(parsed.available) ||
+		!stringArray(parsed.missing) ||
+		(parsed.agent !== undefined && typeof parsed.agent !== "string")
+	) {
 		throw new Error(`Malformed child tool diagnostic at '${filePath}'.`);
 	}
 	return {

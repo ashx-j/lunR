@@ -8,7 +8,11 @@ import { readStatus } from "../../shared/utils.ts";
 import { toModelInfo } from "../../shared/model-info.ts";
 import { normalizeSkillInput } from "../../agents/skills.ts";
 import { buildAsyncRunnerSteps } from "../background/async-execution.ts";
-import { readPendingChainAppendRequests, runnerStepOutputNames, enqueueChainAppendRequest } from "../background/chain-append.ts";
+import {
+	readPendingChainAppendRequests,
+	runnerStepOutputNames,
+	enqueueChainAppendRequest,
+} from "../background/chain-append.ts";
 import { validateChainOutputBindingsWithContext, ChainOutputValidationError } from "../shared/chain-outputs.ts";
 import { validateExecutionAcceptance } from "../shared/acceptance.ts";
 import { resolveCurrentSessionId } from "../../shared/session-identity.ts";
@@ -65,7 +69,12 @@ export function interruptAsyncRun(
 	}
 	if (!status || status.state !== "running" || typeof status.pid !== "number") {
 		return {
-			content: [{ type: "text", text: `No running async run with an interrupt-capable pid was found for '${runId ?? "current"}'.` }],
+			content: [
+				{
+					type: "text",
+					text: `No running async run with an interrupt-capable pid was found for '${runId ?? "current"}'.`,
+				},
+			],
 			isError: true,
 			details: { mode: "management", results: [] },
 		};
@@ -115,7 +124,12 @@ export function stopAsyncRun(
 		};
 	}
 	try {
-		deliverStopRequest({ asyncDir: target.asyncDir, pid: typeof status.pid === "number" ? status.pid : undefined, kill, source: "stop-action" });
+		deliverStopRequest({
+			asyncDir: target.asyncDir,
+			pid: typeof status.pid === "number" ? status.pid : undefined,
+			kill,
+			source: "stop-action",
+		});
 		const tracked = state.asyncJobs.get(target.asyncId);
 		if (tracked) {
 			tracked.activityState = undefined;
@@ -185,10 +199,17 @@ export function appendStepToAsyncChain(input: {
 
 	let resolved: ResolvedSubagentRunId | undefined;
 	try {
-		resolved = resolveSubagentRunId(targetRunId, { state: input.deps.state, nested: nestedResolutionScopeForExecutor(input.deps) });
+		resolved = resolveSubagentRunId(targetRunId, {
+			state: input.deps.state,
+			nested: nestedResolutionScopeForExecutor(input.deps),
+		});
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
-		return { content: [{ type: "text", text: message }], isError: true, details: { mode: "management", results: [] } };
+		return {
+			content: [{ type: "text", text: message }],
+			isError: true,
+			details: { mode: "management", results: [] },
+		};
 	}
 	if (!resolved) {
 		return {
@@ -215,22 +236,39 @@ export function appendStepToAsyncChain(input: {
 	}
 	if (status.mode !== "chain") {
 		return {
-			content: [{ type: "text", text: `Run '${resolved.id}' is ${status.mode}; only active chain runs accept appended steps.` }],
+			content: [
+				{
+					type: "text",
+					text: `Run '${resolved.id}' is ${status.mode}; only active chain runs accept appended steps.`,
+				},
+			],
 			isError: true,
 			details: { mode: "management", results: [] },
 		};
 	}
 	if (status.state !== "running") {
 		return {
-			content: [{ type: "text", text: `Run '${resolved.id}' is ${status.state}; only running chain runs accept appended steps.` }],
+			content: [
+				{
+					type: "text",
+					text: `Run '${resolved.id}' is ${status.state}; only running chain runs accept appended steps.`,
+				},
+			],
 			isError: true,
 			details: { mode: "management", results: [] },
 		};
 	}
-	const stillInProgress = (status.steps ?? []).some((step) => step.status === "running" || step.status === "pending") || (status.pendingAppends ?? 0) > 0;
+	const stillInProgress =
+		(status.steps ?? []).some((step) => step.status === "running" || step.status === "pending") ||
+		(status.pendingAppends ?? 0) > 0;
 	if (!stillInProgress) {
 		return {
-			content: [{ type: "text", text: `Run '${resolved.id}' has no running or pending chain steps left; append-step must target an in-progress chain.` }],
+			content: [
+				{
+					type: "text",
+					text: `Run '${resolved.id}' has no running or pending chain steps left; append-step must target an in-progress chain.`,
+				},
+			],
 			isError: true,
 			details: { mode: "management", results: [] },
 		};
@@ -243,10 +281,14 @@ export function appendStepToAsyncChain(input: {
 		...pendingAppendRequests.flatMap((request) => runnerStepOutputNames(request.steps)),
 	]);
 	try {
-		validateChainOutputBindingsWithContext(input.params.chain, { maxItems: input.deps.config.chain?.dynamicFanout?.maxItems }, {
-			priorOutputNames: reservedOutputNames,
-			startStepIndex: status.chainStepCount ?? status.steps?.length ?? 0,
-		});
+		validateChainOutputBindingsWithContext(
+			input.params.chain,
+			{ maxItems: input.deps.config.chain?.dynamicFanout?.maxItems },
+			{
+				priorOutputNames: reservedOutputNames,
+				startStepIndex: status.chainStepCount ?? status.steps?.length ?? 0,
+			},
+		);
 	} catch (error) {
 		if (!(error instanceof ChainOutputValidationError)) throw error;
 		return {
@@ -309,7 +351,12 @@ export function appendStepToAsyncChain(input: {
 	const duplicateAppendedOutputs = duplicateNames(appendedOutputNames);
 	if (duplicateAppendedOutputs.length > 0) {
 		return {
-			content: [{ type: "text", text: `Cannot append step to run '${resolved.id}': duplicate output name in appended step: ${duplicateAppendedOutputs.join(", ")}.` }],
+			content: [
+				{
+					type: "text",
+					text: `Cannot append step to run '${resolved.id}': duplicate output name in appended step: ${duplicateAppendedOutputs.join(", ")}.`,
+				},
+			],
 			isError: true,
 			details: { mode: "management", results: [] },
 		};
@@ -318,7 +365,12 @@ export function appendStepToAsyncChain(input: {
 	const pendingDuplicateOutputs = appendedOutputNames.filter((name) => pendingOutputNames.has(name));
 	if (pendingDuplicateOutputs.length > 0) {
 		return {
-			content: [{ type: "text", text: `Cannot append step to run '${resolved.id}': output name already belongs to a pending append: ${pendingDuplicateOutputs.join(", ")}.` }],
+			content: [
+				{
+					type: "text",
+					text: `Cannot append step to run '${resolved.id}': output name already belongs to a pending append: ${pendingDuplicateOutputs.join(", ")}.`,
+				},
+			],
 			isError: true,
 			details: { mode: "management", results: [] },
 		};
@@ -332,10 +384,12 @@ export function appendStepToAsyncChain(input: {
 		});
 		const stepText = built.steps.length === 1 ? "step" : "steps";
 		return {
-			content: [{
-				type: "text",
-				text: `Append queued for chain run ${resolved.id}: ${built.steps.length} ${stepText}. It becomes eligible after the chain's already-queued steps finish. Pending appends: ${result.pendingCount}.`,
-			}],
+			content: [
+				{
+					type: "text",
+					text: `Append queued for chain run ${resolved.id}: ${built.steps.length} ${stepText}. It becomes eligible after the chain's already-queued steps finish. Pending appends: ${result.pendingCount}.`,
+				},
+			],
 			details: { mode: "management", results: [], asyncId: resolved.id, asyncDir: resolved.location.asyncDir },
 		};
 	} catch (error) {

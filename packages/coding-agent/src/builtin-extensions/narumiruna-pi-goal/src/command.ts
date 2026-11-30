@@ -5,17 +5,7 @@ export interface GoalCommandFeatures {
 }
 
 export interface CommandResult {
-	kind:
-		| "start"
-		| "pause"
-		| "resume"
-		| "clear"
-		| "show"
-		| "edit"
-		| "add"
-		| "prioritize"
-		| "drop-last"
-		| "skip";
+	kind: "start" | "pause" | "resume" | "clear" | "show" | "edit" | "add" | "prioritize" | "drop-last" | "skip";
 	objective?: string;
 	tokenBudget?: number;
 }
@@ -56,11 +46,7 @@ export function completeGoalArguments(
 ): GoalArgumentCompletion[] | null {
 	const prefix = argumentPrefix.trimStart();
 	const completions = features.experimentalGoals
-		? [
-				...GOAL_ARGUMENT_COMPLETIONS.slice(0, -1),
-				...QUEUE_ARGUMENT_COMPLETIONS,
-				TOKEN_BUDGET_COMPLETION,
-			]
+		? [...GOAL_ARGUMENT_COMPLETIONS.slice(0, -1), ...QUEUE_ARGUMENT_COMPLETIONS, TOKEN_BUDGET_COMPLETION]
 		: [...GOAL_ARGUMENT_COMPLETIONS];
 	if (prefix === "") return completions;
 
@@ -69,9 +55,7 @@ export function completeGoalArguments(
 		: /^edit\s+(\S*)$/.exec(prefix);
 	if (objectiveOption) {
 		const command = features.experimentalGoals ? (objectiveOption[1] ?? "edit") : "edit";
-		const optionPrefix = features.experimentalGoals
-			? (objectiveOption[2] ?? "")
-			: (objectiveOption[1] ?? "");
+		const optionPrefix = features.experimentalGoals ? (objectiveOption[2] ?? "") : (objectiveOption[1] ?? "");
 		return optionPrefix === "" || "--tokens".startsWith(optionPrefix)
 			? [
 					{
@@ -86,23 +70,17 @@ export function completeGoalArguments(
 			: null;
 	}
 	if (/\s/.test(prefix)) return null;
-	const matches = completions.filter(
-		(item) => item.value.startsWith(prefix) || item.label.startsWith(prefix),
-	);
+	const matches = completions.filter((item) => item.value.startsWith(prefix) || item.label.startsWith(prefix));
 	return matches.length > 0 ? matches : null;
 }
 
-export function parseCommand(
-	args: string,
-	features: GoalCommandFeatures = {},
-): CommandResult | string {
+export function parseCommand(args: string, features: GoalCommandFeatures = {}): CommandResult | string {
 	const tokens = tokenize(args.trim());
 	if (tokens.length === 0) return { kind: "show" };
 	const [first, ...rest] = tokens;
 	if (first === "pause") return rest.length === 0 ? { kind: "pause" } : "Usage: /goal pause";
 	if (first === "resume") return rest.length === 0 ? { kind: "resume" } : "Usage: /goal resume";
-	if (first === "clear" || first === "stop")
-		return rest.length === 0 ? { kind: "clear" } : "Usage: /goal clear";
+	if (first === "clear" || first === "stop") return rest.length === 0 ? { kind: "clear" } : "Usage: /goal clear";
 	if (first === "status") return rest.length === 0 ? { kind: "show" } : "Usage: /goal status";
 	if (first === "edit") return parseObjective("edit", rest);
 
@@ -122,10 +100,7 @@ export function parseCommand(
 	return parseObjective("start", tokens);
 }
 
-function parseObjective(
-	kind: "start" | "edit" | "add" | "prioritize",
-	tokens: string[],
-): CommandResult | string {
+function parseObjective(kind: "start" | "edit" | "add" | "prioritize", tokens: string[]): CommandResult | string {
 	let tokenBudget: number | undefined;
 	const objectiveTokens = [...tokens];
 	if (objectiveTokens[0] === "--tokens") {
@@ -177,8 +152,7 @@ export function parseTokenBudget(value: string): number | undefined {
 	if (!match) return undefined;
 	const amount = Number(match[1]);
 	if (!Number.isFinite(amount) || amount <= 0) return undefined;
-	const multiplier =
-		match[2]?.toLowerCase() === "m" ? 1_000_000 : match[2]?.toLowerCase() === "k" ? 1_000 : 1;
+	const multiplier = match[2]?.toLowerCase() === "m" ? 1_000_000 : match[2]?.toLowerCase() === "k" ? 1_000 : 1;
 	return normalizeTokenBudget(Math.floor(amount * multiplier));
 }
 

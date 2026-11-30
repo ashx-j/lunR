@@ -81,7 +81,11 @@ function scanSegmentTokens(segment: string): SegmentToken[] {
 	return tokens;
 }
 
-function extractStepFlags(segment: string): { cleanedSegment: string; loopCount?: number | null; withContext: boolean } {
+function extractStepFlags(segment: string): {
+	cleanedSegment: string;
+	loopCount?: number | null;
+	withContext: boolean;
+} {
 	const tokens = scanSegmentTokens(segment);
 	const loopTokenRanges: Array<{ start: number; end: number }> = [];
 	const withContextTokenRanges: Array<{ start: number; end: number }> = [];

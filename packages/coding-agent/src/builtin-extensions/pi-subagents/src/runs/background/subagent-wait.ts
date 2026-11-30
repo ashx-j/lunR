@@ -182,7 +182,11 @@ function waitForWake(ms: number, signal: AbortSignal | undefined, deps: Subagent
 			wakeController.abort();
 			signal?.removeEventListener("abort", done);
 			for (const u of unsubs) {
-				try { u(); } catch { /* best effort */ }
+				try {
+					u();
+				} catch {
+					/* best effort */
+				}
 			}
 			resolve();
 		};
@@ -198,7 +202,11 @@ function waitForWake(ms: number, signal: AbortSignal | undefined, deps: Subagent
 		} catch (error) {
 			signal?.removeEventListener("abort", done);
 			for (const unsubscribe of unsubs) {
-				try { unsubscribe(); } catch { /* best effort cleanup */ }
+				try {
+					unsubscribe();
+				} catch {
+					/* best effort cleanup */
+				}
 			}
 			reject(error);
 			return;
@@ -217,10 +225,11 @@ function activeDetachedForegroundRuns(params: SubagentWaitParams, deps: Subagent
 	if (!params.id || !deps.state.foregroundRuns) return [];
 	const sessionId = deps.state.currentSessionId;
 	if (!sessionId) return [];
-	return [...deps.state.foregroundRuns.values()].filter((run) =>
-		(run.runId === params.id || run.runId.startsWith(params.id!))
-		&& run.sessionId === sessionId
-		&& run.children.some((child) => child.status === "detached")
+	return [...deps.state.foregroundRuns.values()].filter(
+		(run) =>
+			(run.runId === params.id || run.runId.startsWith(params.id!)) &&
+			run.sessionId === sessionId &&
+			run.children.some((child) => child.status === "detached"),
 	);
 }
 
@@ -235,8 +244,7 @@ function summarizeForegroundChildren(run: ForegroundResumeRun, indices: Set<numb
 
 /** A running run that has flagged it needs the parent's attention. */
 function needsAttention(run: AsyncRunSummary, sessionId?: string | null): boolean {
-	return run.activityState === "needs_attention"
-		|| hasPendingBlockingSupervisorRequest(run.id, sessionId);
+	return run.activityState === "needs_attention" || hasPendingBlockingSupervisorRequest(run.id, sessionId);
 }
 
 function backgroundWorkIdentity(item: RegisteredBackgroundWorkItem): string {
@@ -245,7 +253,8 @@ function backgroundWorkIdentity(item: RegisteredBackgroundWorkItem): string {
 
 function backgroundWorkForSession(deps: SubagentWaitDeps, nowMs: number): BackgroundWorkSnapshot {
 	const sessionId = deps.state.currentSessionId;
-	if (!sessionId) throw new Error("subagent_wait requires an active session identity to scope background work safely.");
+	if (!sessionId)
+		throw new Error("subagent_wait requires an active session identity to scope background work safely.");
 	return deps.backgroundWork?.snapshot(sessionId, nowMs) ?? snapshotBackgroundWork(sessionId, nowMs);
 }
 
@@ -264,8 +273,14 @@ function activeRunsForSession(params: SubagentWaitParams, deps: SubagentWaitDeps
 }
 
 /** Runs (from the initial set) currently flagged needs_attention, for reporting. */
-function attentionRunsForSession(params: SubagentWaitParams, deps: SubagentWaitDeps, initialIds: Set<string>): AsyncRunSummary[] {
-	return activeRunsForSession(params, deps).filter((run) => needsAttention(run, deps.state.currentSessionId) && initialIds.has(run.id));
+function attentionRunsForSession(
+	params: SubagentWaitParams,
+	deps: SubagentWaitDeps,
+	initialIds: Set<string>,
+): AsyncRunSummary[] {
+	return activeRunsForSession(params, deps).filter(
+		(run) => needsAttention(run, deps.state.currentSessionId) && initialIds.has(run.id),
+	);
 }
 
 /** All runs (any state) for this session, for the final summary. */
@@ -313,16 +328,26 @@ async function waitForDetachedForegroundRun(
 	pollIntervalMs: number,
 	timeoutMs: number,
 ): Promise<AgentToolResult<Details>> {
-	const initialDetachedIndices = new Set(run.children.filter((child) => child.status === "detached").map((child) => child.index));
+	const initialDetachedIndices = new Set(
+		run.children.filter((child) => child.status === "detached").map((child) => child.index),
+	);
 	while (true) {
 		if (deps.state.currentSessionId !== run.sessionId) {
-			return result(`Wait stopped because the active session changed while remembered foreground run "${run.runId}" was still detached. Return to the originating session to inspect or wait for it.`, true);
+			return result(
+				`Wait stopped because the active session changed while remembered foreground run "${run.runId}" was still detached. Return to the originating session to inspect or wait for it.`,
+				true,
+			);
 		}
 		const current = deps.state.foregroundRuns?.get(run.runId);
 		if (!current || current.sessionId !== run.sessionId) {
-			return result(`Remembered foreground run "${run.runId}" disappeared before a terminal child result was recorded. Completion cannot be confirmed; do not launch a replacement without checking the originating child session.`, true);
+			return result(
+				`Remembered foreground run "${run.runId}" disappeared before a terminal child result was recorded. Completion cannot be confirmed; do not launch a replacement without checking the originating child session.`,
+				true,
+			);
 		}
-		const pending = current.children.filter((child) => initialDetachedIndices.has(child.index) && child.status === "detached");
+		const pending = current.children.filter(
+			(child) => initialDetachedIndices.has(child.index) && child.status === "detached",
+		);
 		if (pending.length === 0) {
 			const outcome = summarizeForegroundChildren(current, initialDetachedIndices);
 			return result(
@@ -333,7 +358,10 @@ async function waitForDetachedForegroundRun(
 			return result("Wait interrupted by user input; background work remains active.");
 		}
 		if (signal?.aborted) {
-			return result(`Wait aborted after ${formatDuration(now() - startedAt)}. Remembered foreground run "${run.runId}" remains detached.`, true);
+			return result(
+				`Wait aborted after ${formatDuration(now() - startedAt)}. Remembered foreground run "${run.runId}" remains detached.`,
+				true,
+			);
 		}
 		if (now() - startedAt >= timeoutMs) {
 			return result(
@@ -360,7 +388,8 @@ async function waitForSupervisorQuestion(
 	timeoutMs: number,
 ): Promise<AgentToolResult<Details>> {
 	const sessionId = deps.state.currentSessionId;
-	if (!sessionId) return result("subagent_wait requires an active session identity to scope background work safely.", true);
+	if (!sessionId)
+		return result("subagent_wait requires an active session identity to scope background work safely.", true);
 	const releaseWait = registerQuestionWait([questionId]);
 	try {
 		while (true) {
@@ -398,10 +427,16 @@ async function waitForSupervisorQuestion(
 				return result("Wait interrupted by user input; background work remains active.");
 			}
 			if (signal?.aborted) {
-				return result(`Wait aborted after ${formatDuration(now() - startedAt)} for supervisor question "${questionId}".`, true);
+				return result(
+					`Wait aborted after ${formatDuration(now() - startedAt)} for supervisor question "${questionId}".`,
+					true,
+				);
 			}
 			if (now() - startedAt >= timeoutMs) {
-				return result(`Wait timed out after ${formatDuration(timeoutMs)} for supervisor question "${questionId}". The question remains pending until answered, expired, or cancelled.`, true);
+				return result(
+					`Wait timed out after ${formatDuration(timeoutMs)} for supervisor question "${questionId}". The question remains pending until answered, expired, or cancelled.`,
+					true,
+				);
 			}
 			await waitForWake(pollIntervalMs, signal, deps);
 		}
@@ -416,7 +451,9 @@ export async function waitForSubagents(
 	deps: SubagentWaitDeps,
 ): Promise<AgentToolResult<Details>> {
 	if (deps.enabled === false) {
-		return result("subagent_wait is disabled by config.waitTool or PI_SUBAGENT_WAIT_TOOL_ENABLED; returning immediately without blocking background work. Active work keeps going, and you can inspect subagents with subagent({ action: \"status\" }) or rely on completion notifications.");
+		return result(
+			'subagent_wait is disabled by config.waitTool or PI_SUBAGENT_WAIT_TOOL_ENABLED; returning immediately without blocking background work. Active work keeps going, and you can inspect subagents with subagent({ action: "status" }) or rely on completion notifications.',
+		);
 	}
 	if (!deps.state.currentSessionId) {
 		return result("subagent_wait requires an active session identity to scope background work safely.", true);
@@ -427,7 +464,15 @@ export async function waitForSubagents(
 	const timeoutMs = params.timeoutMs !== undefined && params.timeoutMs > 0 ? params.timeoutMs : DEFAULT_TIMEOUT_MS;
 	const startedAt = now();
 	if (params.questionId?.trim()) {
-		return waitForSupervisorQuestion(params.questionId.trim(), signal, deps, startedAt, now, pollIntervalMs, timeoutMs);
+		return waitForSupervisorQuestion(
+			params.questionId.trim(),
+			signal,
+			deps,
+			startedAt,
+			now,
+			pollIntervalMs,
+			timeoutMs,
+		);
 	}
 	const waitForAll = params.id ? true : params.all === true;
 
@@ -450,7 +495,10 @@ export async function waitForSubagents(
 		const exact = candidates.filter((candidate) => candidate.id === params.id);
 		const matches = exact.length > 0 ? exact : candidates;
 		if (matches.length > 1) {
-			return result(`Ambiguous subagent run id prefix "${params.id}" matched ${matches.length} active runs: ${matches.map((candidate) => candidate.id).join(", ")}. Pass a longer id.`, true);
+			return result(
+				`Ambiguous subagent run id prefix "${params.id}" matched ${matches.length} active runs: ${matches.map((candidate) => candidate.id).join(", ")}. Pass a longer id.`,
+				true,
+			);
 		}
 		const selected = matches[0];
 		if (selected?.kind === "foreground") {
@@ -461,9 +509,11 @@ export async function waitForSubagents(
 
 	let providerActive = providerSnapshot.items;
 	if (active.length === 0 && providerActive.length === 0) {
-		return result(params.id
-			? `No active run matched "${params.id}". Nothing to wait for.`
-			: "No active async runs or registered provider work in this session. Nothing to wait for.");
+		return result(
+			params.id
+				? `No active run matched "${params.id}". Nothing to wait for.`
+				: "No active async runs or registered provider work in this session. Nothing to wait for.",
+		);
 	}
 	const waitParams = params.id ? { ...params, id: active[0]!.id } : params;
 	const initialAsyncIds = new Set(active.map((run) => run.id));
@@ -478,16 +528,22 @@ export async function waitForSubagents(
 		const activeAsyncIds = new Set(active.map((run) => run.id));
 		const activeProviderIds = new Set(providerActive.map(backgroundWorkIdentity));
 		if (waitForAll) {
-			return [...initialAsyncIds].every((id) => !activeAsyncIds.has(id))
-				&& [...initialProviderIds].every((id) => !activeProviderIds.has(id));
+			return (
+				[...initialAsyncIds].every((id) => !activeAsyncIds.has(id)) &&
+				[...initialProviderIds].every((id) => !activeProviderIds.has(id))
+			);
 		}
-		return [...initialAsyncIds].some((id) => !activeAsyncIds.has(id))
-			|| [...initialProviderIds].some((id) => !activeProviderIds.has(id));
+		return (
+			[...initialAsyncIds].some((id) => !activeAsyncIds.has(id)) ||
+			[...initialProviderIds].some((id) => !activeProviderIds.has(id))
+		);
 	};
 
 	while (!isDone()) {
 		const activeInitialRuns = active.filter((run) => initialAsyncIds.has(run.id));
-		const activeInitialProviderItems = providerActive.filter((item) => initialProviderIds.has(backgroundWorkIdentity(item)));
+		const activeInitialProviderItems = providerActive.filter((item) =>
+			initialProviderIds.has(backgroundWorkIdentity(item)),
+		);
 		const stillActive = [
 			...activeInitialRuns.map((run) => `${run.id} (${run.state})`),
 			...activeInitialProviderItems.map((item) => `${item.provider}/${item.id}`),
@@ -498,7 +554,8 @@ export async function waitForSubagents(
 		if (signal?.aborted) {
 			return result(`Wait aborted after ${formatDuration(now() - startedAt)}. Still active: ${stillActive}.`, true);
 		}
-		if (deps.shouldYield?.()) return result("Wait yielded for pending session messages; background work remains active.");
+		if (deps.shouldYield?.())
+			return result("Wait yielded for pending session messages; background work remains active.");
 		if (now() - startedAt >= timeoutMs) {
 			return result(
 				`Wait timed out after ${formatDuration(timeoutMs)} with ${activeInitialRuns.length} async run(s) and ${activeInitialProviderItems.length} provider item(s) still active: ${stillActive}. The work keeps going; call subagent_wait again or inspect subagent status.`,
@@ -512,7 +569,10 @@ export async function waitForSubagents(
 			providerSnapshot = params.id ? providerSnapshot : backgroundWorkForSession(deps, now());
 			for (const provider of initialProviderNames) {
 				if (!providerSnapshot.providers.includes(provider)) {
-					return result(`Background-work provider '${provider}' disappeared while subagent_wait was tracking its active work; completion cannot be confirmed.`, true);
+					return result(
+						`Background-work provider '${provider}' disappeared while subagent_wait was tracking its active work; completion cannot be confirmed.`,
+						true,
+					);
 				}
 			}
 			providerActive = providerSnapshot.items;
@@ -537,11 +597,13 @@ export async function waitForSubagents(
 	}
 
 	const relevantAttention = attention.filter((run) => initialAsyncIds.has(run.id));
-	const attentionNote = relevantAttention.length > 0
-		? ` ${relevantAttention.length} run(s) need attention: ${relevantAttention.map((run) => run.id).join(", ")} — inspect with subagent({ action: "status" }) then steer/resume/interrupt.`
-		: "";
-	const stillRunning = active.filter((run) => initialAsyncIds.has(run.id)).length
-		+ providerActive.filter((item) => initialProviderIds.has(backgroundWorkIdentity(item))).length;
+	const attentionNote =
+		relevantAttention.length > 0
+			? ` ${relevantAttention.length} run(s) need attention: ${relevantAttention.map((run) => run.id).join(", ")} — inspect with subagent({ action: "status" }) then steer/resume/interrupt.`
+			: "";
+	const stillRunning =
+		active.filter((run) => initialAsyncIds.has(run.id)).length +
+		providerActive.filter((item) => initialProviderIds.has(backgroundWorkIdentity(item))).length;
 	const elapsed = formatDuration(now() - startedAt);
 	const outcome = terminalSummary ? ` Outcome: ${terminalSummary}.` : "";
 
@@ -560,14 +622,18 @@ export async function waitForSubagents(
 
 	const finishedCount = finishedAsyncCount + providerFinishedCount;
 	const subject = initialProviderIds.size === 0 ? "run(s)" : "item(s)";
-	const remainder = stillRunning > 0
-		? ` ${stillRunning} ${subject} still in flight — call subagent_wait again to catch the next one.`
-		: relevantAttention.length > 0
-			? " No other work is waitable until attention is handled."
-			: initialProviderIds.size === 0 ? " No runs remain in flight." : " No work remains in flight.";
-	const progress = relevantAttention.length > 0 && finishedCount === 0
-		? `${relevantAttention.length} of ${initialCount} ${subject} need attention`
-		: `${finishedCount} of ${initialCount} ${subject} finished`;
+	const remainder =
+		stillRunning > 0
+			? ` ${stillRunning} ${subject} still in flight — call subagent_wait again to catch the next one.`
+			: relevantAttention.length > 0
+				? " No other work is waitable until attention is handled."
+				: initialProviderIds.size === 0
+					? " No runs remain in flight."
+					: " No work remains in flight.";
+	const progress =
+		relevantAttention.length > 0 && finishedCount === 0
+			? `${relevantAttention.length} of ${initialCount} ${subject} need attention`
+			: `${finishedCount} of ${initialCount} ${subject} finished`;
 	return result(
 		`Waited ${elapsed}; ${progress}.${outcome}${attentionNote}${remainder} Relevant completion/control events have been observed; inspect status if a notification is not visible yet.`,
 		deps.failOnFailedRuns === true && failedAsyncCount > 0,

@@ -1,8 +1,22 @@
 import * as path from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi, type Component, type TUI } from "@earendil-works/pi-tui";
+import {
+	matchesKey,
+	truncateToWidth,
+	visibleWidth,
+	wrapTextWithAnsi,
+	type Component,
+	type TUI,
+} from "@earendil-works/pi-tui";
 import { formatDuration, formatModelSelection, formatTokens, shortenPath } from "../shared/formatters.ts";
-import { RESULTS_DIR, type AsyncJobState, type AsyncJobStep, type ForegroundResumeChild, type ForegroundResumeRun, type SubagentState } from "../shared/types.ts";
+import {
+	RESULTS_DIR,
+	type AsyncJobState,
+	type AsyncJobStep,
+	type ForegroundResumeChild,
+	type ForegroundResumeRun,
+	type SubagentState,
+} from "../shared/types.ts";
 import { readStatus } from "../shared/utils.ts";
 import { formatAsyncRunTranscript } from "../runs/background/fleet-view.ts";
 import { listAsyncRuns, summarizeAsyncStatus, type AsyncRunSummary } from "../runs/background/async-status.ts";
@@ -16,9 +30,38 @@ type ForegroundControl = SubagentState["foregroundControls"] extends Map<string,
 type AsyncStep = AsyncRunSummary["steps"][number];
 
 export type FleetItem =
-	| { key: string; kind: "foreground-active"; runId: string; index?: number; agent: string; state: "running"; updatedAt: number; control: ForegroundControl }
-	| { key: string; kind: "foreground-recent"; runId: string; index: number; agent: string; state: ForegroundResumeChild["status"]; updatedAt: number; run: ForegroundResumeRun; child: ForegroundResumeChild }
-	| { key: string; kind: "async"; runId: string; index?: number; agent: string; state: string; updatedAt: number; run: AsyncRunSummary; step?: AsyncStep };
+	| {
+			key: string;
+			kind: "foreground-active";
+			runId: string;
+			index?: number;
+			agent: string;
+			state: "running";
+			updatedAt: number;
+			control: ForegroundControl;
+	  }
+	| {
+			key: string;
+			kind: "foreground-recent";
+			runId: string;
+			index: number;
+			agent: string;
+			state: ForegroundResumeChild["status"];
+			updatedAt: number;
+			run: ForegroundResumeRun;
+			child: ForegroundResumeChild;
+	  }
+	| {
+			key: string;
+			kind: "async";
+			runId: string;
+			index?: number;
+			agent: string;
+			state: string;
+			updatedAt: number;
+			run: AsyncRunSummary;
+			step?: AsyncStep;
+	  };
 
 export interface FleetSnapshot {
 	items: FleetItem[];
@@ -44,7 +87,13 @@ function trackedJobSummary(job: AsyncJobState): AsyncRunSummary {
 		...(job.currentStep !== undefined ? { currentStep: job.currentStep } : {}),
 		...(job.chainStepCount !== undefined ? { chainStepCount: job.chainStepCount } : {}),
 		...(job.parallelGroups?.length ? { parallelGroups: job.parallelGroups } : {}),
-		steps: (job.steps ?? job.agents?.map((agent): AsyncJobStep => ({ agent, status: job.status === "queued" ? "pending" as const : job.status })) ?? []).map((step, index) => ({
+		steps: (
+			job.steps ??
+			job.agents?.map(
+				(agent): AsyncJobStep => ({ agent, status: job.status === "queued" ? ("pending" as const) : job.status }),
+			) ??
+			[]
+		).map((step, index) => ({
 			...step,
 			index: step.index ?? index,
 		})),
@@ -58,7 +107,9 @@ function trackedJobSummary(job: AsyncJobState): AsyncRunSummary {
 function asyncItems(run: AsyncRunSummary): FleetItem[] {
 	const updatedAt = run.lastUpdate ?? run.endedAt ?? run.startedAt;
 	if (run.steps.length === 0) {
-		return [{ key: `async:${run.id}`, kind: "async", runId: run.id, agent: run.mode, state: run.state, updatedAt, run }];
+		return [
+			{ key: `async:${run.id}`, kind: "async", runId: run.id, agent: run.mode, state: run.state, updatedAt, run },
+		];
 	}
 	return run.steps.map((step) => ({
 		key: `async:${run.id}:${step.index}`,
@@ -79,7 +130,9 @@ export function collectFleetSnapshot(
 ): FleetSnapshot {
 	const items: FleetItem[] = [];
 	const activeForegroundIds = new Set<string>();
-	for (const control of [...state.foregroundControls.values()].sort((left, right) => right.updatedAt - left.updatedAt)) {
+	for (const control of [...state.foregroundControls.values()].sort(
+		(left, right) => right.updatedAt - left.updatedAt,
+	)) {
 		activeForegroundIds.add(control.runId);
 		items.push({
 			key: `foreground-active:${control.runId}:${control.currentIndex ?? 0}`,
@@ -104,11 +157,16 @@ export function collectFleetSnapshot(
 				reconcile: false,
 			});
 		} else {
-			const tracked = [...(state.fleetJobs ?? state.asyncJobs).values()]
-				.filter((job) => belongsToCurrentSession(job.sessionId, state.currentSessionId));
-			const byUpdate = (left: AsyncJobState, right: AsyncJobState) => (right.updatedAt ?? right.startedAt ?? 0) - (left.updatedAt ?? left.startedAt ?? 0);
+			const tracked = [...(state.fleetJobs ?? state.asyncJobs).values()].filter((job) =>
+				belongsToCurrentSession(job.sessionId, state.currentSessionId),
+			);
+			const byUpdate = (left: AsyncJobState, right: AsyncJobState) =>
+				(right.updatedAt ?? right.startedAt ?? 0) - (left.updatedAt ?? left.startedAt ?? 0);
 			const active = tracked.filter((job) => job.status === "queued" || job.status === "running").sort(byUpdate);
-			const recent = tracked.filter((job) => job.status !== "queued" && job.status !== "running").sort(byUpdate).slice(0, options.limit ?? MAX_RECENT_ASYNC_RUNS);
+			const recent = tracked
+				.filter((job) => job.status !== "queued" && job.status !== "running")
+				.sort(byUpdate)
+				.slice(0, options.limit ?? MAX_RECENT_ASYNC_RUNS);
 			runs = [];
 			for (const job of [...active, ...recent]) {
 				try {
@@ -124,7 +182,9 @@ export function collectFleetSnapshot(
 	}
 
 	const recentForeground = [...(state.foregroundRuns?.values() ?? [])]
-		.filter((run) => belongsToCurrentSession(run.sessionId, state.currentSessionId) && !activeForegroundIds.has(run.runId))
+		.filter(
+			(run) => belongsToCurrentSession(run.sessionId, state.currentSessionId) && !activeForegroundIds.has(run.runId),
+		)
 		.sort((left, right) => right.updatedAt - left.updatedAt);
 	for (const run of recentForeground) {
 		for (const child of run.children) {
@@ -148,7 +208,8 @@ function statusGlyph(item: FleetItem, theme: Theme): string {
 	if (item.state === "running") return theme.fg("accent", "●");
 	if (item.state === "queued" || item.state === "pending") return theme.fg("muted", "◦");
 	if (item.state === "complete" || item.state === "completed") return theme.fg("success", "✓");
-	if (item.state === "paused" || item.state === "stopped" || item.state === "detached") return theme.fg("warning", "■");
+	if (item.state === "paused" || item.state === "stopped" || item.state === "detached")
+		return theme.fg("warning", "■");
 	return theme.fg("error", "✗");
 }
 
@@ -183,7 +244,9 @@ function foregroundActiveDetail(item: Extract<FleetItem, { kind: "foreground-act
 		`Mode: ${control.mode}`,
 		item.index !== undefined ? `Child: ${item.index} (${item.agent})` : `Agent: ${item.agent}`,
 		`Started: ${new Date(control.startedAt).toISOString()}`,
-		control.currentTool ? `Current tool: ${control.currentTool}${control.currentPath ? ` · ${shortenPath(control.currentPath)}` : ""}` : undefined,
+		control.currentTool
+			? `Current tool: ${control.currentTool}${control.currentPath ? ` · ${shortenPath(control.currentPath)}` : ""}`
+			: undefined,
 		control.turnCount !== undefined ? `Turns: ${control.turnCount}` : undefined,
 		control.toolCount !== undefined ? `Tools: ${control.toolCount}` : undefined,
 		control.tokens !== undefined ? `Tokens: ${formatTokens(control.tokens)}` : undefined,
@@ -212,7 +275,10 @@ function foregroundRecentDetail(item: Extract<FleetItem, { kind: "foreground-rec
 		"",
 		"Result transcript tail",
 	];
-	const outputLines = (child.finalOutput ?? "").split(/\r?\n/).filter((line) => line.trim()).slice(-TRANSCRIPT_LINES);
+	const outputLines = (child.finalOutput ?? "")
+		.split(/\r?\n/)
+		.filter((line) => line.trim())
+		.slice(-TRANSCRIPT_LINES);
 	lines.push(...(outputLines.length ? outputLines : ["(no recovered output available)"]));
 	return lines.filter((line): line is string => line !== undefined);
 }
@@ -220,7 +286,9 @@ function foregroundRecentDetail(item: Extract<FleetItem, { kind: "foreground-rec
 function asyncDetail(item: Extract<FleetItem, { kind: "async" }>): string[] {
 	const status = readStatus(item.run.asyncDir);
 	if (status) {
-		return formatAsyncRunTranscript(status, item.run.asyncDir, { index: item.index, lines: TRANSCRIPT_LINES }).split("\n");
+		return formatAsyncRunTranscript(status, item.run.asyncDir, { index: item.index, lines: TRANSCRIPT_LINES }).split(
+			"\n",
+		);
 	}
 	const outputPath = item.index !== undefined ? path.join(item.run.asyncDir, `output-${item.index}.log`) : undefined;
 	return [
@@ -230,7 +298,11 @@ function asyncDetail(item: Extract<FleetItem, { kind: "async" }>): string[] {
 		`Mode: ${item.run.mode}`,
 		item.index !== undefined ? `Child: ${item.index} (${item.agent})` : `Agent: ${item.agent}`,
 		outputPath ? `Output: ${outputPath}` : undefined,
-		item.step?.sessionFile ? `Session: ${item.step.sessionFile}` : item.run.sessionFile ? `Session: ${item.run.sessionFile}` : undefined,
+		item.step?.sessionFile
+			? `Session: ${item.step.sessionFile}`
+			: item.run.sessionFile
+				? `Session: ${item.run.sessionFile}`
+				: undefined,
 		"",
 		"Transcript",
 		"(status is no longer available)",
@@ -238,12 +310,18 @@ function asyncDetail(item: Extract<FleetItem, { kind: "async" }>): string[] {
 }
 
 function detailLines(item: FleetItem | undefined, error: string | undefined): string[] {
-	if (!item) return [error ? `Fleet scan failed: ${error}` : "No current-session foreground or recent async children.", "", "New runs appear here automatically while this inspector remains open."];
-	const lines = item.kind === "foreground-active"
-		? foregroundActiveDetail(item)
-		: item.kind === "foreground-recent"
-			? foregroundRecentDetail(item)
-			: asyncDetail(item);
+	if (!item)
+		return [
+			error ? `Fleet scan failed: ${error}` : "No current-session foreground or recent async children.",
+			"",
+			"New runs appear here automatically while this inspector remains open.",
+		];
+	const lines =
+		item.kind === "foreground-active"
+			? foregroundActiveDetail(item)
+			: item.kind === "foreground-recent"
+				? foregroundRecentDetail(item)
+				: asyncDetail(item);
 	if (error) lines.unshift(`Fleet scan warning: ${error}`, "");
 	return lines;
 }
@@ -323,7 +401,10 @@ export class SubagentFleetComponent implements Component {
 		if (matchesKey(data, "end")) return this.moveSelection(this.snapshot.items.length);
 		if (matchesKey(data, "pageUp")) {
 			this.detailAutoFollow = false;
-			this.detailScroll = Math.max(0, Math.min(this.detailScroll, Math.max(0, this.detailLineCount - this.bodyHeight)) - this.bodyHeight);
+			this.detailScroll = Math.max(
+				0,
+				Math.min(this.detailScroll, Math.max(0, this.detailLineCount - this.bodyHeight)) - this.bodyHeight,
+			);
 			this.tui.requestRender();
 			return;
 		}
@@ -342,7 +423,10 @@ export class SubagentFleetComponent implements Component {
 
 	private rosterLines(width: number): string[] {
 		if (this.snapshot.items.length === 0) return [this.theme.fg("dim", "No tracked children")];
-		const start = Math.max(0, Math.min(this.selected - this.bodyHeight + 1, Math.max(0, this.snapshot.items.length - this.bodyHeight)));
+		const start = Math.max(
+			0,
+			Math.min(this.selected - this.bodyHeight + 1, Math.max(0, this.snapshot.items.length - this.bodyHeight)),
+		);
 		return this.snapshot.items.slice(start, start + this.bodyHeight).map((item, offset) => {
 			const index = start + offset;
 			const marker = index === this.selected ? this.theme.fg("accent", "›") : " ";
@@ -388,21 +472,30 @@ export class SubagentFleetComponent implements Component {
 		else if (this.detailScroll > maxDetailScroll) this.detailScroll = maxDetailScroll;
 		const visibleDetails = details.slice(this.detailScroll, this.detailScroll + this.bodyHeight);
 		const lines = [this.theme.fg("border", `╭${"─".repeat(innerWidth)}╮`)];
-		lines.push(this.theme.fg("border", "│") + fit(` ${this.theme.bold("Subagent fleet")} ${this.theme.fg("dim", "· inspection only · live refresh")}`, innerWidth) + this.theme.fg("border", "│"));
+		lines.push(
+			this.theme.fg("border", "│") +
+				fit(
+					` ${this.theme.bold("Subagent fleet")} ${this.theme.fg("dim", "· inspection only · live refresh")}`,
+					innerWidth,
+				) +
+				this.theme.fg("border", "│"),
+		);
 		lines.push(this.theme.fg("border", `├${"─".repeat(rosterWidth)}┬${"─".repeat(detailWidth)}┤`));
 		for (let index = 0; index < this.bodyHeight; index++) {
 			lines.push(
-				this.theme.fg("border", "│")
-				+ fit(roster[index] ?? "", rosterWidth)
-				+ this.theme.fg("border", "│")
-				+ fit(visibleDetails[index] ?? "", detailWidth)
-				+ this.theme.fg("border", "│"),
+				this.theme.fg("border", "│") +
+					fit(roster[index] ?? "", rosterWidth) +
+					this.theme.fg("border", "│") +
+					fit(visibleDetails[index] ?? "", detailWidth) +
+					this.theme.fg("border", "│"),
 			);
 		}
 		lines.push(this.theme.fg("border", `├${"─".repeat(rosterWidth)}┴${"─".repeat(detailWidth)}┤`));
 		const position = this.snapshot.items.length ? `${this.selected + 1}/${this.snapshot.items.length}` : "0/0";
 		const footer = ` ↑↓/jk child · PgUp/PgDn transcript · r refresh · Esc close · ${position}`;
-		lines.push(this.theme.fg("border", "│") + fit(this.theme.fg("dim", footer), innerWidth) + this.theme.fg("border", "│"));
+		lines.push(
+			this.theme.fg("border", "│") + fit(this.theme.fg("dim", footer), innerWidth) + this.theme.fg("border", "│"),
+		);
 		lines.push(this.theme.fg("border", `╰${"─".repeat(innerWidth)}╯`));
 		return lines.map((line) => truncateToWidth(line, width));
 	}

@@ -32,9 +32,8 @@ function resolveRegisteredSkillPath(pi: ExtensionAPI, skillName: string): string
 
 	for (const command of pi.getCommands()) {
 		if (command.source !== "skill") continue;
-		const sourceInfo = "sourceInfo" in command
-			? (command as { sourceInfo?: { path?: string } }).sourceInfo
-			: undefined;
+		const sourceInfo =
+			"sourceInfo" in command ? (command as { sourceInfo?: { path?: string } }).sourceInfo : undefined;
 		if (!sourceInfo?.path) continue;
 		if (!candidates.has(command.name)) continue;
 		return sourceInfo.path;
@@ -44,7 +43,11 @@ function resolveRegisteredSkillPath(pi: ExtensionAPI, skillName: string): string
 }
 
 /** Builds the skill message a prompt's `skill` field injects with its turn, from a registered skill command or the skill folders. */
-export function resolveSkillMessage(pi: ExtensionAPI, skillName: string | undefined, cwd: string): SkillMessageResolution {
+export function resolveSkillMessage(
+	pi: ExtensionAPI,
+	skillName: string | undefined,
+	cwd: string,
+): SkillMessageResolution {
 	if (!skillName) {
 		return { kind: "none" };
 	}
@@ -55,7 +58,8 @@ export function resolveSkillMessage(pi: ExtensionAPI, skillName: string | undefi
 	}
 
 	const skillPath =
-		resolveRegisteredSkillPath(pi, skillName) ?? (isPathResolvableSkillName(normalizedSkillName) ? resolveSkillPath(normalizedSkillName, cwd) : undefined);
+		resolveRegisteredSkillPath(pi, skillName) ??
+		(isPathResolvableSkillName(normalizedSkillName) ? resolveSkillPath(normalizedSkillName, cwd) : undefined);
 	if (!skillPath) {
 		return { kind: "error", error: `Skill "${skillName}" not found` };
 	}

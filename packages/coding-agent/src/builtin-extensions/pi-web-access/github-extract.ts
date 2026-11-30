@@ -1,4 +1,14 @@
-import { existsSync, readFileSync, rmSync, statSync, readdirSync, openSync, readSync, closeSync, realpathSync } from "node:fs";
+import {
+	existsSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	readdirSync,
+	openSync,
+	readSync,
+	closeSync,
+	realpathSync,
+} from "node:fs";
 import { execFile } from "node:child_process";
 import { extname, join, resolve as resolvePath, sep as pathSep } from "node:path";
 import { activityMonitor } from "./activity.ts";
@@ -10,21 +20,85 @@ import { getWebSearchConfigPath } from "./utils.ts";
 const CONFIG_PATH = getWebSearchConfigPath();
 
 const BINARY_EXTENSIONS = new Set([
-	".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp", ".svg", ".tiff", ".tif",
-	".mp3", ".mp4", ".avi", ".mov", ".mkv", ".flv", ".wmv", ".wav", ".ogg", ".webm", ".flac", ".aac",
-	".zip", ".tar", ".gz", ".bz2", ".xz", ".7z", ".rar", ".zst",
-	".exe", ".dll", ".so", ".dylib", ".bin", ".o", ".a", ".lib",
-	".woff", ".woff2", ".ttf", ".otf", ".eot",
-	".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
-	".sqlite", ".db", ".sqlite3",
-	".pyc", ".pyo", ".class", ".jar", ".war",
-	".iso", ".img", ".dmg",
+	".png",
+	".jpg",
+	".jpeg",
+	".gif",
+	".bmp",
+	".ico",
+	".webp",
+	".svg",
+	".tiff",
+	".tif",
+	".mp3",
+	".mp4",
+	".avi",
+	".mov",
+	".mkv",
+	".flv",
+	".wmv",
+	".wav",
+	".ogg",
+	".webm",
+	".flac",
+	".aac",
+	".zip",
+	".tar",
+	".gz",
+	".bz2",
+	".xz",
+	".7z",
+	".rar",
+	".zst",
+	".exe",
+	".dll",
+	".so",
+	".dylib",
+	".bin",
+	".o",
+	".a",
+	".lib",
+	".woff",
+	".woff2",
+	".ttf",
+	".otf",
+	".eot",
+	".pdf",
+	".doc",
+	".docx",
+	".xls",
+	".xlsx",
+	".ppt",
+	".pptx",
+	".sqlite",
+	".db",
+	".sqlite3",
+	".pyc",
+	".pyo",
+	".class",
+	".jar",
+	".war",
+	".iso",
+	".img",
+	".dmg",
 ]);
 
 const NOISE_DIRS = new Set([
-	"node_modules", "vendor", ".next", "dist", "build", "__pycache__",
-	".venv", "venv", ".tox", ".mypy_cache", ".pytest_cache",
-	"target", ".gradle", ".idea", ".vscode",
+	"node_modules",
+	"vendor",
+	".next",
+	"dist",
+	"build",
+	"__pycache__",
+	".venv",
+	"venv",
+	".tox",
+	".mypy_cache",
+	".pytest_cache",
+	"target",
+	".gradle",
+	".idea",
+	".vscode",
 ]);
 
 const MAX_INLINE_FILE_CHARS = 100_000;
@@ -61,7 +135,9 @@ const standaloneOwner = Symbol("standalone clone caller");
 
 function removeClone(key: string, entry: CachedClone): void {
 	if (cloneCache.get(key) !== entry) return;
-	try { rmSync(entry.localPath, { recursive: true, force: true }); } catch {}
+	try {
+		rmSync(entry.localPath, { recursive: true, force: true });
+	} catch {}
 	cloneCache.delete(key);
 	if (cloneCache.size === 0) cachedConfig = null;
 }
@@ -73,9 +149,15 @@ async function finishClone(key: string, entry: CachedClone): Promise<void> {
 		await Promise.race([
 			entry.clonePromise.catch(() => undefined),
 			new Promise<never>((_resolve, reject) => {
-				deadline = setTimeout(() => reject(new Error(
-					"GitHub clone cleanup could not confirm command completion after termination; clone retained until completion",
-				)), CLONE_TERMINATION_GRACE_MS + CLONE_EXIT_CONFIRMATION_MS);
+				deadline = setTimeout(
+					() =>
+						reject(
+							new Error(
+								"GitHub clone cleanup could not confirm command completion after termination; clone retained until completion",
+							),
+						),
+					CLONE_TERMINATION_GRACE_MS + CLONE_EXIT_CONFIRMATION_MS,
+				);
 			}),
 		]);
 	} catch (error) {
@@ -94,13 +176,14 @@ function acquireClone(key: string, entry: CachedClone): void {
 	if (typeof owner !== "symbol" && owner.closed) throw new Error("Web session closed");
 	if (entry.owners.has(owner)) return;
 	entry.owners.add(owner);
-	if (typeof owner !== "symbol") owner.cleanups.add(async () => {
-		entry.owners.delete(owner);
-		if (entry.owners.size > 0) return;
-		entry.controller.abort();
-		entry.cleanup = finishClone(key, entry);
-		await entry.cleanup;
-	});
+	if (typeof owner !== "symbol")
+		owner.cleanups.add(async () => {
+			entry.owners.delete(owner);
+			if (entry.owners.size > 0) return;
+			entry.controller.abort();
+			entry.cleanup = finishClone(key, entry);
+			await entry.cleanup;
+		});
 }
 
 async function findClone(key: string): Promise<CachedClone | undefined> {
@@ -146,9 +229,18 @@ function loadGitHubConfig(): GitHubCloneConfig {
 	}
 
 	const rawText = readFileSync(CONFIG_PATH, "utf-8");
-	let raw: { githubClone?: { enabled?: unknown; maxRepoSizeMB?: unknown; cloneTimeoutSeconds?: unknown; clonePath?: unknown } };
+	let raw: {
+		githubClone?: { enabled?: unknown; maxRepoSizeMB?: unknown; cloneTimeoutSeconds?: unknown; clonePath?: unknown };
+	};
 	try {
-		raw = JSON.parse(rawText) as { githubClone?: { enabled?: unknown; maxRepoSizeMB?: unknown; cloneTimeoutSeconds?: unknown; clonePath?: unknown } };
+		raw = JSON.parse(rawText) as {
+			githubClone?: {
+				enabled?: unknown;
+				maxRepoSizeMB?: unknown;
+				cloneTimeoutSeconds?: unknown;
+				clonePath?: unknown;
+			};
+		};
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		throw new Error(`Failed to parse ${CONFIG_PATH}: ${message}`);
@@ -165,12 +257,35 @@ function loadGitHubConfig(): GitHubCloneConfig {
 }
 
 const NON_CODE_SEGMENTS = new Set([
-	"issues", "pull", "pulls", "discussions", "releases", "wiki",
-	"actions", "settings", "security", "projects", "graphs",
-	"compare", "commits", "tags", "branches", "stargazers",
-	"watchers", "network", "forks", "milestone", "labels",
-	"packages", "codespaces", "contribute", "community",
-	"sponsors", "invitations", "notifications", "insights",
+	"issues",
+	"pull",
+	"pulls",
+	"discussions",
+	"releases",
+	"wiki",
+	"actions",
+	"settings",
+	"security",
+	"projects",
+	"graphs",
+	"compare",
+	"commits",
+	"tags",
+	"branches",
+	"stargazers",
+	"watchers",
+	"network",
+	"forks",
+	"milestone",
+	"labels",
+	"packages",
+	"codespaces",
+	"contribute",
+	"community",
+	"sponsors",
+	"invitations",
+	"notifications",
+	"insights",
 ]);
 
 export function parseGitHubUrl(url: string): GitHubUrlInfo | null {
@@ -242,17 +357,25 @@ function execClone(args: string[], localPath: string, timeoutMs: number, signal?
 		let stopping = false;
 		let escalation: ReturnType<typeof setTimeout> | undefined;
 		// An execFile callback may also report a kill error while the process is still alive.
-		const child = execFile(args[0], args.slice(1), {}, (err) => { failed = Boolean(err); });
+		const child = execFile(args[0], args.slice(1), {}, (err) => {
+			failed = Boolean(err);
+		});
 		const stop = () => {
 			if (stopping || closed) return;
 			stopping = true;
 			escalation = setTimeout(() => {
-				try { child.kill("SIGKILL"); } catch {}
+				try {
+					child.kill("SIGKILL");
+				} catch {}
 			}, CLONE_TERMINATION_GRACE_MS);
-			try { child.kill("SIGTERM"); } catch {}
+			try {
+				child.kill("SIGTERM");
+			} catch {}
 		};
 		const timeout = setTimeout(stop, timeoutMs);
-		child.once("exit", () => { exited = true; });
+		child.once("exit", () => {
+			exited = true;
+		});
 		child.once("close", () => {
 			// Failed spawning has no PID. A spawned command must actually exit before output can be released.
 			if (child.pid && !exited) return;
@@ -261,7 +384,9 @@ function execClone(args: string[], localPath: string, timeoutMs: number, signal?
 			clearTimeout(escalation);
 			signal?.removeEventListener("abort", stop);
 			if (failed || stopping) {
-				try { rmSync(localPath, { recursive: true, force: true }); } catch {}
+				try {
+					rmSync(localPath, { recursive: true, force: true });
+				} catch {}
 				resolve(null);
 			} else {
 				resolve(localPath);
@@ -282,8 +407,7 @@ async function cloneRepo(
 
 	try {
 		rmSync(localPath, { recursive: true, force: true });
-	} catch {
-	}
+	} catch {}
 
 	const timeoutMs = config.cloneTimeoutSeconds * 1000;
 	const hasGh = await checkGhAvailable();
@@ -544,7 +668,9 @@ function generateContent(localPath: string, info: GitHubUrlInfo): string {
 		if (isBinaryFile(fullFilePath)) {
 			const ext = extname(filePath).replace(".", "");
 			lines.push(`## ${filePath}`);
-			lines.push(`Binary file (${ext}, ${formatFileSize(stat.size)}). Use \`read\` or \`bash\` tools at the path above to inspect.`);
+			lines.push(
+				`Binary file (${ext}, ${formatFileSize(stat.size)}). Use \`read\` or \`bash\` tools at the path above to inspect.`,
+			);
 			return lines.join("\n");
 		}
 
@@ -582,8 +708,11 @@ async function waitForClone(clone: Promise<string | null>, signal?: AbortSignal)
 		onAbort = () => resolve(null);
 		signal.addEventListener("abort", onAbort, { once: true });
 	});
-	try { return await Promise.race([clone, cancelled]); }
-	finally { signal.removeEventListener("abort", onAbort); }
+	try {
+		return await Promise.race([clone, cancelled]);
+	} finally {
+		signal.removeEventListener("abort", onAbort);
+	}
 }
 
 async function awaitCachedClone(

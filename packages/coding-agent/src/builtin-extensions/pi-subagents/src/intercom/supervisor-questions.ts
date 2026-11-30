@@ -99,7 +99,12 @@ function askTimeoutMs(): number {
 }
 
 function safeSegment(value: string): string {
-	return value.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "unknown";
+	return (
+		value
+			.trim()
+			.replace(/[^A-Za-z0-9._-]+/g, "-")
+			.replace(/^-+|-+$/g, "") || "unknown"
+	);
 }
 
 export function resolveSupervisorChannelDir(runId: string, agent: string, childIndex: number): string {
@@ -196,7 +201,9 @@ function parseQuestionRecord(raw: unknown): QuestionRecord | undefined {
 		runId: input.runId.trim(),
 		childIndex,
 		childId: input.childId.trim(),
-		...(typeof input.childDescription === "string" && input.childDescription.trim() ? { childDescription: input.childDescription.trim() } : {}),
+		...(typeof input.childDescription === "string" && input.childDescription.trim()
+			? { childDescription: input.childDescription.trim() }
+			: {}),
 		parentSessionId: input.parentSessionId.trim(),
 		parentGeneration,
 		...(incarnation ? { childIncarnation: incarnation } : {}),
@@ -206,28 +213,48 @@ function parseQuestionRecord(raw: unknown): QuestionRecord | undefined {
 function parseDeliveredRecord(raw: unknown): DeliveredRecord | undefined {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
 	const input = raw as Partial<DeliveredRecord>;
-	if (input.type !== "subagent.supervisor.delivered" || typeof input.id !== "string" || !input.id.trim()) return undefined;
+	if (input.type !== "subagent.supervisor.delivered" || typeof input.id !== "string" || !input.id.trim())
+		return undefined;
 	if (typeof input.at !== "number" || !Number.isFinite(input.at)) return undefined;
 	const incarnation = parseIncarnation(input);
 	if (!incarnation) return undefined;
-	return { type: "subagent.supervisor.delivered", id: input.id.trim(), at: input.at, pid: incarnation.pid, readyAt: incarnation.readyAt };
+	return {
+		type: "subagent.supervisor.delivered",
+		id: input.id.trim(),
+		at: input.at,
+		pid: incarnation.pid,
+		readyAt: incarnation.readyAt,
+	};
 }
 
 function parseTerminalRecord(raw: unknown): TerminalRecord | undefined {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
 	const input = raw as Partial<TerminalRecord> & { message?: unknown; reason?: unknown };
-	if (input.type !== "subagent.supervisor.terminal" || typeof input.id !== "string" || !input.id.trim()) return undefined;
+	if (input.type !== "subagent.supervisor.terminal" || typeof input.id !== "string" || !input.id.trim())
+		return undefined;
 	if (typeof input.at !== "number" || !Number.isFinite(input.at)) return undefined;
 	if (input.state === "answered") {
 		if (typeof input.message !== "string" || !input.message.trim()) return undefined;
-		return { type: "subagent.supervisor.terminal", id: input.id.trim(), state: "answered", at: input.at, message: input.message };
+		return {
+			type: "subagent.supervisor.terminal",
+			id: input.id.trim(),
+			state: "answered",
+			at: input.at,
+			message: input.message,
+		};
 	}
 	if (input.state === "expired") {
 		return { type: "subagent.supervisor.terminal", id: input.id.trim(), state: "expired", at: input.at };
 	}
 	if (input.state === "cancelled") {
 		if (typeof input.reason !== "string" || !input.reason.trim()) return undefined;
-		return { type: "subagent.supervisor.terminal", id: input.id.trim(), state: "cancelled", at: input.at, reason: input.reason.trim() };
+		return {
+			type: "subagent.supervisor.terminal",
+			id: input.id.trim(),
+			state: "cancelled",
+			at: input.at,
+			reason: input.reason.trim(),
+		};
 	}
 	return undefined;
 }
@@ -235,7 +262,8 @@ function parseTerminalRecord(raw: unknown): TerminalRecord | undefined {
 function parseNotifiedRecord(raw: unknown): NotifiedRecord | undefined {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
 	const input = raw as Partial<NotifiedRecord>;
-	if (input.type !== "subagent.supervisor.notified" || typeof input.id !== "string" || !input.id.trim()) return undefined;
+	if (input.type !== "subagent.supervisor.notified" || typeof input.id !== "string" || !input.id.trim())
+		return undefined;
 	if (typeof input.at !== "number" || !Number.isFinite(input.at)) return undefined;
 	return { type: "subagent.supervisor.notified", id: input.id.trim(), at: input.at };
 }
@@ -243,8 +271,10 @@ function parseNotifiedRecord(raw: unknown): NotifiedRecord | undefined {
 function parseLateRecord(raw: unknown): LateAnswerRecord | undefined {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
 	const input = raw as Partial<LateAnswerRecord>;
-	if (input.type !== "subagent.supervisor.late-answer" || typeof input.id !== "string" || !input.id.trim()) return undefined;
-	if (typeof input.at !== "number" || !Number.isFinite(input.at) || typeof input.message !== "string") return undefined;
+	if (input.type !== "subagent.supervisor.late-answer" || typeof input.id !== "string" || !input.id.trim())
+		return undefined;
+	if (typeof input.at !== "number" || !Number.isFinite(input.at) || typeof input.message !== "string")
+		return undefined;
 	return { type: "subagent.supervisor.late-answer", id: input.id.trim(), at: input.at, message: input.message };
 }
 
@@ -255,7 +285,12 @@ function composeQuestion(record: QuestionRecord, channelDir: string): Supervisor
 	const late = parseLateRecord(tryReadJson(lateFile(channelDir, record.id)));
 	return {
 		...record,
-		...(delivered ? { deliveredAt: delivered.at, childIncarnation: record.childIncarnation ?? { pid: delivered.pid, readyAt: delivered.readyAt } } : {}),
+		...(delivered
+			? {
+					deliveredAt: delivered.at,
+					childIncarnation: record.childIncarnation ?? { pid: delivered.pid, readyAt: delivered.readyAt },
+				}
+			: {}),
 		...(terminal?.state === "answered" ? { answeredAt: terminal.at, answer: terminal.message } : {}),
 		...(terminal?.state === "expired" ? { expiredAt: terminal.at } : {}),
 		...(terminal?.state === "cancelled" ? { cancelledAt: terminal.at, cancelReason: terminal.reason } : {}),
@@ -293,7 +328,16 @@ export function listSupervisorQuestions(channelDir: string): SupervisorQuestion[
 	const dir = questionsDir(channelDir);
 	let entries: string[];
 	try {
-		entries = fs.readdirSync(dir).filter((name) => name.endsWith(".json") && !name.endsWith(".delivered.json") && !name.endsWith(".terminal.json") && !name.endsWith(".notified.json") && !name.endsWith(".late.json"));
+		entries = fs
+			.readdirSync(dir)
+			.filter(
+				(name) =>
+					name.endsWith(".json") &&
+					!name.endsWith(".delivered.json") &&
+					!name.endsWith(".terminal.json") &&
+					!name.endsWith(".notified.json") &&
+					!name.endsWith(".late.json"),
+			);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
 		throw error;
@@ -331,7 +375,8 @@ export function createSupervisorQuestion(input: {
 }): SupervisorQuestion {
 	const reason = input.reason.trim();
 	const message = input.message.trim();
-	if (!reason) throw new Error("reason is required and must name the concrete decision the child's answer will change.");
+	if (!reason)
+		throw new Error("reason is required and must name the concrete decision the child's answer will change.");
 	if (!message) throw new Error("message is required for supervisor questions.");
 	assertMessageSize(reason, "reason");
 	assertMessageSize(message, "message");
@@ -360,7 +405,11 @@ export function createSupervisorQuestion(input: {
 	return composeQuestion(record, input.channelDir);
 }
 
-export function outstandingQuestionsForChild(channelDir: string, childIndex: number, childId?: string): SupervisorQuestion[] {
+export function outstandingQuestionsForChild(
+	channelDir: string,
+	childIndex: number,
+	childId?: string,
+): SupervisorQuestion[] {
 	refreshSupervisorQuestionLifecycle(channelDir);
 	return listSupervisorQuestions(channelDir).filter((question) => {
 		if (supervisorQuestionIsTerminal(question)) return false;
@@ -377,7 +426,14 @@ export function hasBlockingSupervisorRequest(channelDir: string, runId: string, 
 		if (!name.endsWith(".json")) continue;
 		const raw = tryReadJson(path.join(directory, name));
 		if (!raw || typeof raw !== "object") continue;
-		const request = raw as { type?: unknown; id?: unknown; expectsReply?: unknown; runId?: unknown; childIndex?: unknown; expiresAt?: unknown };
+		const request = raw as {
+			type?: unknown;
+			id?: unknown;
+			expectsReply?: unknown;
+			runId?: unknown;
+			childIndex?: unknown;
+			expiresAt?: unknown;
+		};
 		if (request.type !== "subagent.supervisor.request" || request.expectsReply !== true) continue;
 		if (request.runId !== runId || request.childIndex !== childIndex || typeof request.id !== "string") continue;
 		if (typeof request.expiresAt === "number" && request.expiresAt <= Date.now()) continue;
@@ -390,13 +446,20 @@ export function hasOutstandingQuestionForChild(channelDir: string, childIndex: n
 	return outstandingQuestionsForChild(channelDir, childIndex, childId).length > 0;
 }
 
-export function incarnationMatches(expected: SupervisorChildIncarnation | undefined, actual: SupervisorChildIncarnation): boolean {
+export function incarnationMatches(
+	expected: SupervisorChildIncarnation | undefined,
+	actual: SupervisorChildIncarnation,
+): boolean {
 	if (!expected) return true;
 	return expected.pid === actual.pid && expected.readyAt === actual.readyAt;
 }
 
 function assertOwner(question: SupervisorQuestion, owner: SupervisorQuestionOwner): void {
-	if (owner.runId !== question.runId || owner.childIndex !== question.childIndex || owner.childId !== question.childId) {
+	if (
+		owner.runId !== question.runId ||
+		owner.childIndex !== question.childIndex ||
+		owner.childId !== question.childId
+	) {
 		throw new Error(`Supervisor question '${question.id}' is not owned by this child.`);
 	}
 	if (!incarnationMatches(question.childIncarnation, { pid: owner.pid, readyAt: owner.readyAt })) {
@@ -429,7 +492,13 @@ export function markSupervisorQuestionDelivered(
 	return readSupervisorQuestion(channelDir, questionId);
 }
 
-function rejectLateOrDuplicate(channelDir: string, questionId: string, answer: string, now: number, terminal: TerminalRecord): never {
+function rejectLateOrDuplicate(
+	channelDir: string,
+	questionId: string,
+	answer: string,
+	now: number,
+	terminal: TerminalRecord,
+): never {
 	writeExclusiveJson(lateFile(channelDir, questionId), {
 		type: "subagent.supervisor.late-answer",
 		id: questionId,
@@ -466,7 +535,15 @@ export function answerSupervisorQuestion(
 	}
 	const existing = readTerminal(channelDir, questionId);
 	if (existing) rejectLateOrDuplicate(channelDir, questionId, trimmed, now, existing);
-	if (!writeTerminal(channelDir, { type: "subagent.supervisor.terminal", id: questionId, state: "answered", at: now, message: trimmed })) {
+	if (
+		!writeTerminal(channelDir, {
+			type: "subagent.supervisor.terminal",
+			id: questionId,
+			state: "answered",
+			at: now,
+			message: trimmed,
+		})
+	) {
 		const terminal = readTerminal(channelDir, questionId);
 		if (terminal) rejectLateOrDuplicate(channelDir, questionId, trimmed, now, terminal);
 		throw new Error(`Supervisor question '${questionId}' is no longer pending.`);
@@ -476,10 +553,16 @@ export function answerSupervisorQuestion(
 	return answered;
 }
 
-export function expireSupervisorQuestion(channelDir: string, questionId: string, now = Date.now()): SupervisorQuestion | undefined {
+export function expireSupervisorQuestion(
+	channelDir: string,
+	questionId: string,
+	now = Date.now(),
+): SupervisorQuestion | undefined {
 	const current = readSupervisorQuestion(channelDir, questionId);
-	if (!current || supervisorQuestionIsTerminal(current) || now <= current.expiresAt) return current && supervisorQuestionIsTerminal(current) ? current : undefined;
-	if (!writeTerminal(channelDir, { type: "subagent.supervisor.terminal", id: questionId, state: "expired", at: now })) return readSupervisorQuestion(channelDir, questionId);
+	if (!current || supervisorQuestionIsTerminal(current) || now <= current.expiresAt)
+		return current && supervisorQuestionIsTerminal(current) ? current : undefined;
+	if (!writeTerminal(channelDir, { type: "subagent.supervisor.terminal", id: questionId, state: "expired", at: now }))
+		return readSupervisorQuestion(channelDir, questionId);
 	return readSupervisorQuestion(channelDir, questionId);
 }
 
@@ -491,7 +574,15 @@ export function cancelSupervisorQuestion(
 ): SupervisorQuestion | undefined {
 	const current = readSupervisorQuestion(channelDir, questionId);
 	if (!current || supervisorQuestionIsTerminal(current)) return current;
-	if (!writeTerminal(channelDir, { type: "subagent.supervisor.terminal", id: questionId, state: "cancelled", at: now, reason: reason.trim() || "cancelled" })) {
+	if (
+		!writeTerminal(channelDir, {
+			type: "subagent.supervisor.terminal",
+			id: questionId,
+			state: "cancelled",
+			at: now,
+			reason: reason.trim() || "cancelled",
+		})
+	) {
 		return readSupervisorQuestion(channelDir, questionId);
 	}
 	return readSupervisorQuestion(channelDir, questionId);
@@ -523,9 +614,8 @@ export function formatParentQuestionForChild(question: SupervisorQuestion): stri
 
 export function formatSupervisorQuestionAnswer(question: SupervisorQuestion): string {
 	const state = supervisorQuestionPublicState(question);
-	const header = state === "answered"
-		? `Subagent answer (${question.id})`
-		: `Subagent question ${state} (${question.id})`;
+	const header =
+		state === "answered" ? `Subagent answer (${question.id})` : `Subagent question ${state} (${question.id})`;
 	const lines = [
 		header,
 		`From: ${question.childDescription ?? `Subagent ${question.childIndex + 1}`}`,
@@ -559,7 +649,11 @@ export function claimQuestionNotification(channelDir: string, questionId: string
 	} satisfies NotifiedRecord);
 }
 
-export function markSupervisorQuestionNotified(channelDir: string, questionId: string, now = Date.now()): SupervisorQuestion | undefined {
+export function markSupervisorQuestionNotified(
+	channelDir: string,
+	questionId: string,
+	now = Date.now(),
+): SupervisorQuestion | undefined {
 	claimQuestionNotification(channelDir, questionId, now);
 	return readSupervisorQuestion(channelDir, questionId);
 }
@@ -579,7 +673,9 @@ export function listSupervisorChannelDirs(): string[] {
 	return entries.filter((entry) => entry.isDirectory()).map((entry) => path.join(SUPERVISOR_CHANNEL_ROOT, entry.name));
 }
 
-export function findSupervisorQuestion(questionId: string): { channelDir: string; question: SupervisorQuestion } | undefined {
+export function findSupervisorQuestion(
+	questionId: string,
+): { channelDir: string; question: SupervisorQuestion } | undefined {
 	const id = questionId.trim();
 	if (!id) return undefined;
 	for (const channelDir of listSupervisorChannelDirs()) {
@@ -612,12 +708,21 @@ export function cancelPendingSupervisorQuestionsForOwner(input: {
 	return cancelled;
 }
 
-export function pendingSupervisorQuestionsForDelivery(channelDir: string, owner: SupervisorQuestionOwner, now = Date.now()): SupervisorQuestion[] {
+export function pendingSupervisorQuestionsForDelivery(
+	channelDir: string,
+	owner: SupervisorQuestionOwner,
+	now = Date.now(),
+): SupervisorQuestion[] {
 	refreshSupervisorQuestionLifecycle(channelDir, now);
 	return listSupervisorQuestions(channelDir).filter((question) => {
 		if (supervisorQuestionIsTerminal(question)) return false;
 		if (question.deliveredAt) return false;
-		if (question.runId !== owner.runId || question.childIndex !== owner.childIndex || question.childId !== owner.childId) return false;
+		if (
+			question.runId !== owner.runId ||
+			question.childIndex !== owner.childIndex ||
+			question.childId !== owner.childId
+		)
+			return false;
 		if (!incarnationMatches(question.childIncarnation, { pid: owner.pid, readyAt: owner.readyAt })) return false;
 		return now <= question.expiresAt;
 	});

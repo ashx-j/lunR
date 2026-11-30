@@ -1,6 +1,11 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { substituteArgs } from "./args.ts";
-import { getResolvedModelRef, selectModelCandidate, type RegistryLike, type SelectedModelCandidate } from "./model-selection.ts";
+import {
+	getResolvedModelRef,
+	selectModelCandidate,
+	type RegistryLike,
+	type SelectedModelCandidate,
+} from "./model-selection.ts";
 import type { PromptWithModel } from "./prompt-loader.ts";
 import { renderTemplateConditionals } from "./template-conditionals.ts";
 
@@ -59,18 +64,18 @@ export async function preparePromptExecution(
 	const selectedModel =
 		prompt.models.length === 0
 			? (() => {
-				const hasInheritedModel = options !== undefined && Object.hasOwn(options, "inheritedModel");
-				const inheritedModel = hasInheritedModel ? options.inheritedModel : currentModel;
-				if (!inheritedModel) {
+					const hasInheritedModel = options !== undefined && Object.hasOwn(options, "inheritedModel");
+					const inheritedModel = hasInheritedModel ? options.inheritedModel : currentModel;
+					if (!inheritedModel) {
+						return {
+							message: `Prompt \`${prompt.name}\` has no \`model\` configured and there is no active session model to inherit.`,
+						};
+					}
 					return {
-						message: `Prompt \`${prompt.name}\` has no \`model\` configured and there is no active session model to inherit.`,
+						model: inheritedModel,
+						alreadyActive: sameModel(currentModel, inheritedModel),
 					};
-				}
-				return {
-					model: inheritedModel,
-					alreadyActive: sameModel(currentModel, inheritedModel),
-				};
-			})()
+				})()
 			: await selectModelCandidate(prompt.models, currentModel, modelRegistry);
 	if (!selectedModel) return undefined;
 	if ("message" in selectedModel) return selectedModel;

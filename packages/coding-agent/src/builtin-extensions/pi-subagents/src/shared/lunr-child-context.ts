@@ -17,7 +17,9 @@ export function advertisedDefaultContext(_stored?: string): LunrChildContext {
 	return "fresh";
 }
 
-export function lunrContextPolicy<T extends { context?: string }>(params: T): {
+export function lunrContextPolicy<T extends { context?: string }>(
+	params: T,
+): {
 	params: T & { context: LunrChildContext };
 	contextForAgent: (agentName: string) => LunrChildContext;
 	usesFork: false;

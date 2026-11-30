@@ -70,17 +70,29 @@ export async function runSharedChainExecution(
 						return false;
 					}
 					if (parallelStep.withContext === true) {
-						notify(ctx, `Step "${parallelStep.name}" in parallel() does not support per-task --with-context.`, "error");
+						notify(
+							ctx,
+							`Step "${parallelStep.name}" in parallel() does not support per-task --with-context.`,
+							"error",
+						);
 						return false;
 					}
 					const stepPrompt = state.chainPrompts.get(parallelStep.name);
 					if (!stepPrompt) continue;
 					if (stepPrompt.chain) {
-						notify(ctx, `Step "${parallelStep.name}" is a chain template. Chain nesting is not supported.`, "error");
+						notify(
+							ctx,
+							`Step "${parallelStep.name}" is a chain template. Chain nesting is not supported.`,
+							"error",
+						);
 						return false;
 					}
 					if (!shouldDelegatePrompt(stepPrompt, subagentOverride)) {
-						notify(ctx, `Step "${parallelStep.name}" in parallel() must use delegated execution (subagent).`, "error");
+						notify(
+							ctx,
+							`Step "${parallelStep.name}" in parallel() must use delegated execution (subagent).`,
+							"error",
+						);
 						return false;
 					}
 				}
@@ -113,7 +125,9 @@ export async function runSharedChainExecution(
 
 	const anchorId = fresh ? ctx.sessionManager.getLeafId() : null;
 	const chainStepNames = steps
-		.map((step) => (isParallelChainStep(step) ? `parallel(${step.parallel.map((item) => item.name).join(", ")})` : step.name))
+		.map((step) =>
+			isParallelChainStep(step) ? `parallel(${step.parallel.map((item) => item.name).join(", ")})` : step.name,
+		)
 		.join(" -> ");
 	let completedIterations = 0;
 	let converged = false;
@@ -141,28 +155,28 @@ export async function runSharedChainExecution(
 			const templates = steps.map((step) =>
 				isParallelChainStep(step)
 					? {
-						kind: "parallel" as const,
-						tasks: step.parallel.map((item) => ({
-							name: item.name,
-							args: item.args,
-							prompt: {
-								...state.chainPrompts.get(item.name)!,
-								...(cwdOverride ? { cwd: cwdOverride } : {}),
-							},
-						})),
-					}
+							kind: "parallel" as const,
+							tasks: step.parallel.map((item) => ({
+								name: item.name,
+								args: item.args,
+								prompt: {
+									...state.chainPrompts.get(item.name)!,
+									...(cwdOverride ? { cwd: cwdOverride } : {}),
+								},
+							})),
+						}
 					: {
-						kind: "single" as const,
-						singleStep: {
-							prompt: {
-								...state.chainPrompts.get(step.name)!,
-								...(cwdOverride ? { cwd: cwdOverride } : {}),
+							kind: "single" as const,
+							singleStep: {
+								prompt: {
+									...state.chainPrompts.get(step.name)!,
+									...(cwdOverride ? { cwd: cwdOverride } : {}),
+								},
+								stepArgs: step.args,
+								stepLoop: step.loopCount !== undefined ? step.loopCount : 1,
+								stepWithContext: step.withContext === true,
 							},
-							stepArgs: step.args,
-							stepLoop: step.loopCount !== undefined ? step.loopCount : 1,
-							stepWithContext: step.withContext === true,
 						},
-					},
 			);
 			const chainStepSummaries: string[] = [];
 			let aborted = false;
@@ -180,7 +194,10 @@ export async function runSharedChainExecution(
 					const stepLabel = `parallel(${stepNames})`;
 					notify(ctx, `${loopPrefix}Step ${stepNumber}/${templates.length}: parallel(${stepNames})`, "info");
 					if (ctx.hasUI) {
-						ctx.ui.setStatus("prompt-chain", ctx.ui.theme.fg("warning", `step ${stepNumber}/${templates.length}: parallel(${stepNames})`));
+						ctx.ui.setStatus(
+							"prompt-chain",
+							ctx.ui.theme.fg("warning", `step ${stepNumber}/${templates.length}: parallel(${stepNames})`),
+						);
 					}
 					const stepStartId = ctx.sessionManager.getLeafId();
 					let taskPreamble: string | undefined;
@@ -259,17 +276,22 @@ export async function runSharedChainExecution(
 							"info",
 						);
 						if (ctx.hasUI) {
-							ctx.ui.setStatus("prompt-chain", ctx.ui.theme.fg("warning", `step ${stepNumber}/${templates.length}: ${singleStep.prompt.name}`));
+							ctx.ui.setStatus(
+								"prompt-chain",
+								ctx.ui.theme.fg("warning", `step ${stepNumber}/${templates.length}: ${singleStep.prompt.name}`),
+							);
 						}
-						const taskPreamble = shouldInjectSummary && chainStepSummaries.length > 0
-							? `[Previous chain steps]\n\n${chainStepSummaries.join("\n\n")}`
-							: undefined;
+						const taskPreamble =
+							shouldInjectSummary && chainStepSummaries.length > 0
+								? `[Previous chain steps]\n\n${chainStepSummaries.join("\n\n")}`
+								: undefined;
 
 						const stepLoopContext = isStepLooping
 							? `Step ${stepNumber}/${templates.length}: ${singleStep.prompt.name}${iterSuffix}`
 							: undefined;
 						const stepIterationStartId = ctx.sessionManager.getLeafId();
-						const stepResult = await executePromptStep(state,
+						const stepResult = await executePromptStep(
+							state,
 							singleStep.prompt,
 							effectiveArgs,
 							ctx,
@@ -322,7 +344,12 @@ export async function runSharedChainExecution(
 			}
 
 			if (anchorId && iteration < effectiveMax - 1) {
-				state.freshCollapse = { targetId: anchorId, task: chainStepNames, iteration: iteration + 1, totalIterations };
+				state.freshCollapse = {
+					targetId: anchorId,
+					task: chainStepNames,
+					iteration: iteration + 1,
+					totalIterations,
+				};
 				const result = await ctx.navigateTree(anchorId, { summarize: true });
 				state.freshCollapse = null;
 				if (result.cancelled) {
@@ -332,11 +359,11 @@ export async function runSharedChainExecution(
 				}
 			}
 		}
-
 	} catch (error) {
 		chainErrorState = { hasError: true, error };
 	} finally {
-		chainErrorState = await restoreAfterExecution(state,
+		chainErrorState = await restoreAfterExecution(
+			state,
 			ctx,
 			shouldRestore,
 			originalModel,

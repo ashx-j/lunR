@@ -1,5 +1,10 @@
 import type { ModelInfo as AvailableModelInfo } from "../../shared/model-info.ts";
-import { getSupportedThinkingLevels, splitKnownThinkingSuffix, THINKING_LEVELS, type ThinkingLevel } from "../../shared/model-info.ts";
+import {
+	getSupportedThinkingLevels,
+	splitKnownThinkingSuffix,
+	THINKING_LEVELS,
+	type ThinkingLevel,
+} from "../../shared/model-info.ts";
 import type { ChildTier, ModelSelection, Usage } from "../../shared/types.ts";
 import { checkModelScope, type ModelScopeConfig, type ModelScopeViolation, type ModelSource } from "./model-scope.ts";
 import { applyThinkingSuffix } from "./pi-args.ts";
@@ -34,11 +39,7 @@ export interface ParentModel {
  * repeated separators. Pure.
  */
 export function normalizeModelSegment(segment: string): string {
-	return segment
-		.toLowerCase()
-		.replace(/[._]+/g, "-")
-		.replace(/-+/g, "-")
-		.replace(/^-|-$/g, "");
+	return segment.toLowerCase().replace(/[._]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
 }
 
 function isPlausibleDateStamp(year: string, month: string, day: string): boolean {
@@ -225,24 +226,26 @@ export function resolveEffectiveSubagentModel(
 		{ ...options, source: explicitModel !== undefined ? "explicit" : "inherited" },
 	);
 	if (resolved || explicitModel === undefined) return resolved;
-	return resolveSubagentModelOverride(
-		agentModel,
-		parentModel,
-		availableModels,
-		preferredProvider,
-		{ ...options, source: "inherited" },
-	);
+	return resolveSubagentModelOverride(agentModel, parentModel, availableModels, preferredProvider, {
+		...options,
+		source: "inherited",
+	});
 }
 
 // lunr: model tier bridge — every executable child must resolve one configured tier.
 export function resolveTierModelOverride(tier: unknown): string | undefined {
 	if (tier !== "light" && tier !== "standard" && tier !== "heavy") {
-		throw new Error("Every subagent execution requires tier: \"light\", \"standard\", or \"heavy\".");
+		throw new Error('Every subagent execution requires tier: "light", "standard", or "heavy".');
 	}
 	const tierName = tier.trim();
 	try {
 		const bridge = (globalThis as Record<symbol, unknown>)[Symbol.for("@lunr/model-tiers")] as
-			| { getTierModel?: (tier: string) => unknown; isTierModeEnabled?: () => unknown; getTierThinking?: (tier: string) => unknown; getParentThinking?: () => unknown }
+			| {
+					getTierModel?: (tier: string) => unknown;
+					isTierModeEnabled?: () => unknown;
+					getTierThinking?: (tier: string) => unknown;
+					getParentThinking?: () => unknown;
+			  }
 			| undefined;
 		if (typeof bridge?.isTierModeEnabled !== "function" || typeof bridge?.getTierModel !== "function") {
 			throw new Error("Model tier settings are unavailable. Reload lunR and try again.");
@@ -252,13 +255,16 @@ export function resolveTierModelOverride(tier: unknown): string | undefined {
 		}
 		const model = bridge.getTierModel(tierName);
 		if (typeof model !== "string" || !model.trim()) {
-			throw new Error(`Model tier '${tierName}' has no configured model. Configure it in /settings before launching a subagent.`);
+			throw new Error(
+				`Model tier '${tierName}' has no configured model. Configure it in /settings before launching a subagent.`,
+			);
 		}
 		const trimmed = model.trim();
-		const thinking =
-			typeof bridge.getTierThinking === "function" ? bridge.getTierThinking(tierName) : undefined;
+		const thinking = typeof bridge.getTierThinking === "function" ? bridge.getTierThinking(tierName) : undefined;
 		const parent = typeof bridge.getParentThinking === "function" ? bridge.getParentThinking() : undefined;
-		const level = (typeof thinking === "string" && thinking ? thinking : undefined) ?? (typeof parent === "string" && parent ? parent : undefined);
+		const level =
+			(typeof thinking === "string" && thinking ? thinking : undefined) ??
+			(typeof parent === "string" && parent ? parent : undefined);
 		if (!level) return trimmed;
 		return applyThinkingSuffix(trimmed, level, true) ?? trimmed;
 	} catch (error) {
@@ -314,14 +320,18 @@ export function captureModelSelection(input: { model?: unknown; tier?: unknown }
 	const hasModel = Boolean(model);
 	const tier = requestedTier(input.tier);
 	if (hasModel && model === INHERIT_MODEL) {
-		throw new Error('model "inherit" is not supported; choose tier: "light", "standard", or "heavy", or an explicit provider/model.');
+		throw new Error(
+			'model "inherit" is not supported; choose tier: "light", "standard", or "heavy", or an explicit provider/model.',
+		);
 	}
 	if (hasModel && tier) {
-		throw new Error('Choose exactly one of tier or model; do not pass both.');
+		throw new Error("Choose exactly one of tier or model; do not pass both.");
 	}
 	if (hasModel) return { kind: "model", model };
 	if (tier) return { kind: "tier", tier };
-	throw new Error('Every executable child requires tier: "light", "standard", or "heavy", or an explicit model when the user names one.');
+	throw new Error(
+		'Every executable child requires tier: "light", "standard", or "heavy", or an explicit model when the user names one.',
+	);
 }
 
 /** Resolve and validate an explicit provider/model (+ optional thinking) with no silent fallback. */
@@ -374,7 +384,9 @@ export function resolveExecutableChildModel(input: {
 	const selection = input.modelSelection ?? captureModelSelection({ model: input.model, tier: input.tier });
 	if (selection.kind === "tier") {
 		if (input.thinking !== undefined) {
-			throw new Error('thinking is only valid with an explicit model; tier children use the configured tier thinking level.');
+			throw new Error(
+				"thinking is only valid with an explicit model; tier children use the configured tier thinking level.",
+			);
 		}
 		return resolveRequiredTierModel(selection.tier, input.availableModels, input.preferredProvider);
 	}

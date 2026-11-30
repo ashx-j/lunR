@@ -11,9 +11,14 @@ import { matchesKey, visibleWidth, truncateToWidth } from "@earendil-works/pi-tu
 import type { ChildRuntimeConfig } from "../../shared/types.ts";
 import type { ResolvedStepBehavior } from "../../shared/settings.ts";
 import { resolveModelCandidate, splitThinkingSuffix } from "../shared/model-fallback.ts";
-import { findModelInfo, getSupportedThinkingLevels, type ModelInfo, type ThinkingLevel } from "../../shared/model-info.ts";
+import {
+	findModelInfo,
+	getSupportedThinkingLevels,
+	type ModelInfo,
+	type ThinkingLevel,
+} from "../../shared/model-info.ts";
 
-type ClarifyMode = 'single' | 'parallel' | 'chain';
+type ClarifyMode = "single" | "parallel" | "chain";
 
 export interface BehaviorOverride {
 	output?: string | false;
@@ -31,7 +36,6 @@ export interface ChainClarifyResult {
 }
 
 type EditMode = "template" | "output" | "reads" | "model" | "thinking" | "skills";
-
 
 interface TextEditorState {
 	buffer: string;
@@ -135,10 +139,13 @@ function handleEditorInput(state: TextEditorState, data: string, textWidth: numb
 	const { lines: wrapped, starts } = wrapText(state.buffer, textWidth);
 	const cursorPos = getCursorDisplayPos(state.cursor, starts);
 
-	if (matchesKey(data, "alt+left") || matchesKey(data, "ctrl+left")) return { ...state, cursor: wordBackward(state.buffer, state.cursor) };
-	if (matchesKey(data, "alt+right") || matchesKey(data, "ctrl+right")) return { ...state, cursor: wordForward(state.buffer, state.cursor) };
+	if (matchesKey(data, "alt+left") || matchesKey(data, "ctrl+left"))
+		return { ...state, cursor: wordBackward(state.buffer, state.cursor) };
+	if (matchesKey(data, "alt+right") || matchesKey(data, "ctrl+right"))
+		return { ...state, cursor: wordForward(state.buffer, state.cursor) };
 	if (matchesKey(data, "left")) return state.cursor > 0 ? { ...state, cursor: state.cursor - 1 } : state;
-	if (matchesKey(data, "right")) return state.cursor < state.buffer.length ? { ...state, cursor: state.cursor + 1 } : state;
+	if (matchesKey(data, "right"))
+		return state.cursor < state.buffer.length ? { ...state, cursor: state.cursor + 1 } : state;
 	if (matchesKey(data, "up") && cursorPos.line > 0) {
 		const targetLine = cursorPos.line - 1;
 		return { ...state, cursor: starts[targetLine]! + Math.min(cursorPos.col, wrapped[targetLine]?.length ?? 0) };
@@ -148,16 +155,23 @@ function handleEditorInput(state: TextEditorState, data: string, textWidth: numb
 		return { ...state, cursor: starts[targetLine]! + Math.min(cursorPos.col, wrapped[targetLine]?.length ?? 0) };
 	}
 	if (matchesKey(data, "home")) return { ...state, cursor: starts[cursorPos.line]! };
-	if (matchesKey(data, "end")) return { ...state, cursor: starts[cursorPos.line]! + (wrapped[cursorPos.line]?.length ?? 0) };
+	if (matchesKey(data, "end"))
+		return { ...state, cursor: starts[cursorPos.line]! + (wrapped[cursorPos.line]?.length ?? 0) };
 	if (matchesKey(data, "ctrl+home")) return { ...state, cursor: 0 };
 	if (matchesKey(data, "ctrl+end")) return { ...state, cursor: state.buffer.length };
 	if (matchesKey(data, "alt+backspace")) {
 		const target = wordBackward(state.buffer, state.cursor);
-		return target === state.cursor ? state : { ...state, buffer: state.buffer.slice(0, target) + state.buffer.slice(state.cursor), cursor: target };
+		return target === state.cursor
+			? state
+			: { ...state, buffer: state.buffer.slice(0, target) + state.buffer.slice(state.cursor), cursor: target };
 	}
 	if (matchesKey(data, "backspace")) {
 		return state.cursor > 0
-			? { ...state, buffer: state.buffer.slice(0, state.cursor - 1) + state.buffer.slice(state.cursor), cursor: state.cursor - 1 }
+			? {
+					...state,
+					buffer: state.buffer.slice(0, state.cursor - 1) + state.buffer.slice(state.cursor),
+					cursor: state.cursor - 1,
+				}
 			: state;
 	}
 	if (matchesKey(data, "delete")) {
@@ -168,7 +182,11 @@ function handleEditorInput(state: TextEditorState, data: string, textWidth: numb
 
 	const insert = normalizeInsertText(data);
 	return insert
-		? { ...state, buffer: state.buffer.slice(0, state.cursor) + insert + state.buffer.slice(state.cursor), cursor: state.cursor + insert.length }
+		? {
+				...state,
+				buffer: state.buffer.slice(0, state.cursor) + insert + state.buffer.slice(state.cursor),
+				cursor: state.cursor + insert.length,
+			}
 		: null;
 }
 
@@ -185,7 +203,7 @@ function renderEditor(state: TextEditorState, width: number, viewportHeight: num
 	const lines: string[] = [];
 	for (let i = 0; i < viewportHeight; i++) {
 		const lineIdx = state.viewportOffset + i;
-		let content = lineIdx < wrapped.length ? wrapped[lineIdx] ?? "" : "";
+		let content = lineIdx < wrapped.length ? (wrapped[lineIdx] ?? "") : "";
 		if (lineIdx === cursorPos.line) content = renderWithCursor(content, cursorPos.col);
 		lines.push(content);
 	}
@@ -244,7 +262,7 @@ export class ChainClarifyComponent implements Component {
 		preferredProvider: string | undefined,
 		availableSkills: Array<{ name: string; source: string; description?: string }>,
 		done: (result: ChainClarifyResult) => void,
-		mode: ClarifyMode = 'chain',
+		mode: ClarifyMode = "chain",
 	) {
 		this.tui = tui;
 		this.theme = theme;
@@ -325,26 +343,21 @@ export class ChainClarifyComponent implements Component {
 		const cursorPos = getCursorDisplayPos(this.editState.cursor, starts);
 		this.editState = {
 			...this.editState,
-			viewportOffset: ensureCursorVisible(
-				cursorPos.line,
-				this.EDIT_VIEWPORT_HEIGHT,
-				this.editState.viewportOffset,
-			),
+			viewportOffset: ensureCursorVisible(cursorPos.line, this.EDIT_VIEWPORT_HEIGHT, this.editState.viewportOffset),
 		};
 
 		// Header (truncate agent name to prevent overflow)
 		const fieldName = this.editMode === "template" ? "task" : this.editMode;
 		const rawAgentName = this.agentConfigs[this.editingStep!]?.name ?? "unknown";
 		const maxAgentLen = innerW - 30; // Reserve space for " Editing X (Step/Task N: ) "
-		const agentName = rawAgentName.length > maxAgentLen
-			? rawAgentName.slice(0, maxAgentLen - 1) + "…"
-			: rawAgentName;
+		const agentName = rawAgentName.length > maxAgentLen ? rawAgentName.slice(0, maxAgentLen - 1) + "…" : rawAgentName;
 		// Use mode-appropriate terminology
-		const stepLabel = this.mode === 'single' 
-			? agentName 
-			: this.mode === 'parallel' 
-				? `Task ${this.editingStep! + 1}: ${agentName}` 
-				: `Step ${this.editingStep! + 1}: ${agentName}`;
+		const stepLabel =
+			this.mode === "single"
+				? agentName
+				: this.mode === "parallel"
+					? `Task ${this.editingStep! + 1}: ${agentName}`
+					: `Step ${this.editingStep! + 1}: ${agentName}`;
 		const headerText = ` Editing ${fieldName} (${stepLabel}) `;
 		lines.push(this.renderHeader(headerText));
 		lines.push(this.row(""));
@@ -407,7 +420,11 @@ export class ChainClarifyComponent implements Component {
 	}
 
 	/** Update a behavior override for a step */
-	private updateBehavior(stepIndex: number, field: keyof BehaviorOverride, value: string | boolean | string[] | false): void {
+	private updateBehavior(
+		stepIndex: number,
+		field: keyof BehaviorOverride,
+		value: string | boolean | string[] | false,
+	): void {
 		const existing = this.behaviorOverrides.get(stepIndex) ?? {};
 		this.behaviorOverrides.set(stepIndex, { ...existing, [field]: value });
 	}
@@ -447,7 +464,12 @@ export class ChainClarifyComponent implements Component {
 			for (let i = 0; i < this.agentConfigs.length; i++) {
 				overrides.push(this.behaviorOverrides.get(i));
 			}
-			this.done({ confirmed: true, templates: this.templates, behaviorOverrides: overrides, runInBackground: this.runInBackground });
+			this.done({
+				confirmed: true,
+				templates: this.templates,
+				behaviorOverrides: overrides,
+				runInBackground: this.runInBackground,
+			});
 			return;
 		}
 
@@ -484,17 +506,17 @@ export class ChainClarifyComponent implements Component {
 			return;
 		}
 
-		if (data === "w" && this.mode !== 'parallel') {
+		if (data === "w" && this.mode !== "parallel") {
 			this.enterEditMode("output");
 			return;
 		}
 
-		if (data === "r" && this.mode === 'chain') {
+		if (data === "r" && this.mode === "chain") {
 			this.enterEditMode("reads");
 			return;
 		}
 
-		if (data === "p" && this.mode === 'chain') {
+		if (data === "p" && this.mode === "chain") {
 			const anyEnabled = this.agentConfigs.some((_, i) => this.getEffectiveBehavior(i).progress);
 			const newState = !anyEnabled;
 			for (let i = 0; i < this.agentConfigs.length; i++) {
@@ -509,7 +531,6 @@ export class ChainClarifyComponent implements Component {
 			this.tui.requestRender();
 			return;
 		}
-
 	}
 
 	private enterEditMode(mode: EditMode): void {
@@ -522,10 +543,10 @@ export class ChainClarifyComponent implements Component {
 			buffer = template.split("\n")[0] ?? "";
 		} else if (mode === "output") {
 			const behavior = this.getEffectiveBehavior(this.selectedStep);
-			buffer = behavior.output === false ? "" : (behavior.output || "");
+			buffer = behavior.output === false ? "" : behavior.output || "";
 		} else if (mode === "reads") {
 			const behavior = this.getEffectiveBehavior(this.selectedStep);
-			buffer = behavior.reads === false ? "" : (behavior.reads?.join(", ") || "");
+			buffer = behavior.reads === false ? "" : behavior.reads?.join(", ") || "";
 		}
 
 		this.editState = createEditorState(buffer);
@@ -554,10 +575,11 @@ export class ChainClarifyComponent implements Component {
 		if (!query) {
 			this.filteredModels = [...this.availableModels];
 		} else {
-			this.filteredModels = this.availableModels.filter((m) =>
-				m.fullId.toLowerCase().includes(query) ||
-				m.id.toLowerCase().includes(query) ||
-				m.provider.toLowerCase().includes(query)
+			this.filteredModels = this.availableModels.filter(
+				(m) =>
+					m.fullId.toLowerCase().includes(query) ||
+					m.id.toLowerCase().includes(query) ||
+					m.provider.toLowerCase().includes(query),
 			);
 		}
 		this.modelSelectedIndex = Math.min(this.modelSelectedIndex, Math.max(0, this.filteredModels.length - 1));
@@ -575,7 +597,9 @@ export class ChainClarifyComponent implements Component {
 				const { thinkingSuffix } = splitThinkingSuffix(this.getEffectiveModel(this.editingStep!));
 				const requestedLevel = thinkingSuffix.slice(1);
 				const selectedModel = findModelInfo(selected.fullId, this.availableModels, this.preferredProvider);
-				const suffix = getSupportedThinkingLevels(selectedModel).some((level) => level === requestedLevel) ? thinkingSuffix : "";
+				const suffix = getSupportedThinkingLevels(selectedModel).some((level) => level === requestedLevel)
+					? thinkingSuffix
+					: "";
 				this.updateBehavior(this.editingStep!, "model", `${selected.fullId}${suffix}`);
 			}
 			this.exitEditMode();
@@ -584,9 +608,8 @@ export class ChainClarifyComponent implements Component {
 
 		if (matchesKey(data, "up")) {
 			if (this.filteredModels.length > 0) {
-				this.modelSelectedIndex = this.modelSelectedIndex === 0
-					? this.filteredModels.length - 1
-					: this.modelSelectedIndex - 1;
+				this.modelSelectedIndex =
+					this.modelSelectedIndex === 0 ? this.filteredModels.length - 1 : this.modelSelectedIndex - 1;
 			}
 			this.tui.requestRender();
 			return;
@@ -594,9 +617,8 @@ export class ChainClarifyComponent implements Component {
 
 		if (matchesKey(data, "down")) {
 			if (this.filteredModels.length > 0) {
-				this.modelSelectedIndex = this.modelSelectedIndex === this.filteredModels.length - 1
-					? 0
-					: this.modelSelectedIndex + 1;
+				this.modelSelectedIndex =
+					this.modelSelectedIndex === this.filteredModels.length - 1 ? 0 : this.modelSelectedIndex + 1;
 			}
 			this.tui.requestRender();
 			return;
@@ -620,7 +642,9 @@ export class ChainClarifyComponent implements Component {
 	}
 
 	private getAvailableThinkingLevels(stepIndex: number): ThinkingLevel[] {
-		return getSupportedThinkingLevels(findModelInfo(this.getEffectiveModel(stepIndex), this.availableModels, this.preferredProvider));
+		return getSupportedThinkingLevels(
+			findModelInfo(this.getEffectiveModel(stepIndex), this.availableModels, this.preferredProvider),
+		);
 	}
 
 	/** Enter thinking level selector mode */
@@ -658,17 +682,15 @@ export class ChainClarifyComponent implements Component {
 		}
 
 		if (matchesKey(data, "up")) {
-			this.thinkingSelectedIndex = this.thinkingSelectedIndex === 0
-				? levels.length - 1
-				: this.thinkingSelectedIndex - 1;
+			this.thinkingSelectedIndex =
+				this.thinkingSelectedIndex === 0 ? levels.length - 1 : this.thinkingSelectedIndex - 1;
 			this.tui.requestRender();
 			return;
 		}
 
 		if (matchesKey(data, "down")) {
-			this.thinkingSelectedIndex = this.thinkingSelectedIndex === levels.length - 1
-				? 0
-				: this.thinkingSelectedIndex + 1;
+			this.thinkingSelectedIndex =
+				this.thinkingSelectedIndex === levels.length - 1 ? 0 : this.thinkingSelectedIndex + 1;
 			this.tui.requestRender();
 			return;
 		}
@@ -690,9 +712,8 @@ export class ChainClarifyComponent implements Component {
 		if (!query) {
 			this.filteredSkills = [...this.availableSkills];
 		} else {
-			this.filteredSkills = this.availableSkills.filter((s) =>
-				s.name.toLowerCase().includes(query) ||
-				(s.description?.toLowerCase().includes(query) ?? false),
+			this.filteredSkills = this.availableSkills.filter(
+				(s) => s.name.toLowerCase().includes(query) || (s.description?.toLowerCase().includes(query) ?? false),
 			);
 		}
 		this.skillCursorIndex = Math.min(this.skillCursorIndex, Math.max(0, this.filteredSkills.length - 1));
@@ -728,9 +749,8 @@ export class ChainClarifyComponent implements Component {
 
 		if (matchesKey(data, "up")) {
 			if (this.filteredSkills.length > 0) {
-				this.skillCursorIndex = this.skillCursorIndex === 0
-					? this.filteredSkills.length - 1
-					: this.skillCursorIndex - 1;
+				this.skillCursorIndex =
+					this.skillCursorIndex === 0 ? this.filteredSkills.length - 1 : this.skillCursorIndex - 1;
 			}
 			this.tui.requestRender();
 			return;
@@ -738,9 +758,8 @@ export class ChainClarifyComponent implements Component {
 
 		if (matchesKey(data, "down")) {
 			if (this.filteredSkills.length > 0) {
-				this.skillCursorIndex = this.skillCursorIndex === this.filteredSkills.length - 1
-					? 0
-					: this.skillCursorIndex + 1;
+				this.skillCursorIndex =
+					this.skillCursorIndex === this.filteredSkills.length - 1 ? 0 : this.skillCursorIndex + 1;
 			}
 			this.tui.requestRender();
 			return;
@@ -835,7 +854,10 @@ export class ChainClarifyComponent implements Component {
 			if (trimmed === "") {
 				this.updateBehavior(stepIndex, "reads", false);
 			} else {
-				const files = trimmed.split(",").map(f => f.trim()).filter(f => f !== "");
+				const files = trimmed
+					.split(",")
+					.map((f) => f.trim())
+					.filter((f) => f !== "");
 				this.updateBehavior(stepIndex, "reads", files.length > 0 ? files : false);
 			}
 		}
@@ -849,7 +871,7 @@ export class ChainClarifyComponent implements Component {
 		// Check all downstream steps (steps that come after the changed step)
 		for (let i = changedStepIndex + 1; i < this.agentConfigs.length; i++) {
 			const behavior = this.getEffectiveBehavior(i);
-			
+
 			// Skip if reads is disabled or empty
 			if (behavior.reads === false || !behavior.reads || behavior.reads.length === 0) {
 				continue;
@@ -858,7 +880,7 @@ export class ChainClarifyComponent implements Component {
 			// Check if this step reads the old output file
 			const readsArray = behavior.reads;
 			const oldIndex = readsArray.indexOf(oldOutput);
-			
+
 			if (oldIndex !== -1) {
 				// Replace old filename with new filename in reads
 				const newReads = [...readsArray];
@@ -883,9 +905,12 @@ export class ChainClarifyComponent implements Component {
 		}
 		// Mode-based navigation rendering
 		switch (this.mode) {
-			case 'single': return this.renderSingleMode();
-			case 'parallel': return this.renderParallelMode();
-			case 'chain': return this.renderChainMode();
+			case "single":
+				return this.renderSingleMode();
+			case "parallel":
+				return this.renderParallelMode();
+			case "chain":
+				return this.renderChainMode();
 		}
 	}
 
@@ -896,11 +921,12 @@ export class ChainClarifyComponent implements Component {
 
 		// Header (mode-aware terminology)
 		const agentName = this.agentConfigs[this.editingStep!]?.name ?? "unknown";
-		const stepLabel = this.mode === 'single' 
-			? agentName 
-			: this.mode === 'parallel' 
-				? `Task ${this.editingStep! + 1}: ${agentName}` 
-				: `Step ${this.editingStep! + 1}: ${agentName}`;
+		const stepLabel =
+			this.mode === "single"
+				? agentName
+				: this.mode === "parallel"
+					? `Task ${this.editingStep! + 1}: ${agentName}`
+					: `Step ${this.editingStep! + 1}: ${agentName}`;
 		const headerText = ` Select Model (${stepLabel}) `;
 		lines.push(this.renderHeader(headerText));
 		lines.push(this.row(""));
@@ -970,11 +996,12 @@ export class ChainClarifyComponent implements Component {
 		const lines: string[] = [];
 
 		const agentName = this.agentConfigs[this.editingStep!]?.name ?? "unknown";
-		const stepLabel = this.mode === 'single' 
-			? agentName 
-			: this.mode === 'parallel' 
-				? `Task ${this.editingStep! + 1}: ${agentName}` 
-				: `Step ${this.editingStep! + 1}: ${agentName}`;
+		const stepLabel =
+			this.mode === "single"
+				? agentName
+				: this.mode === "parallel"
+					? `Task ${this.editingStep! + 1}: ${agentName}`
+					: `Step ${this.editingStep! + 1}: ${agentName}`;
 		const headerText = ` Thinking Level (${stepLabel}) `;
 		lines.push(this.renderHeader(headerText));
 		lines.push(this.row(""));
@@ -988,13 +1015,13 @@ export class ChainClarifyComponent implements Component {
 		lines.push(this.row(""));
 
 		const levelDescriptions: Record<ThinkingLevel, string> = {
-			"off": "No extended thinking",
-			"minimal": "Brief reasoning",
-			"low": "Light reasoning",
-			"medium": "Moderate reasoning",
-			"high": "Deep reasoning",
-			"xhigh": "Maximum reasoning (ultrathink)",
-			"max": "Maximum available reasoning",
+			off: "No extended thinking",
+			minimal: "Brief reasoning",
+			low: "Light reasoning",
+			medium: "Moderate reasoning",
+			high: "Deep reasoning",
+			xhigh: "Maximum reasoning (ultrathink)",
+			max: "Maximum available reasoning",
 		};
 
 		const levels = this.getAvailableThinkingLevels(this.editingStep!);
@@ -1017,9 +1044,7 @@ export class ChainClarifyComponent implements Component {
 			lines.push(this.row(""));
 		}
 
-		const footerText = levels.length === 0
-			? " [Esc] Cancel "
-			: " [Enter] Select • [Esc] Cancel • ↑↓ Navigate ";
+		const footerText = levels.length === 0 ? " [Esc] Cancel " : " [Enter] Select • [Esc] Cancel • ↑↓ Navigate ";
 		lines.push(this.renderFooter(footerText));
 
 		return lines;
@@ -1031,11 +1056,12 @@ export class ChainClarifyComponent implements Component {
 		const lines: string[] = [];
 
 		const agentName = this.agentConfigs[this.editingStep!]?.name ?? "unknown";
-		const stepLabel = this.mode === 'single'
-			? agentName
-			: this.mode === 'parallel'
-				? `Task ${this.editingStep! + 1}: ${agentName}`
-				: `Step ${this.editingStep! + 1}: ${agentName}`;
+		const stepLabel =
+			this.mode === "single"
+				? agentName
+				: this.mode === "parallel"
+					? `Task ${this.editingStep! + 1}: ${agentName}`
+					: `Step ${this.editingStep! + 1}: ${agentName}`;
 		lines.push(this.renderHeader(` Select Skills (${stepLabel}) `));
 		lines.push(this.row(""));
 
@@ -1071,9 +1097,7 @@ export class ChainClarifyComponent implements Component {
 				const checkbox = isSelected ? th.fg("success", "[x]") : "[ ]";
 				const nameText = isCursor ? th.fg("accent", skill.name) : skill.name;
 				const sourceBadge = th.fg("dim", ` [${skill.source}]`);
-				const desc = skill.description
-					? th.fg("dim", ` - ${truncateToWidth(skill.description, 25)}`)
-					: "";
+				const desc = skill.description ? th.fg("dim", ` - ${truncateToWidth(skill.description, 25)}`) : "";
 
 				lines.push(this.row(` ${prefix}${checkbox} ${nameText}${sourceBadge}${desc}`));
 			}
@@ -1095,25 +1119,22 @@ export class ChainClarifyComponent implements Component {
 
 	private getShortcutHelpText(): string {
 		const th = this.theme;
-		const shortcut = (key: string, label: string) =>
-			th.fg("accent", `[${key}]`) + th.fg("dim", label);
+		const shortcut = (key: string, label: string) => th.fg("accent", `[${key}]`) + th.fg("dim", label);
 		const backgroundState = this.runInBackground ? "ON" : "OFF";
 		const background = shortcut("b", `Background:${backgroundState}`);
 
 		switch (this.mode) {
-			case 'single':
+			case "single":
 				return ` ${shortcut("e", "Task")} ${shortcut("w", "Output")} ${shortcut("s", "Skills")} ${background}`;
-			case 'parallel':
+			case "parallel":
 				return ` ${shortcut("e", "Task")} ${shortcut("s", "Skills")} ${background}`;
-			case 'chain':
+			case "chain":
 				return ` ${shortcut("e", "Task")} ${shortcut("w", "Output")} ${shortcut("r", "Reads")} ${shortcut("p", "Prog")} ${shortcut("s", "Skills")} ${background}`;
 		}
 	}
 
 	private getFooterText(): string {
-		return this.mode === 'single'
-			? " [Enter] Run • [Esc] Cancel "
-			: " [Enter] Run • [Esc] Cancel • [↑↓] Navigate ";
+		return this.mode === "single" ? " [Enter] Run • [Esc] Cancel " : " [Enter] Run • [Esc] Cancel • [↑↓] Navigate ";
 	}
 
 	private appendNotice(lines: string[]): void {
@@ -1143,15 +1164,17 @@ export class ChainClarifyComponent implements Component {
 		const taskLabel = th.fg("dim", "task: ");
 		lines.push(this.row(`     ${taskLabel}${truncateToWidth(template, innerW - 12)}`));
 
-		const writesValue = behavior.output === false
-			? th.fg("dim", "(disabled)")
-			: (behavior.output || th.fg("dim", "(none)"));
+		const writesValue =
+			behavior.output === false ? th.fg("dim", "(disabled)") : behavior.output || th.fg("dim", "(none)");
 		const writesLabel = th.fg("dim", "writes: ");
 		lines.push(this.row(`     ${writesLabel}${truncateToWidth(writesValue, innerW - 14)}`));
 
-		const skillsValue = behavior.skills === false
-			? th.fg("dim", "(disabled)")
-			: (behavior.skills?.length ? behavior.skills.join(", ") : th.fg("dim", "(none)"));
+		const skillsValue =
+			behavior.skills === false
+				? th.fg("dim", "(disabled)")
+				: behavior.skills?.length
+					? behavior.skills.join(", ")
+					: th.fg("dim", "(none)");
 		const skillsLabel = th.fg("dim", "skills: ");
 		lines.push(this.row(`     ${skillsLabel}${truncateToWidth(skillsValue, innerW - 14)}`));
 
@@ -1180,9 +1203,7 @@ export class ChainClarifyComponent implements Component {
 			const prefix = isSelected ? "▶ " : "  ";
 			const taskPrefix = `Task ${i + 1}: `;
 			const maxNameLen = innerW - 4 - prefix.length - taskPrefix.length;
-			const agentName = config.name.length > maxNameLen
-				? config.name.slice(0, maxNameLen - 1) + "…"
-				: config.name;
+			const agentName = config.name.length > maxNameLen ? config.name.slice(0, maxNameLen - 1) + "…" : config.name;
 			const taskLabel = `${taskPrefix}${agentName}`;
 			lines.push(this.row(` ${th.fg(color, prefix + taskLabel)}`));
 
@@ -1191,9 +1212,12 @@ export class ChainClarifyComponent implements Component {
 			lines.push(this.row(`     ${taskTextLabel}${truncateToWidth(template, innerW - 12)}`));
 
 			const behavior = this.getEffectiveBehavior(i);
-			const skillsValue = behavior.skills === false
-				? th.fg("dim", "(disabled)")
-				: (behavior.skills?.length ? behavior.skills.join(", ") : th.fg("dim", "(none)"));
+			const skillsValue =
+				behavior.skills === false
+					? th.fg("dim", "(disabled)")
+					: behavior.skills?.length
+						? behavior.skills.join(", ")
+						: th.fg("dim", "(none)");
 			const skillsLabel = th.fg("dim", "skills: ");
 			lines.push(this.row(`     ${skillsLabel}${truncateToWidth(skillsValue, innerW - 14)}`));
 
@@ -1239,13 +1263,9 @@ export class ChainClarifyComponent implements Component {
 			const prefix = isSelected ? "▶ " : "  ";
 			const stepPrefix = `Step ${i + 1}: `;
 			const maxNameLen = innerW - 4 - prefix.length - stepPrefix.length;
-			const agentName = config.name.length > maxNameLen
-				? config.name.slice(0, maxNameLen - 1) + "…"
-				: config.name;
+			const agentName = config.name.length > maxNameLen ? config.name.slice(0, maxNameLen - 1) + "…" : config.name;
 			const stepLabel = `${stepPrefix}${agentName}`;
-			lines.push(
-				this.row(` ${th.fg(color, prefix + stepLabel)}`),
-			);
+			lines.push(this.row(` ${th.fg(color, prefix + stepLabel)}`));
 
 			const template = (this.templates[i] ?? "").split("\n")[0] ?? "";
 			const highlighted = template
@@ -1256,29 +1276,32 @@ export class ChainClarifyComponent implements Component {
 			const templateLabel = th.fg("dim", "task: ");
 			lines.push(this.row(`     ${templateLabel}${truncateToWidth(highlighted, innerW - 12)}`));
 
-			const writesValue = behavior.output === false
-				? th.fg("dim", "(disabled)")
-				: (behavior.output || th.fg("dim", "(none)"));
+			const writesValue =
+				behavior.output === false ? th.fg("dim", "(disabled)") : behavior.output || th.fg("dim", "(none)");
 			const writesLabel = th.fg("dim", "writes: ");
 			lines.push(this.row(`     ${writesLabel}${truncateToWidth(writesValue, innerW - 14)}`));
 
-			const readsValue = behavior.reads === false
-				? th.fg("dim", "(disabled)")
-				: (behavior.reads && behavior.reads.length > 0
-					? behavior.reads.join(", ")
-					: th.fg("dim", "(none)"));
+			const readsValue =
+				behavior.reads === false
+					? th.fg("dim", "(disabled)")
+					: behavior.reads && behavior.reads.length > 0
+						? behavior.reads.join(", ")
+						: th.fg("dim", "(none)");
 			const readsLabel = th.fg("dim", "reads: ");
 			lines.push(this.row(`     ${readsLabel}${truncateToWidth(readsValue, innerW - 13)}`));
 
-			const skillsValue = behavior.skills === false
-				? th.fg("dim", "(disabled)")
-				: (behavior.skills?.length ? behavior.skills.join(", ") : th.fg("dim", "(none)"));
+			const skillsValue =
+				behavior.skills === false
+					? th.fg("dim", "(disabled)")
+					: behavior.skills?.length
+						? behavior.skills.join(", ")
+						: th.fg("dim", "(none)");
 			const skillsLabel = th.fg("dim", "skills: ");
 			lines.push(this.row(`     ${skillsLabel}${truncateToWidth(skillsValue, innerW - 14)}`));
 
 			if (progressEnabled) {
 				const isFirstStep = i === 0;
-				const progressAction = isFirstStep 
+				const progressAction = isFirstStep
 					? th.fg("success", "writes progress.md")
 					: th.fg("accent", "reads progress.md");
 				const progressLabel = th.fg("dim", "progress: ");

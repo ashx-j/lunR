@@ -102,10 +102,7 @@ interface ExtensionAPI {
 		handler: (
 			event: BeforeAgentStartEvent,
 			ctx: unknown,
-		) =>
-			| Promise<{ systemPrompt?: string } | void>
-			| { systemPrompt?: string }
-			| void,
+		) => Promise<{ systemPrompt?: string } | void> | { systemPrompt?: string } | void,
 	): void;
 }
 
@@ -203,8 +200,7 @@ export default function (pi: ExtensionAPI): void {
 		const mem = readMemory();
 		if (!mem.trim()) return; // inject nothing when empty
 		const block =
-			"\n\n## Memory (durable facts; apply these; change them only with the memory tools)\n" +
-			mem.trimEnd();
+			"\n\n## Memory (durable facts; apply these; change them only with the memory tools)\n" + mem.trimEnd();
 		return { systemPrompt: event.systemPrompt + block };
 	});
 
@@ -226,7 +222,9 @@ export default function (pi: ExtensionAPI): void {
 		}),
 		async execute(_id, params) {
 			if (!isMemoryEnabled()) return disabledResult();
-			const content = String(params.content ?? "").replace(/[\r\n]+/g, " ").trim();
+			const content = String(params.content ?? "")
+				.replace(/[\r\n]+/g, " ")
+				.trim();
 			if (!content) {
 				return { content: [{ type: "text", text: "memory_add: content is empty." }] };
 			}
@@ -251,9 +249,7 @@ export default function (pi: ExtensionAPI): void {
 			}
 			writeMemoryRaw(prospective);
 			return {
-				content: [
-					{ type: "text", text: `Added memory (${prospective.length}/${cap} chars): ${newLine}` },
-				],
+				content: [{ type: "text", text: `Added memory (${prospective.length}/${cap} chars): ${newLine}` }],
 			};
 		},
 	});
@@ -305,9 +301,7 @@ export default function (pi: ExtensionAPI): void {
 				return { content: [{ type: "text", text: `Memory is empty (0/${cap} chars).` }] };
 			}
 			return {
-				content: [
-					{ type: "text", text: `Memory (${raw.length}/${cap} chars):\n${raw.trimEnd()}` },
-				],
+				content: [{ type: "text", text: `Memory (${raw.length}/${cap} chars):\n${raw.trimEnd()}` }],
 			};
 		},
 	});
@@ -323,17 +317,11 @@ export default function (pi: ExtensionAPI): void {
 			}
 			const n = Number(trimmed);
 			if (!Number.isFinite(n) || !Number.isInteger(n) || n < MIN_CHAR_CAP || n > MAX_CHAR_CAP) {
-				ctx.ui.notify(
-					`Invalid cap. Must be an integer between ${MIN_CHAR_CAP} and ${MAX_CHAR_CAP}.`,
-					"error",
-				);
+				ctx.ui.notify(`Invalid cap. Must be an integer between ${MIN_CHAR_CAP} and ${MAX_CHAR_CAP}.`, "error");
 				return;
 			}
 			if (n < readMemory().length) {
-				ctx.ui.notify(
-					`Your memory file already exceeds this character cap: ${memoryFile()}`,
-					"warning",
-				);
+				ctx.ui.notify(`Your memory file already exceeds this character cap: ${memoryFile()}`, "warning");
 				return;
 			}
 			writeCap(n);

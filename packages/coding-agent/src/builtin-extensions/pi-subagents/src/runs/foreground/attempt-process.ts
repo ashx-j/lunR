@@ -5,7 +5,13 @@ import { INTERCOM_DETACH_REQUEST_EVENT, INTERCOM_DETACH_RESPONSE_EVENT } from ".
 import { attachPostExitStdioGuard } from "../../shared/post-exit-stdio-guard.ts";
 import { cleanupTempDir } from "../shared/pi-args.ts";
 import { readChildToolDiagnosticError } from "../shared/tool-availability.ts";
-import { createBoundedByteTail, createBoundedLineReader, formatProtocolOutputLimit, MAX_CHILD_STDERR_BYTES, type ProtocolOutputLimit } from "../shared/child-protocol.ts";
+import {
+	createBoundedByteTail,
+	createBoundedLineReader,
+	formatProtocolOutputLimit,
+	MAX_CHILD_STDERR_BYTES,
+	type ProtocolOutputLimit,
+} from "../shared/child-protocol.ts";
 import type { AttemptState } from "./attempt-state.ts";
 import {
 	clearCancellationTimers,
@@ -24,7 +30,19 @@ import { recoverDetachedResult } from "./attempt-finalize.ts";
 
 /** Spawns the attempt's child and resolves with its exit code, -2 when it detached for intercom. */
 export function runChildProcess(attempt: AttemptState): Promise<number> {
-	const { options, spec, result, progress, startTime, controlConfig, attemptTimeout, shared, tempDir, toolDiagnosticPath, usageBeforeAttempt } = attempt;
+	const {
+		options,
+		spec,
+		result,
+		progress,
+		startTime,
+		controlConfig,
+		attemptTimeout,
+		shared,
+		tempDir,
+		toolDiagnosticPath,
+		usageBeforeAttempt,
+	} = attempt;
 	return new Promise<number>((resolve) => {
 		const run = createChildRun(attempt, resolve);
 		const { proc, jsonlWriter } = run;
@@ -38,10 +56,17 @@ export function runChildProcess(attempt: AttemptState): Promise<number> {
 			const hasRoute = event.runId !== undefined || event.agent !== undefined || event.childIndex !== undefined;
 			if (hasRoute) {
 				if (typeof event.runId === "string" && event.runId !== options.runId) return;
-				if (typeof event.agent === "string" && event.agent !== spec.childId && event.agent !== spec.description) return;
+				if (typeof event.agent === "string" && event.agent !== spec.childId && event.agent !== spec.description)
+					return;
 				if (typeof event.childIndex === "number" && event.childIndex !== (options.index ?? 0)) return;
 			} else if (!run.intercomStarted) return;
-			options.intercomEvents?.emit(INTERCOM_DETACH_RESPONSE_EVENT, { requestId, accepted: true, runId: options.runId, agent: spec.childId, childIndex: options.index ?? 0 });
+			options.intercomEvents?.emit(INTERCOM_DETACH_RESPONSE_EVENT, {
+				requestId,
+				accepted: true,
+				runId: options.runId,
+				agent: spec.childId,
+				childIndex: options.index ?? 0,
+			});
 			detachForIntercom(run);
 		});
 
@@ -137,17 +162,27 @@ export function runChildProcess(attempt: AttemptState): Promise<number> {
 			stderrReader.end();
 			const persistedUsage = parseSessionUsage(options.sessionFile ?? options.sessionDir ?? result.sessionFile);
 			if (persistedUsage) {
-				result.usageRequests = parseSessionRequests(options.sessionFile ?? options.sessionDir ?? result.sessionFile);
+				result.usageRequests = parseSessionRequests(
+					options.sessionFile ?? options.sessionDir ?? result.sessionFile,
+				);
 				result.usage = options.sessionFile ? persistedUsage : sessionUsageDelta(persistedUsage, usageBeforeAttempt);
-				progress.tokens = result.usage.input + result.usage.output + result.usage.cacheRead + result.usage.cacheWrite;
+				progress.tokens =
+					result.usage.input + result.usage.output + result.usage.cacheRead + result.usage.cacheWrite;
 			}
 			const stderr = stderrTail.text();
 			let closeError = result.error ?? toolDiagnosticError ?? run.assistantError;
-			const forcedDrainAfterFinalSuccess = run.forcedTerminationSignal && (run.cleanTerminalAssistantStopReceived || run.agentSettledReceived) && !closeError;
+			const forcedDrainAfterFinalSuccess =
+				run.forcedTerminationSignal &&
+				(run.cleanTerminalAssistantStopReceived || run.agentSettledReceived) &&
+				!closeError;
 			if (code !== 0 && stderr.trim() && !closeError && !forcedDrainAfterFinalSuccess) {
 				closeError = stderr.trim();
 			}
-			const finalCode = forcedDrainAfterFinalSuccess ? 0 : run.forcedTerminationSignal || signal ? (code ?? 1) : (code ?? 0);
+			const finalCode = forcedDrainAfterFinalSuccess
+				? 0
+				: run.forcedTerminationSignal || signal
+					? (code ?? 1)
+					: (code ?? 0);
 			if (run.detached) {
 				recoverDetachedResult(attempt, finalCode, closeError);
 				finish(run, -2);

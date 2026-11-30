@@ -39,12 +39,23 @@ function rememberFleetJob(state: SubagentState, job: AsyncJobState): void {
 	state.fleetJobs ??= new Map();
 	state.fleetJobs.set(job.asyncId, job);
 	const terminal = [...state.fleetJobs.values()]
-		.filter((candidate) => candidate.status === "complete" || candidate.status === "failed" || candidate.status === "paused" || candidate.status === "stopped")
+		.filter(
+			(candidate) =>
+				candidate.status === "complete" ||
+				candidate.status === "failed" ||
+				candidate.status === "paused" ||
+				candidate.status === "stopped",
+		)
 		.sort((left, right) => (right.updatedAt ?? right.startedAt ?? 0) - (left.updatedAt ?? left.startedAt ?? 0));
 	for (const stale of terminal.slice(MAX_RECENT_FLEET_JOBS)) state.fleetJobs.delete(stale.asyncId);
 }
 
-export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: SubagentState, asyncDirRoot: string, options: AsyncJobTrackerOptions = {}): {
+export function createAsyncJobTracker(
+	pi: Pick<ExtensionAPI, "events">,
+	state: SubagentState,
+	asyncDirRoot: string,
+	options: AsyncJobTrackerOptions = {},
+): {
 	ensurePoller: () => void;
 	refreshWidget: (ctx: ExtensionContext) => void;
 	handleStarted: (data: unknown) => void;
@@ -69,12 +80,19 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 		}
 	};
 	const summaryToJob = (run: AsyncRunSummary): AsyncJobState => {
-		const groups = normalizeParallelGroups(run.parallelGroups, run.steps.length, run.chainStepCount ?? run.steps.length);
-		const activeGroup = run.currentStep !== undefined
-			? groups.find((group) => run.currentStep! >= group.start && run.currentStep! < group.start + group.count)
-			: undefined;
+		const groups = normalizeParallelGroups(
+			run.parallelGroups,
+			run.steps.length,
+			run.chainStepCount ?? run.steps.length,
+		);
+		const activeGroup =
+			run.currentStep !== undefined
+				? groups.find((group) => run.currentStep! >= group.start && run.currentStep! < group.start + group.count)
+				: undefined;
 		const visibleSteps = activeGroup
-			? run.steps.slice(activeGroup.start, activeGroup.start + activeGroup.count).map((step, index) => ({ ...step, index: activeGroup.start + index }))
+			? run.steps
+					.slice(activeGroup.start, activeGroup.start + activeGroup.count)
+					.map((step, index) => ({ ...step, index: activeGroup.start + index }))
 			: run.steps.map((step, index) => ({ ...step, index }));
 		return {
 			asyncId: run.id,
@@ -97,7 +115,8 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 			steps: visibleSteps,
 			stepsTotal: visibleSteps.length,
 			runningSteps: visibleSteps.filter((step) => step.status === "running").length,
-			completedSteps: visibleSteps.filter((step) => step.status === "complete" || step.status === "completed").length,
+			completedSteps: visibleSteps.filter((step) => step.status === "complete" || step.status === "completed")
+				.length,
 			hasParallelGroups: groups.length > 0,
 			activeParallelGroup: Boolean(activeGroup),
 			startedAt: run.startedAt,
@@ -164,22 +183,41 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 				if (!parsed || typeof parsed !== "object") return;
 				if ((parsed as { type?: unknown }).type === "subagent.steering.notice") {
 					const notice = parsed as Partial<SteeringNotice>;
-					if (typeof notice.requestId !== "string" || typeof notice.runId !== "string" || (notice.state !== "failed" && notice.state !== "partial" && notice.state !== "recovered") || typeof notice.message !== "string") return;
-					if (typeof state.currentSessionId === "string" && notice.currentSessionId !== state.currentSessionId) return;
+					if (
+						typeof notice.requestId !== "string" ||
+						typeof notice.runId !== "string" ||
+						(notice.state !== "failed" && notice.state !== "partial" && notice.state !== "recovered") ||
+						typeof notice.message !== "string"
+					)
+						return;
+					if (typeof state.currentSessionId === "string" && notice.currentSessionId !== state.currentSessionId)
+						return;
 					const key = `${notice.runId}:${notice.requestId}:${notice.state}`;
 					if (steeringNoticeSeen.has(key)) return;
 					const now = Date.now();
 					steeringNoticeSeen.set(key, now);
 					if (steeringNoticeSeen.size > 200) {
 						for (const [seenKey, seenAt] of steeringNoticeSeen) {
-							if (now - seenAt > 10 * 60 * 1000 || steeringNoticeSeen.size > 200) steeringNoticeSeen.delete(seenKey);
+							if (now - seenAt > 10 * 60 * 1000 || steeringNoticeSeen.size > 200)
+								steeringNoticeSeen.delete(seenKey);
 						}
 					}
-					pi.events.emit(SUBAGENT_STEERING_NOTICE_EVENT, { ...notice, source: "async", asyncDir: job.asyncDir, noticeText: notice.message });
+					pi.events.emit(SUBAGENT_STEERING_NOTICE_EVENT, {
+						...notice,
+						source: "async",
+						asyncDir: job.asyncDir,
+						noticeText: notice.message,
+					});
 					return;
 				}
 				if ((parsed as { type?: unknown }).type !== "subagent.control") return;
-				const record = parsed as { event?: ControlEvent; channels?: string[]; childIntercomTarget?: string; noticeText?: string; intercom?: { to?: string; message?: string } };
+				const record = parsed as {
+					event?: ControlEvent;
+					channels?: string[];
+					childIntercomTarget?: string;
+					noticeText?: string;
+					intercom?: { to?: string; message?: string };
+				};
 				if (!record.event || !Array.isArray(record.channels)) return;
 				if (record.event.reason === "completion_guard") return;
 				const payload = {
@@ -192,7 +230,12 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 				if (record.channels.includes("event")) {
 					pi.events.emit(SUBAGENT_CONTROL_EVENT, payload);
 				}
-				if (record.event.type !== "active_long_running" && record.channels.includes("intercom") && record.intercom?.to && record.intercom.message) {
+				if (
+					record.event.type !== "active_long_running" &&
+					record.channels.includes("intercom") &&
+					record.intercom?.to &&
+					record.intercom.message
+				) {
 					pi.events.emit(SUBAGENT_CONTROL_INTERCOM_EVENT, {
 						...payload,
 						to: record.intercom.to,
@@ -274,7 +317,12 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 				};
 				const reconcileNestedDescendants = () => {
 					try {
-						if (job.nestedRoute) reconcileNestedAsyncDescendants(job.nestedRoute, { resultsDir, kill: options.kill, now: options.now });
+						if (job.nestedRoute)
+							reconcileNestedAsyncDescendants(job.nestedRoute, {
+								resultsDir,
+								kill: options.kill,
+								now: options.now,
+							});
 					} catch (error) {
 						nestedRefreshFailed = true;
 						console.error(`Failed to refresh nested async descendants for '${job.asyncDir}':`, error);
@@ -304,7 +352,13 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 					if (status) {
 						const previousStatus = job.status;
 						job.status = status.state;
-						if (job.status !== "complete" && job.status !== "failed" && job.status !== "paused" && job.status !== "stopped") cancelCleanup(job.asyncId);
+						if (
+							job.status !== "complete" &&
+							job.status !== "failed" &&
+							job.status !== "paused" &&
+							job.status !== "stopped"
+						)
+							cancelCleanup(job.asyncId);
 						job.sessionId = status.sessionId ?? job.sessionId;
 						job.activityState = status.activityState;
 						job.lastActivityAt = status.lastActivityAt ?? job.lastActivityAt;
@@ -320,14 +374,25 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 						job.startedAt = status.startedAt ?? job.startedAt;
 						if (status.lastUpdate !== undefined) job.updatedAt = status.lastUpdate;
 						if (status.steps?.length) {
-							const groups = normalizeParallelGroups(status.parallelGroups, status.steps.length, status.chainStepCount ?? status.steps.length);
+							const groups = normalizeParallelGroups(
+								status.parallelGroups,
+								status.steps.length,
+								status.chainStepCount ?? status.steps.length,
+							);
 							job.parallelGroups = groups.length ? groups : job.parallelGroups;
 							job.hasParallelGroups = groups.length > 0 || job.hasParallelGroups;
-							const activeGroup = status.currentStep !== undefined
-								? groups.find((group) => status.currentStep! >= group.start && status.currentStep! < group.start + group.count)
-								: undefined;
+							const activeGroup =
+								status.currentStep !== undefined
+									? groups.find(
+											(group) =>
+												status.currentStep! >= group.start &&
+												status.currentStep! < group.start + group.count,
+										)
+									: undefined;
 							const visibleSteps = activeGroup
-								? status.steps.slice(activeGroup.start, activeGroup.start + activeGroup.count).map((step, index) => ({ ...step, index: activeGroup.start + index }))
+								? status.steps
+										.slice(activeGroup.start, activeGroup.start + activeGroup.count)
+										.map((step, index) => ({ ...step, index: activeGroup.start + index }))
 								: status.steps.map((step, index) => ({ ...step, index }));
 							job.activeParallelGroup = Boolean(activeGroup);
 							job.agents = visibleSteps.map((step) => step.agent);
@@ -335,7 +400,9 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 							refreshNestedProjection();
 							job.stepsTotal = visibleSteps.length;
 							job.runningSteps = visibleSteps.filter((step) => step.status === "running").length;
-							job.completedSteps = visibleSteps.filter((step) => step.status === "complete" || step.status === "completed").length;
+							job.completedSteps = visibleSteps.filter(
+								(step) => step.status === "complete" || step.status === "completed",
+							).length;
 							if (status.state === "complete") job.completedSteps = visibleSteps.length;
 						}
 						job.sessionDir = status.sessionDir ?? job.sessionDir;
@@ -349,9 +416,18 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 						job.turnBudgetExceeded = status.turnBudgetExceeded ?? job.turnBudgetExceeded;
 						job.wrapUpRequested = status.wrapUpRequested ?? job.wrapUpRequested;
 						job.sessionFile = status.sessionFile ?? job.sessionFile;
-						if (job.status === "complete" || job.status === "failed" || job.status === "paused" || job.status === "stopped") {
+						if (
+							job.status === "complete" ||
+							job.status === "failed" ||
+							job.status === "paused" ||
+							job.status === "stopped"
+						) {
 							rememberFleetJob(state, job);
-							if (!nestedRefreshFailed && !hasLiveNestedDescendants(job.nestedChildren) && (previousStatus !== job.status || !state.cleanupTimers.has(job.asyncId))) {
+							if (
+								!nestedRefreshFailed &&
+								!hasLiveNestedDescendants(job.nestedChildren) &&
+								(previousStatus !== job.status || !state.cleanupTimers.has(job.asyncId))
+							) {
 								scheduleCleanup(job.asyncId);
 							}
 						}
@@ -387,13 +463,21 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 		if (typeof state.currentSessionId === "string" && info.sessionId !== state.currentSessionId) return;
 		const now = Date.now();
 		const asyncDir = info.asyncDir ?? path.join(asyncDirRoot, info.id);
-		const rawAgents = info.agents?.length ? info.agents : info.chain && info.chain.length > 0 ? info.chain : info.agent ? [info.agent] : undefined;
-		const validParallelGroups = normalizeParallelGroups(info.parallelGroups, Number.MAX_SAFE_INTEGER, info.chainStepCount ?? Number.MAX_SAFE_INTEGER);
+		const rawAgents = info.agents?.length
+			? info.agents
+			: info.chain && info.chain.length > 0
+				? info.chain
+				: info.agent
+					? [info.agent]
+					: undefined;
+		const validParallelGroups = normalizeParallelGroups(
+			info.parallelGroups,
+			Number.MAX_SAFE_INTEGER,
+			info.chainStepCount ?? Number.MAX_SAFE_INTEGER,
+		);
 		const firstGroup = validParallelGroups.find((group) => group.start === 0);
 		const firstGroupCount = firstGroup?.count;
-		const agents = firstGroupCount && firstGroupCount > 0
-			? rawAgents?.slice(0, firstGroupCount)
-			: rawAgents;
+		const agents = firstGroupCount && firstGroupCount > 0 ? rawAgents?.slice(0, firstGroupCount) : rawAgents;
 		state.asyncJobs.set(info.id, {
 			asyncId: info.id,
 			asyncDir,
@@ -423,7 +507,14 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 	};
 
 	const handleComplete = (data: unknown) => {
-		const result = data as { id?: string; success?: boolean; state?: AsyncJobState["status"]; asyncDir?: string; sessionId?: string; stopped?: boolean };
+		const result = data as {
+			id?: string;
+			success?: boolean;
+			state?: AsyncJobState["status"];
+			asyncDir?: string;
+			sessionId?: string;
+			stopped?: boolean;
+		};
 		if (typeof state.currentSessionId === "string" && result.sessionId !== state.currentSessionId) return;
 		const asyncId = result.id;
 		if (!asyncId) return;
@@ -469,7 +560,13 @@ export function createAsyncJobTracker(pi: Pick<ExtensionAPI, "events">, state: S
 		if (!state.currentSessionId) return;
 		let runs: AsyncRunSummary[];
 		try {
-			runs = listAsyncRuns(asyncDirRoot, { states: ["queued", "running"], sessionId: state.currentSessionId, resultsDir, kill: options.kill, now: options.now });
+			runs = listAsyncRuns(asyncDirRoot, {
+				states: ["queued", "running"],
+				sessionId: state.currentSessionId,
+				resultsDir,
+				kill: options.kill,
+				now: options.now,
+			});
 		} catch (error) {
 			console.error(`Failed to restore active async jobs from '${asyncDirRoot}':`, error);
 			return;

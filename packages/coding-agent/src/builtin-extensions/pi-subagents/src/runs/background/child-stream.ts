@@ -9,9 +9,24 @@ import { type Usage, type TurnBudgetState, type ToolBudgetState, getSubagentDept
 import { trySignalChild, attachPostExitStdioGuard } from "../../shared/post-exit-stdio-guard.ts";
 import { extractToolArgsPreview, extractTextFromContent, getFinalOutput } from "../../shared/utils.ts";
 import { isMutatingTool } from "../shared/long-running-guard.ts";
-import { type ProtocolOutputLimit, createBoundedByteTail, type ChildLifecycleAction, projectChildLifecycle, formatProtocolOutputLimit, createBoundedLineReader, MAX_CHILD_STDERR_BYTES } from "../shared/child-protocol.ts";
+import {
+	type ProtocolOutputLimit,
+	createBoundedByteTail,
+	type ChildLifecycleAction,
+	projectChildLifecycle,
+	formatProtocolOutputLimit,
+	createBoundedLineReader,
+	MAX_CHILD_STDERR_BYTES,
+} from "../shared/child-protocol.ts";
 import { createChildEventDecoder } from "../../../../../core/subagent-event-transport.ts";
-import { type ChildWatchdogStateSnapshot, decodeChildWatchdogConfig, CHILD_WATCHDOG_CONFIG_ENV, isChildWatchdogStatusEvent, acceptChildWatchdogEvent, childWatchdogIsActive } from "../../watchdog/child-status.ts";
+import {
+	type ChildWatchdogStateSnapshot,
+	decodeChildWatchdogConfig,
+	CHILD_WATCHDOG_CONFIG_ENV,
+	isChildWatchdogStatusEvent,
+	acceptChildWatchdogEvent,
+	childWatchdogIsActive,
+} from "../../watchdog/child-status.ts";
 import { emptyUsage } from "./attempt-usage.ts";
 import { appendDiagnosticJsonl } from "./runner-event-log.ts";
 
@@ -21,8 +36,8 @@ function shouldPersistChildEvent(event: { type?: string }): boolean {
 
 export function isTerminalAssistantStop(message: Message): boolean {
 	const stopReason = (message as { stopReason?: string }).stopReason;
-	const hasToolCall = Array.isArray(message.content)
-		&& message.content.some((part) => (part as { type?: string }).type === "toolCall");
+	const hasToolCall =
+		Array.isArray(message.content) && message.content.some((part) => (part as { type?: string }).type === "toolCall");
 	return stopReason === "stop" && !hasToolCall;
 }
 
@@ -157,14 +172,18 @@ export function runPiStreaming(
 		const appendChildEvent = (event: ChildEvent | { type: string; line: string }) => {
 			if (!childEventContext) return;
 			if (!shouldPersistChildEvent(event)) return;
-			appendDiagnosticJsonl(childEventContext.eventsPath, JSON.stringify({
-				...event,
-				subagentSource: "child",
-				subagentRunId: childEventContext.runId,
-				subagentStepIndex: childEventContext.stepIndex,
-				subagentAgent: childEventContext.agent,
-				observedAt: Date.now(),
-			}), typeof event.type === "string" ? event.type : undefined);
+			appendDiagnosticJsonl(
+				childEventContext.eventsPath,
+				JSON.stringify({
+					...event,
+					subagentSource: "child",
+					subagentRunId: childEventContext.runId,
+					subagentStepIndex: childEventContext.stepIndex,
+					subagentAgent: childEventContext.agent,
+					observedAt: Date.now(),
+				}),
+				typeof event.type === "string" ? event.type : undefined,
+			);
 		};
 
 		const appendChildLine = (type: "subagent.child.stdout" | "subagent.child.stderr", line: string) => {
@@ -252,7 +271,8 @@ export function runPiStreaming(
 					usage.unknownCosts += Number(eventUsage.costSource === "unknown");
 				}
 				if (isTerminalAssistantStop(event.message)) {
-					if (!event.message.errorMessage && extractTextFromContent(event.message.content).trim()) assistantError = undefined;
+					if (!event.message.errorMessage && extractTextFromContent(event.message.content).trim())
+						assistantError = undefined;
 					cleanTerminalAssistantStopReceived ||= !event.message.errorMessage;
 					applyChildLifecycle(projectChildLifecycle(event, true));
 				}
@@ -460,16 +480,39 @@ export function runPiStreaming(
 			const stderr = stderrTail.text();
 			const finalOutput = getFinalOutput(messages) || rawStdoutTail.text().trim();
 			const finalError = error ?? assistantError;
-			const forcedDrainAfterFinalSuccess = forcedTerminationSignal && (cleanTerminalAssistantStopReceived || agentSettledReceived) && !finalError;
+			const forcedDrainAfterFinalSuccess =
+				forcedTerminationSignal && (cleanTerminalAssistantStopReceived || agentSettledReceived) && !finalError;
 			resolve({
 				stderr,
-				exitCode: timedOut || stopped ? 1 : turnBudgetExceeded ? 1 : interrupted || forcedDrainAfterFinalSuccess ? 0 : forcedTerminationSignal || signal ? (exitCode ?? 1) : exitCode,
+				exitCode:
+					timedOut || stopped
+						? 1
+						: turnBudgetExceeded
+							? 1
+							: interrupted || forcedDrainAfterFinalSuccess
+								? 0
+								: forcedTerminationSignal || signal
+									? (exitCode ?? 1)
+									: exitCode,
 				messages,
 				usage,
 				model,
-				error: stopped ? (stopMessage ?? "Subagent stopped by user.") : timedOut ? (timeoutMessage ?? "Subagent timed out.") : turnBudgetExceeded ? turnBudgetMessage : interrupted || forcedDrainAfterFinalSuccess ? undefined : finalError,
+				error: stopped
+					? (stopMessage ?? "Subagent stopped by user.")
+					: timedOut
+						? (timeoutMessage ?? "Subagent timed out.")
+						: turnBudgetExceeded
+							? turnBudgetMessage
+							: interrupted || forcedDrainAfterFinalSuccess
+								? undefined
+								: finalError,
 				protocolError,
-				finalOutput: (timedOut || stopped) && !finalOutput.trim() ? (stopped ? stopMessage ?? "Subagent stopped by user." : timeoutMessage ?? "Subagent timed out.") : finalOutput,
+				finalOutput:
+					(timedOut || stopped) && !finalOutput.trim()
+						? stopped
+							? (stopMessage ?? "Subagent stopped by user.")
+							: (timeoutMessage ?? "Subagent timed out.")
+						: finalOutput,
 				interrupted,
 				timedOut,
 				stopped,
@@ -500,7 +543,34 @@ export function runPiStreaming(
 			const stderr = stderrTail.text();
 			const finalOutput = getFinalOutput(messages) || rawStdoutTail.text().trim();
 			const spawnErrorMessage = spawnError instanceof Error ? spawnError.message : String(spawnError);
-			resolve({ stderr, exitCode: 1, messages, usage, model, error: stopped ? (stopMessage ?? "Subagent stopped by user.") : timedOut ? (timeoutMessage ?? "Subagent timed out.") : turnBudgetExceeded ? turnBudgetMessage : error ?? assistantError ?? spawnErrorMessage, protocolError, finalOutput: (timedOut || stopped) && !finalOutput.trim() ? (stopped ? stopMessage ?? "Subagent stopped by user." : timeoutMessage ?? "Subagent timed out.") : finalOutput, timedOut, stopped, turnBudget, turnBudgetExceeded, wrapUpRequested: turnBudget?.outcome === "wrap-up-requested" || turnBudgetExceeded || undefined, observedMutationAttempt, watchdog: childWatchdogState });
+			resolve({
+				stderr,
+				exitCode: 1,
+				messages,
+				usage,
+				model,
+				error: stopped
+					? (stopMessage ?? "Subagent stopped by user.")
+					: timedOut
+						? (timeoutMessage ?? "Subagent timed out.")
+						: turnBudgetExceeded
+							? turnBudgetMessage
+							: (error ?? assistantError ?? spawnErrorMessage),
+				protocolError,
+				finalOutput:
+					(timedOut || stopped) && !finalOutput.trim()
+						? stopped
+							? (stopMessage ?? "Subagent stopped by user.")
+							: (timeoutMessage ?? "Subagent timed out.")
+						: finalOutput,
+				timedOut,
+				stopped,
+				turnBudget,
+				turnBudgetExceeded,
+				wrapUpRequested: turnBudget?.outcome === "wrap-up-requested" || turnBudgetExceeded || undefined,
+				observedMutationAttempt,
+				watchdog: childWatchdogState,
+			});
 		});
 	});
 }

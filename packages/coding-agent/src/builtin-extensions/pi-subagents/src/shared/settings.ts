@@ -6,7 +6,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { normalizeSkillInput } from "../agents/skills.ts";
-import { CHAIN_RUNS_DIR, type AcceptanceInput, type JsonSchemaObject, type OutputMode, type ToolBudgetConfig } from "./types.ts";
+import {
+	CHAIN_RUNS_DIR,
+	type AcceptanceInput,
+	type JsonSchemaObject,
+	type OutputMode,
+	type ToolBudgetConfig,
+} from "./types.ts";
 const CHAIN_DIR_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 const INITIAL_PROGRESS_CONTENT = "# Progress\n\n## Status\nIn Progress\n\n## Tasks\n\n## Files Changed\n\n## Notes\n";
 
@@ -138,9 +144,14 @@ export type Materialized<T> = T & { agent: string };
 
 export type MaterializedSequentialStep = Materialized<SequentialStep>;
 export type MaterializedParallelStep = Omit<ParallelStep, "parallel"> & { parallel: Materialized<ParallelTaskItem>[] };
-export type MaterializedDynamicParallelStep = Omit<DynamicParallelStep, "parallel"> & { parallel: Materialized<DynamicParallelTemplate> };
+export type MaterializedDynamicParallelStep = Omit<DynamicParallelStep, "parallel"> & {
+	parallel: Materialized<DynamicParallelTemplate>;
+};
 /** A chain step whose children all went through Materialized. */
-export type MaterializedChainStep = MaterializedSequentialStep | MaterializedParallelStep | MaterializedDynamicParallelStep;
+export type MaterializedChainStep =
+	| MaterializedSequentialStep
+	| MaterializedParallelStep
+	| MaterializedDynamicParallelStep;
 
 // =============================================================================
 // Type Guards
@@ -152,7 +163,12 @@ export function isParallelStep<S extends ChainStep>(step: S): step is Extract<S,
 }
 
 export function isDynamicParallelStep<S extends ChainStep>(step: S): step is Extract<S, { expand: unknown }> {
-	return "expand" in step && "collect" in step && "parallel" in step && !Array.isArray((step as { parallel?: unknown }).parallel);
+	return (
+		"expand" in step &&
+		"collect" in step &&
+		"parallel" in step &&
+		!Array.isArray((step as { parallel?: unknown }).parallel)
+	);
 }
 
 /** Get display labels (description) for children in a step. */
@@ -225,9 +241,7 @@ export type ResolvedTemplates = (string | string[])[];
  * Resolve templates for a chain with parallel step support.
  * Returns string for sequential steps, string[] for parallel steps.
  */
-export function resolveChainTemplates(
-	steps: ChainStep[],
-): ResolvedTemplates {
+export function resolveChainTemplates(steps: ChainStep[]): ResolvedTemplates {
 	return steps.map((step, i) => {
 		if (isParallelStep(step)) {
 			// Parallel step: resolve each task's template
@@ -256,10 +270,7 @@ export function resolveChainTemplates(
  * Resolve effective chain behavior per step.
  * Priority: step override > false (disabled). Children have no named-agent defaults.
  */
-export function resolveStepBehavior(
-	stepOverrides: StepOverrides,
-	chainSkills?: string[],
-): ResolvedStepBehavior {
+export function resolveStepBehavior(stepOverrides: StepOverrides, chainSkills?: string[]): ResolvedStepBehavior {
 	const stepOutput = normalizeOutputOverride(stepOverrides.output);
 	const output = stepOutput !== undefined ? stepOutput : false;
 	const reads = stepOverrides.reads !== undefined ? stepOverrides.reads : false;
@@ -282,21 +293,30 @@ export function resolveStepBehavior(
 	return { output, outputMode, reads, progress, skills, model };
 }
 
-export function resolveTaskTextForFileUpdatePolicy(task: string | undefined, originalTask?: string): string | undefined {
+export function resolveTaskTextForFileUpdatePolicy(
+	task: string | undefined,
+	originalTask?: string,
+): string | undefined {
 	if (!task) return originalTask;
 	return originalTask ? task.replaceAll("{task}", originalTask) : task;
 }
 
 export function taskDisallowsFileUpdates(task: string | undefined): boolean {
 	if (!task) return false;
-	return /\breview[- ]only\b/i.test(task)
-		|| /\bread[- ]only\s+(?:review|audit|inspection|pass)\b/i.test(task)
-		|| /\b(?:no|without)\s+(?:file\s+)?edits?\b/i.test(task)
-		|| /\b(?:do not|don't|must not)\s+(?:edit|modify|write|touch)\b/i.test(task)
-		|| /\bleave\s+files?\s+unchanged\b/i.test(task);
+	return (
+		/\breview[- ]only\b/i.test(task) ||
+		/\bread[- ]only\s+(?:review|audit|inspection|pass)\b/i.test(task) ||
+		/\b(?:no|without)\s+(?:file\s+)?edits?\b/i.test(task) ||
+		/\b(?:do not|don't|must not)\s+(?:edit|modify|write|touch)\b/i.test(task) ||
+		/\bleave\s+files?\s+unchanged\b/i.test(task)
+	);
 }
 
-export function suppressProgressForReadOnlyTask(behavior: ResolvedStepBehavior, task: string | undefined, originalTask?: string): ResolvedStepBehavior {
+export function suppressProgressForReadOnlyTask(
+	behavior: ResolvedStepBehavior,
+	task: string | undefined,
+	originalTask?: string,
+): ResolvedStepBehavior {
 	const policyTask = resolveTaskTextForFileUpdatePolicy(task, originalTask);
 	return behavior.progress && taskDisallowsFileUpdates(policyTask) ? { ...behavior, progress: false } : behavior;
 }
@@ -357,13 +377,9 @@ export function buildChainInstructions(
 		suffixParts.push(`Previous step output:\n${previousSummary.trim()}`);
 	}
 
-	const prefix = prefixParts.length > 0 
-		? prefixParts.join("\n") + "\n\n"
-		: "";
-	
-	const suffix = suffixParts.length > 0
-		? "\n\n---\n" + suffixParts.join("\n")
-		: "";
+	const prefix = prefixParts.length > 0 ? prefixParts.join("\n") + "\n\n" : "";
+
+	const suffix = suffixParts.length > 0 ? "\n\n---\n" + suffixParts.join("\n") : "";
 
 	return { prefix, suffix };
 }
@@ -419,12 +435,7 @@ export function resolveParallelBehaviors(
 /**
  * Create subdirectories for parallel step outputs
  */
-export function createParallelDirs(
-	chainDir: string,
-	stepIndex: number,
-	taskCount: number,
-	agentNames: string[],
-): void {
+export function createParallelDirs(chainDir: string, stepIndex: number, taskCount: number, agentNames: string[]): void {
 	for (let i = 0; i < taskCount; i++) {
 		const subdir = path.join(chainDir, `parallel-${stepIndex}`, String(i));
 		fs.mkdirSync(subdir, { recursive: true, mode: 0o700 });

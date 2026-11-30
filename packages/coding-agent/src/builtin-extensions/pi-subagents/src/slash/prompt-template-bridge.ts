@@ -81,7 +81,8 @@ export function registerPromptTemplateDelegationBridge<Ctx extends { cwd?: strin
 			if (Object.keys(value).some((key) => key !== "version" && key !== "requestId")) return;
 		}
 		const requestId = (data as { requestId?: unknown }).requestId;
-		if (typeof requestId !== "string" || !requestId.trim() || requestId.length > 256 || /[\r\n]/.test(requestId)) return;
+		if (typeof requestId !== "string" || !requestId.trim() || requestId.length > 256 || /[\r\n]/.test(requestId))
+			return;
 		const controller = controllers.get(requestId);
 		if (controller) {
 			controller.abort();
@@ -167,28 +168,20 @@ export function registerPromptTemplateDelegationBridge<Ctx extends { cwd?: strin
 
 		options.events.emit(
 			versionedRequest ? SUBAGENT_DELEGATION_STARTED_EVENT : PROMPT_TEMPLATE_SUBAGENT_STARTED_EVENT,
-			versionedRequest
-				? { version: SUBAGENT_DELEGATION_PROTOCOL_VERSION, requestId }
-				: { requestId },
+			versionedRequest ? { version: SUBAGENT_DELEGATION_PROTOCOL_VERSION, requestId } : { requestId },
 		);
 
 		try {
-			const result = await options.execute(
-				requestId,
-				params,
-				controller.signal,
-				ctx,
-				(update) => {
-					if (!ownsRequest(requestId, controller)) return;
-					if (versionedRequest) {
-						const payload = toSubagentDelegationUpdate(requestId, update);
-						if (payload) options.events.emit(SUBAGENT_DELEGATION_UPDATE_EVENT, payload);
-						return;
-					}
-					const payload = toDelegationUpdate(requestId, update);
-					if (payload) options.events.emit(PROMPT_TEMPLATE_SUBAGENT_UPDATE_EVENT, payload);
-				},
-			);
+			const result = await options.execute(requestId, params, controller.signal, ctx, (update) => {
+				if (!ownsRequest(requestId, controller)) return;
+				if (versionedRequest) {
+					const payload = toSubagentDelegationUpdate(requestId, update);
+					if (payload) options.events.emit(SUBAGENT_DELEGATION_UPDATE_EVENT, payload);
+					return;
+				}
+				const payload = toDelegationUpdate(requestId, update);
+				if (payload) options.events.emit(PROMPT_TEMPLATE_SUBAGENT_UPDATE_EVENT, payload);
+			});
 			if (!ownsRequest(requestId, controller)) return;
 			if (versionedRequest) {
 				options.events.emit(

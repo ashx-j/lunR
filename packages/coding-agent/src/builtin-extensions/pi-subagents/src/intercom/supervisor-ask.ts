@@ -61,39 +61,53 @@ export function resolveAskChild(
 			.map((step, index) => ({ index, childId: step.childId ?? step.agent, agent: step.agent, status: step.status }))
 			.filter((step) => step.childId === childId);
 		if (matches.length === 0) throw new Error(`Async run '${status.runId}' has no child '${childId}'.`);
-		if (matches.length > 1) throw new Error(`Async run '${status.runId}' has multiple children named '${childId}'. Pass index.`);
+		if (matches.length > 1)
+			throw new Error(`Async run '${status.runId}' has multiple children named '${childId}'. Pass index.`);
 		const match = matches[0]!;
 		if (params.index !== undefined && params.index !== match.index) {
 			throw new Error(`Child '${childId}' is index ${match.index}, not ${params.index}.`);
 		}
-		if (match.status !== "running") throw new Error(`Async run '${status.runId}' child ${match.index} is ${match.status} and cannot be asked.`);
+		if (match.status !== "running")
+			throw new Error(`Async run '${status.runId}' child ${match.index} is ${match.status} and cannot be asked.`);
 		return { index: match.index, childId: match.childId, agent: match.agent };
 	}
 	if (params.index !== undefined) {
 		const steps = status.steps ?? [];
 		if (params.index >= steps.length) {
-			throw new Error(`Async run '${status.runId}' has ${steps.length} children. Index ${params.index} is out of range.`);
+			throw new Error(
+				`Async run '${status.runId}' has ${steps.length} children. Index ${params.index} is out of range.`,
+			);
 		}
 		const step = steps[params.index]!;
-		if (step.status !== "running") throw new Error(`Async run '${status.runId}' child ${params.index} is ${step.status} and cannot be asked.`);
+		if (step.status !== "running")
+			throw new Error(`Async run '${status.runId}' child ${params.index} is ${step.status} and cannot be asked.`);
 		return { index: params.index, childId: step.childId ?? step.agent, agent: step.agent };
 	}
 	if (running.length === 1) return running[0]!;
 	if (running.length === 0) throw new Error(`Async run '${status.runId}' has no running child to ask.`);
-	throw new Error(`Async run '${status.runId}' has ${running.length} running children. Pass index or childId; broadcast asks are not supported.`);
+	throw new Error(
+		`Async run '${status.runId}' has ${running.length} running children. Pass index or childId; broadcast asks are not supported.`,
+	);
 }
 
-function requestMatchesChild(request: ParentAskRequestFile, runId: string, child: { index: number; childId: string; agent: string }): boolean {
+function requestMatchesChild(
+	request: ParentAskRequestFile,
+	runId: string,
+	child: { index: number; childId: string; agent: string },
+): boolean {
 	if (!request.expectsReply) return false;
 	if (typeof request.runId !== "string" || request.runId !== runId) return false;
 	const indexMatches = Number.isInteger(request.childIndex) && request.childIndex === child.index;
-	const idMatches = request.agent === child.childId
-		|| request.agent === child.agent
-		|| request.childTarget === child.childId;
+	const idMatches =
+		request.agent === child.childId || request.agent === child.agent || request.childTarget === child.childId;
 	return indexMatches && idMatches;
 }
 
-export function reconcileAsyncQuestion(channelDir: string, question: SupervisorQuestion, state: SubagentState): SupervisorQuestion {
+export function reconcileAsyncQuestion(
+	channelDir: string,
+	question: SupervisorQuestion,
+	state: SubagentState,
+): SupervisorQuestion {
 	expireSupervisorQuestion(channelDir, question.id);
 	const current = readSupervisorQuestion(channelDir, question.id) ?? question;
 	if (supervisorQuestionIsTerminal(current)) return current;
@@ -105,13 +119,18 @@ export function reconcileAsyncQuestion(channelDir: string, question: SupervisorQ
 	const capability = readSteerCapability(resolved.location.asyncDir, current.childIndex);
 	let reason: string | undefined;
 	if (status.sessionId !== current.parentSessionId) reason = "async run ownership changed";
-	else if (status.state !== "running" || !step || step.status !== "running") reason = "target child is no longer running";
+	else if (status.state !== "running" || !step || step.status !== "running")
+		reason = "target child is no longer running";
 	else if ((step.childId ?? step.agent) !== current.childId) reason = "target child identity changed";
-	else if (capability && !incarnationMatches(current.childIncarnation, capability)) reason = "target child process changed";
+	else if (capability && !incarnationMatches(current.childIncarnation, capability))
+		reason = "target child process changed";
 	else if (capability && !capability.supported) reason = "target child no longer accepts questions";
-	const delivery = status.steering?.recent.find((request) => request.id === current.id)?.targets.find((target) => target.index === current.childIndex);
-	if (delivery?.state === "failed" || delivery?.state === "late") reason = delivery.reason ?? "question delivery failed";
-	return reason ? cancelSupervisorQuestion(channelDir, current.id, reason) ?? current : current;
+	const delivery = status.steering?.recent
+		.find((request) => request.id === current.id)
+		?.targets.find((target) => target.index === current.childIndex);
+	if (delivery?.state === "failed" || delivery?.state === "late")
+		reason = delivery.reason ?? "question delivery failed";
+	return reason ? (cancelSupervisorQuestion(channelDir, current.id, reason) ?? current) : current;
 }
 
 export function askRunningAsyncChild(input: {
@@ -123,14 +142,16 @@ export function askRunningAsyncChild(input: {
 	if (!runId) throw new Error("action='ask' requires id for the async run.");
 	const reason = input.params.reason?.trim();
 	const message = input.params.message?.trim();
-	if (!reason) throw new Error("action='ask' requires reason naming the concrete decision the child's answer will change.");
+	if (!reason)
+		throw new Error("action='ask' requires reason naming the concrete decision the child's answer will change.");
 	if (!message) throw new Error("action='ask' requires message.");
 	const sessionId = input.state.currentSessionId;
 	if (!sessionId) throw new Error("action='ask' requires an active session identity.");
 
 	const resolved = resolveSubagentRunId(runId, { state: input.state });
 	if (!resolved) throw new Error(`No async run matched '${runId}'.`);
-	if (resolved.kind !== "async") throw new Error("action='ask' targets a running async child only. It does not revive, reassign, or broadcast.");
+	if (resolved.kind !== "async")
+		throw new Error("action='ask' targets a running async child only. It does not revive, reassign, or broadcast.");
 	if (!resolved.location.asyncDir) throw new Error(`Async run '${resolved.id}' has no live run directory.`);
 
 	const status = readStatus(resolved.location.asyncDir);
@@ -138,16 +159,21 @@ export function askRunningAsyncChild(input: {
 	if (!status.sessionId || status.sessionId !== sessionId) {
 		throw new Error(`Async run '${resolved.id}' was not found in the active session.`);
 	}
-	if (status.state !== "running") throw new Error(`Async run '${resolved.id}' is ${status.state} and cannot be asked.`);
+	if (status.state !== "running")
+		throw new Error(`Async run '${resolved.id}' is ${status.state} and cannot be asked.`);
 
 	const child = resolveAskChild(status, input.params);
 	const channelDir = resolveSupervisorChannelDir(status.runId, child.childId, child.index);
 	if (hasOutstandingQuestionForChild(channelDir, child.index, child.childId)) {
-		throw new Error(`A question is already outstanding for async run '${status.runId}' child ${child.index}. Wait for that answer or expiry before asking again.`);
+		throw new Error(
+			`A question is already outstanding for async run '${status.runId}' child ${child.index}. Wait for that answer or expiry before asking again.`,
+		);
 	}
 	for (const request of input.childRequests ?? []) {
 		if (requestMatchesChild(request, status.runId, child)) {
-			throw new Error(`Child ${child.index} is waiting for a supervisor reply. Asking now would deadlock. Reply to the child request first.`);
+			throw new Error(
+				`Child ${child.index} is waiting for a supervisor reply. Asking now would deadlock. Reply to the child request first.`,
+			);
 		}
 	}
 
@@ -156,11 +182,19 @@ export function askRunningAsyncChild(input: {
 	}
 	const capability = readSteerCapability(resolved.location.asyncDir, child.index);
 	if (!capability?.supported) {
-		throw new Error("This child is not ready to receive questions. Continue other work until it is ready; no question was queued.");
+		throw new Error(
+			"This child is not ready to receive questions. Continue other work until it is ready; no question was queued.",
+		);
 	}
 	const incarnation: SupervisorChildIncarnation = { pid: capability.pid, readyAt: capability.readyAt };
 	const step = status.steps?.[child.index];
-	const childDescription = resolveCommunicationPeer(input.state, status.runId, child.index, child.childId, step?.description ?? child.agent);
+	const childDescription = resolveCommunicationPeer(
+		input.state,
+		status.runId,
+		child.index,
+		child.childId,
+		step?.description ?? child.agent,
+	);
 	const question: SupervisorQuestion = createSupervisorQuestion({
 		channelDir,
 		childDescription,
@@ -188,7 +222,12 @@ export function askRunningAsyncChild(input: {
 		throw error instanceof Error ? error : new Error(String(error));
 	}
 	return {
-		content: [{ type: "text", text: `Question ${question.id} queued for async run ${status.runId} child ${child.index}. The child's answer is delivered separately from the run result.` }],
+		content: [
+			{
+				type: "text",
+				text: `Question ${question.id} queued for async run ${status.runId} child ${child.index}. The child's answer is delivered separately from the run result.`,
+			},
+		],
 		details: {
 			questionId: question.id,
 			state: "pending",

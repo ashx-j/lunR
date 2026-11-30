@@ -13,7 +13,12 @@ import { runSharedChainExecution } from "./chain-run.ts";
 import { runComparePrompt } from "./compare-prompt.ts";
 import { getCurrentModel, shouldDelegatePrompt, waitForTurnStart, type PromptModelState } from "./extension-state.ts";
 import { diagnosticsFingerprint, notify, summarizePromptDiagnostics } from "./notifications.ts";
-import { buildPromptCommandDescription, expandCwdPath, loadPromptsWithModel, type PromptWithModel } from "./prompt-loader.ts";
+import {
+	buildPromptCommandDescription,
+	expandCwdPath,
+	loadPromptsWithModel,
+	type PromptWithModel,
+} from "./prompt-loader.ts";
 import { collapseBoomerangPrompt, runPromptLoop } from "./prompt-loop.ts";
 import { executePromptStep } from "./prompt-step.ts";
 
@@ -89,22 +94,15 @@ async function runPromptCommand(state: PromptModelState, name: string, args: str
 		}
 	}
 
-	const hasCompareLineup = prompt.workers !== undefined || prompt.reviewers !== undefined || prompt.finalApplier !== undefined;
+	const hasCompareLineup =
+		prompt.workers !== undefined || prompt.reviewers !== undefined || prompt.finalApplier !== undefined;
 	if (hasCompareLineup) {
-		await runComparePrompt(
-			pi,
-			name,
-			prompt,
-			argsWithoutSubagent,
-			ctx,
-			getCurrentModel(state, ctx),
-			{
-				cwd: runtimeCwd,
-				model: subagent.model,
-				subagentOverride: subagent.override,
-				fork: subagent.fork,
-			},
-		);
+		await runComparePrompt(pi, name, prompt, argsWithoutSubagent, ctx, getCurrentModel(state, ctx), {
+			cwd: runtimeCwd,
+			model: subagent.model,
+			subagentOverride: subagent.override,
+			fork: subagent.fork,
+		});
 		return;
 	}
 
@@ -144,7 +142,8 @@ async function runPromptCommand(state: PromptModelState, name: string, args: str
 		}
 
 		const cwdOverride = runtimeCwd ?? prompt.cwd;
-		await runSharedChainExecution(state,
+		await runSharedChainExecution(
+			state,
 			steps,
 			parseCommandArgs(cleanedArgs),
 			totalIterations,
@@ -168,32 +167,56 @@ async function runPromptCommand(state: PromptModelState, name: string, args: str
 
 	const loop = extractLoopCount(argsWithoutSubagent);
 	if (loop) {
-		await runPromptLoop(state, name, loop.args, loop.loopCount, loop.fresh, loop.converge, ctx, subagent.override, runtimeCwd, promptOverrides);
+		await runPromptLoop(
+			state,
+			name,
+			loop.args,
+			loop.loopCount,
+			loop.fresh,
+			loop.converge,
+			ctx,
+			subagent.override,
+			runtimeCwd,
+			promptOverrides,
+		);
 		return;
 	}
 
 	if (prompt.loop !== undefined) {
 		const flags = extractLoopFlags(argsWithoutSubagent);
-		await runPromptLoop(state, name, flags.args, prompt.loop, flags.fresh, flags.converge, ctx, subagent.override, runtimeCwd, promptOverrides);
+		await runPromptLoop(
+			state,
+			name,
+			flags.args,
+			prompt.loop,
+			flags.fresh,
+			flags.converge,
+			ctx,
+			subagent.override,
+			runtimeCwd,
+			promptOverrides,
+		);
 		return;
 	}
 
 	const effectivePrompt = {
 		...prompt,
-		...(runtimeCwd ? {
-			cwd: runtimeCwd,
-			...(prompt.deterministic ? { deterministic: { ...prompt.deterministic, cwd: runtimeCwd } } : {}),
-		} : {}),
+		...(runtimeCwd
+			? {
+					cwd: runtimeCwd,
+					...(prompt.deterministic ? { deterministic: { ...prompt.deterministic, cwd: runtimeCwd } } : {}),
+				}
+			: {}),
 		...promptOverrides,
 	};
 	const savedModel = getCurrentModel(state, ctx);
 	const savedThinking = pi.getThinkingLevel();
 	const isDelegatedPrompt = shouldDelegatePrompt(effectivePrompt, subagent.override);
-	const promptTurnRestore = !isDelegatedPrompt && prompt.restore
-		? { originalModel: savedModel, originalThinking: savedThinking }
-		: undefined;
+	const promptTurnRestore =
+		!isDelegatedPrompt && prompt.restore ? { originalModel: savedModel, originalThinking: savedThinking } : undefined;
 	const boomerangTargetId = effectivePrompt.boomerang ? ctx.sessionManager.getLeafId() : null;
-	const stepResult = await executePromptStep(state,
+	const stepResult = await executePromptStep(
+		state,
 		effectivePrompt,
 		parseCommandArgs(argsWithoutSubagent),
 		ctx,
@@ -247,7 +270,8 @@ export async function runChainCommand(state: PromptModelState, args: string, ctx
 		return;
 	}
 
-	await runSharedChainExecution(state,
+	await runSharedChainExecution(
+		state,
 		steps,
 		sharedArgs,
 		loop ? loop.loopCount : 1,

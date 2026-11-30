@@ -213,10 +213,12 @@ function sanitizeRecentTools(
 	if (!tools || tools.length === 0) return undefined;
 	const sanitized = tools.flatMap((entry) => {
 		if (typeof entry.tool !== "string" || entry.tool.trim().length === 0) return [];
-		return [{
-			tool: entry.tool,
-			args: typeof entry.args === "string" ? entry.args : String(entry.args ?? ""),
-		}];
+		return [
+			{
+				tool: entry.tool,
+				args: typeof entry.args === "string" ? entry.args : String(entry.args ?? ""),
+			},
+		];
 	});
 	return sanitized.length > 0 ? sanitized : undefined;
 }
@@ -240,11 +242,12 @@ function resolveProgressModel(
 }
 
 function toolCallNameFromSummary(summary: { text?: string; expandedText?: string }): string | undefined {
-	const text = typeof summary.expandedText === "string" && summary.expandedText.trim().length > 0
-		? summary.expandedText.trim()
-		: typeof summary.text === "string"
-			? summary.text.trim()
-			: "";
+	const text =
+		typeof summary.expandedText === "string" && summary.expandedText.trim().length > 0
+			? summary.expandedText.trim()
+			: typeof summary.text === "string"
+				? summary.text.trim()
+				: "";
 	if (!text) return undefined;
 	if (text.startsWith("$ ")) return "bash";
 	return text.match(/^[A-Za-z_][\w.-]*/)?.[0];
@@ -257,27 +260,28 @@ function buildDelegationMessages(
 	if (Array.isArray(result.messages) && result.messages.length > 0) return result.messages;
 	const toolCallParts = (result.toolCalls ?? []).flatMap((summary) => {
 		const name = toolCallNameFromSummary(summary);
-		return name ? [{ type: "toolCall", name, arguments: { summary: summary.expandedText ?? summary.text ?? "" } }] : [];
+		return name
+			? [{ type: "toolCall", name, arguments: { summary: summary.expandedText ?? summary.text ?? "" } }]
+			: [];
 	});
-	const text = typeof result.finalOutput === "string" && result.finalOutput.trim().length > 0
-		? result.finalOutput.trim()
-		: fallbackText;
-	const content = [
-		...toolCallParts,
-		...(text ? [{ type: "text", text }] : []),
-	];
+	const text =
+		typeof result.finalOutput === "string" && result.finalOutput.trim().length > 0
+			? result.finalOutput.trim()
+			: fallbackText;
+	const content = [...toolCallParts, ...(text ? [{ type: "text", text }] : [])];
 	if (content.length === 0) return [];
 	return [{ role: "assistant", content }];
 }
 
-export function toDelegationUpdate(requestId: string, update: PromptTemplateBridgeResult): PromptTemplateDelegationUpdate | undefined {
+export function toDelegationUpdate(
+	requestId: string,
+	update: PromptTemplateBridgeResult,
+): PromptTemplateDelegationUpdate | undefined {
 	const progress = update.details?.progress?.[0];
 	const taskProgress = update.details?.progress?.map((entry) => {
 		const lastOutput = entry.recentOutput?.[entry.recentOutput.length - 1];
 		const safeLastOutput =
-			typeof lastOutput === "string" && lastOutput.trim() && lastOutput !== "(running...)"
-				? lastOutput
-				: undefined;
+			typeof lastOutput === "string" && lastOutput.trim() && lastOutput !== "(running...)" ? lastOutput : undefined;
 		return {
 			index: entry.index,
 			agent: entry.agent ?? "delegate",
@@ -296,9 +300,7 @@ export function toDelegationUpdate(requestId: string, update: PromptTemplateBrid
 	if (!progress && (!taskProgress || taskProgress.length === 0)) return undefined;
 	const lastOutput = progress?.recentOutput?.[progress.recentOutput.length - 1];
 	const safeLastOutput =
-		typeof lastOutput === "string" && lastOutput.trim() && lastOutput !== "(running...)"
-			? lastOutput
-			: undefined;
+		typeof lastOutput === "string" && lastOutput.trim() && lastOutput !== "(running...)" ? lastOutput : undefined;
 	return {
 		requestId,
 		currentTool: progress?.currentTool,
@@ -338,7 +340,9 @@ export function toLegacyExecutionParams(request: PromptTemplateDelegationRequest
 	};
 }
 
-export function toSubagentDelegationExecutionParams(request: SubagentDelegationRequest): DelegatedSubagentExecutionParams {
+export function toSubagentDelegationExecutionParams(
+	request: SubagentDelegationRequest,
+): DelegatedSubagentExecutionParams {
 	return {
 		agent: request.agent,
 		task: request.task,
@@ -359,7 +363,10 @@ export function toSubagentDelegationExecutionParams(request: SubagentDelegationR
 	};
 }
 
-export function toSubagentDelegationUpdate(requestId: string, result: PromptTemplateBridgeResult): SubagentDelegationUpdate | undefined {
+export function toSubagentDelegationUpdate(
+	requestId: string,
+	result: PromptTemplateBridgeResult,
+): SubagentDelegationUpdate | undefined {
 	const legacy = toDelegationUpdate(requestId, result);
 	if (!legacy) return undefined;
 	return {
@@ -400,8 +407,9 @@ export function toSubagentDelegationResponse(
 ): SubagentDelegationResponse {
 	const child = result.details?.results?.[0];
 	const progress = child?.progressSummary ?? result.details?.progress?.[0];
-	const warnings = [child?.skillsWarning, child?.outputSaveError, child?.transcriptError]
-		.filter((warning): warning is string => typeof warning === "string" && warning.length > 0);
+	const warnings = [child?.skillsWarning, child?.outputSaveError, child?.transcriptError].filter(
+		(warning): warning is string => typeof warning === "string" && warning.length > 0,
+	);
 	const status = resolveSubagentDelegationStatus(result, aborted);
 	const fallbackError = status === "failed" ? firstTextContent(result.content) : undefined;
 	return {
@@ -417,7 +425,9 @@ export function toSubagentDelegationResponse(
 		...(child?.finalOutput ? { output: child.finalOutput } : {}),
 		...(child?.savedOutputPath ? { outputPath: child.savedOutputPath } : {}),
 		...(child?.sessionFile ? { sessionFile: child.sessionFile } : {}),
-		...(child?.acceptance ? { acceptance: { status: child.acceptance.status, explicit: child.acceptance.explicit } } : {}),
+		...(child?.acceptance
+			? { acceptance: { status: child.acceptance.status, explicit: child.acceptance.explicit } }
+			: {}),
 		...(typeof child?.usage?.turns === "number" ? { turns: child.usage.turns } : {}),
 		...(typeof progress?.toolCount === "number" ? { toolCount: progress.toolCount } : {}),
 		...(typeof progress?.durationMs === "number" ? { durationMs: progress.durationMs } : {}),

@@ -31,14 +31,10 @@ export function normalizeGoalSettings(value: unknown): GoalSettings | undefined 
 		: DEFAULT_GOAL_SETTINGS.toolVisibility;
 	if (!GOAL_TOOL_VISIBILITIES.includes(toolVisibility as GoalToolVisibility)) return undefined;
 
-	const experimentalValue = Object.hasOwn(value, "experimental")
-		? Reflect.get(value, "experimental")
-		: undefined;
+	const experimentalValue = Object.hasOwn(value, "experimental") ? Reflect.get(value, "experimental") : undefined;
 	if (
 		experimentalValue !== undefined &&
-		(typeof experimentalValue !== "object" ||
-			experimentalValue === null ||
-			Array.isArray(experimentalValue))
+		(typeof experimentalValue !== "object" || experimentalValue === null || Array.isArray(experimentalValue))
 	) {
 		return undefined;
 	}
@@ -54,9 +50,7 @@ export function normalizeGoalSettings(value: unknown): GoalSettings | undefined 
 	};
 }
 
-export function readGoalSettings(
-	settingsPath = join(getAgentDir(), GOAL_SETTINGS_FILE),
-): GoalSettingsLoadResult {
+export function readGoalSettings(settingsPath = join(getAgentDir(), GOAL_SETTINGS_FILE)): GoalSettingsLoadResult {
 	let contents: string;
 	try {
 		contents = readFileSync(settingsPath, "utf8");

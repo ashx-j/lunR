@@ -33,9 +33,11 @@ function omitExecutionModeActionAlias<T extends RequestParams>(params: T): T {
 }
 
 function hasLaunchFields(params: RequestParams): boolean {
-	return params.task !== undefined
-		|| (Array.isArray(params.tasks) && params.tasks.length > 0)
-		|| (Array.isArray(params.chain) && params.chain.length > 0);
+	return (
+		params.task !== undefined ||
+		(Array.isArray(params.tasks) && params.tasks.length > 0) ||
+		(Array.isArray(params.chain) && params.chain.length > 0)
+	);
 }
 
 function omitConflictingControlAction<T extends RequestParams>(params: T): T {

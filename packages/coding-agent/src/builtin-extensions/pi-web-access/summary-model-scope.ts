@@ -34,8 +34,8 @@ function readSettings(path: string): Record<string, unknown> {
 export function loadEnabledModelPatterns(ctx: SummaryModelScopeContext): string[] | null {
 	const globalSettings = readSettings(join(getAgentDir(), "settings.json"));
 	const projectSettings = ctx.isProjectTrusted()
-		// lunr: project settings live in <cwd>/.lunr, not .pi
-		? readSettings(join(ctx.cwd, ".lunr", "settings.json"))
+		? // lunr: project settings live in <cwd>/.lunr, not .pi
+			readSettings(join(ctx.cwd, ".lunr", "settings.json"))
 		: {};
 	const value = Object.hasOwn(projectSettings, "enabledModels")
 		? projectSettings.enabledModels
@@ -44,7 +44,7 @@ export function loadEnabledModelPatterns(ctx: SummaryModelScopeContext): string[
 	if (!Array.isArray(value)) throw new Error("enabledModels must be an array");
 	return value
 		.filter((item): item is string => typeof item === "string")
-		.map(item => item.trim())
+		.map((item) => item.trim())
 		.filter(Boolean);
 }
 

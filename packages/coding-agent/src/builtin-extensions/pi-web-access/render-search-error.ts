@@ -68,11 +68,10 @@ export function buildSearchErrorPlan(details: SearchErrorDetails | undefined | n
 
 	const headline = details.error ?? "Search cancelled.";
 	const queries = details.cancelledQueries ?? [];
-	const queryCount = typeof details.queryCount === "number" && details.queryCount > 0
-		? details.queryCount
-		: queries.length;
+	const queryCount =
+		typeof details.queryCount === "number" && details.queryCount > 0 ? details.queryCount : queries.length;
 	const done = queries.length;
-	const errored = queries.filter(q => q.error).length;
+	const errored = queries.filter((q) => q.error).length;
 
 	// Rich diagnostics only make sense when there is something to diagnose: a
 	// cancelled/curator result with partial data, OR a non-cancel error that carries
@@ -96,11 +95,12 @@ export function buildSearchErrorPlan(details: SearchErrorDetails | undefined | n
 			diag.push(`cancel reason   : ${details.cancelReason ?? "unknown"}`);
 		}
 		// Browser connection state — the most common stale cause (page never opened).
-		const browserLabel = details.browserConnected === undefined
-			? "unknown"
-			: details.browserConnected
-				? "connected"
-				: "never connected";
+		const browserLabel =
+			details.browserConnected === undefined
+				? "unknown"
+				: details.browserConnected
+					? "connected"
+					: "never connected";
 		diag.push(`browser         : ${browserLabel}`);
 		if (typeof details.lastHeartbeatAgeMs === "number" && Number.isFinite(details.lastHeartbeatAgeMs)) {
 			diag.push(`last heartbeat  : ${Math.round(details.lastHeartbeatAgeMs / 1000)}s ago`);
@@ -162,9 +162,7 @@ export function buildSearchErrorPlan(details: SearchErrorDetails | undefined | n
 
 	// --- expand hint ---
 	const hiddenLines = Math.max(0, expanded.length - (1 + collapsed.length)); // headline + preview shown when collapsed
-	const expandHint = hiddenLines > 0
-		? `... (${hiddenLines} more lines, ${expanded.length} total)`
-		: null;
+	const expandHint = hiddenLines > 0 ? `... (${hiddenLines} more lines, ${expanded.length} total)` : null;
 
 	return { expanded, collapsed, expandHint };
 }

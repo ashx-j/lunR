@@ -45,7 +45,8 @@ export const COLLECT_KEYS = allowedKeysOf(DynamicCollectSchema);
 
 const CHAIN_STEP_EXAMPLE = '{"task": "do X", "description": "Do X", "permissions": "read-only"}';
 const PARALLEL_TASK_EXAMPLE = '{"task": "do X", "description": "Do X", "permissions": "read-only"}';
-const DYNAMIC_TEMPLATE_EXAMPLE = '{"task": "Review {item.path}", "description": "Review {item.path}", "permissions": "read-only"}';
+const DYNAMIC_TEMPLATE_EXAMPLE =
+	'{"task": "Review {item.path}", "description": "Review {item.path}", "permissions": "read-only"}';
 const EXPAND_EXAMPLE = '{"from": {"output": "targets", "path": "/items"}, "maxItems": 4}';
 const EXPAND_FROM_EXAMPLE = '{"output": "targets", "path": "/items"}';
 const COLLECT_EXAMPLE = '{"as": "reviews"}';
@@ -67,20 +68,19 @@ function quoteList(keys: string[]): string {
 	return keys.map((key) => `"${key}"`).join(", ");
 }
 
-function disallowedMessage(
-	path: string,
-	keys: string[],
-	allowed: readonly string[],
-	example?: string,
-): string {
-	const subject = keys.length === 1
-		? `property "${keys[0]}" is not allowed`
-		: `properties ${quoteList(keys)} are not allowed`;
+function disallowedMessage(path: string, keys: string[], allowed: readonly string[], example?: string): string {
+	const subject =
+		keys.length === 1 ? `property "${keys[0]}" is not allowed` : `properties ${quoteList(keys)} are not allowed`;
 	const examplePart = example ? `\n\nExample: ${example}` : "";
 	return `subagent ${path}: ${subject}.\nAllowed properties: ${allowed.join(", ")}.${examplePart}`;
 }
 
-function expectObject(value: unknown, path: string, allowed: readonly string[], example?: string): asserts value is Record<string, unknown> {
+function expectObject(
+	value: unknown,
+	path: string,
+	allowed: readonly string[],
+	example?: string,
+): asserts value is Record<string, unknown> {
 	if (!isPlainObject(value)) {
 		const examplePart = example ? `\n\nExample: ${example}` : "";
 		throw new Error(
@@ -154,7 +154,13 @@ export function validateChainInput(args: unknown): void {
 
 		if (isPlainObject(parallel)) {
 			const templatePath = `${stepPath}.parallel (dynamic fanout template)`;
-			checkNoExtraKeys(parallel, templatePath, DynamicParallelTemplateSchema, DYNAMIC_TEMPLATE_KEYS, DYNAMIC_TEMPLATE_EXAMPLE);
+			checkNoExtraKeys(
+				parallel,
+				templatePath,
+				DynamicParallelTemplateSchema,
+				DYNAMIC_TEMPLATE_KEYS,
+				DYNAMIC_TEMPLATE_EXAMPLE,
+			);
 			return;
 		}
 

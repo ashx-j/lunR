@@ -53,7 +53,10 @@ export const DEFERRED_TOOL_GROUPS: readonly Group[] = [
 			{ name: "lsp_completions" },
 		],
 	},
-	{ name: "browser", tools: [{ name: "browser", blurb: "headless Chromium for JavaScript pages and site interaction" }] },
+	{
+		name: "browser",
+		tools: [{ name: "browser", blurb: "headless Chromium for JavaScript pages and site interaction" }],
+	},
 	{ name: "code_rewrite", tools: [{ name: "code_rewrite", blurb: "structural find and replace with AST patterns" }] },
 	{ name: "cron", tools: [{ name: "cron", blurb: "schedule and manage unattended prompts" }] },
 	{ name: "pr_watch", tools: [{ name: "pr_watch", blurb: "watch a GitHub pull request for reviews and checks" }] },
@@ -139,7 +142,9 @@ export default function toolLoader(pi: ExtensionAPI): void {
 			async execute(_toolCallId, params) {
 				const { tools, unknown } = resolve(groups, params.names);
 				if (!tools.length)
-					throw new Error(`Unknown names: ${unknown.join(", ") || "none given"}. Valid names: ${validNames.join(", ")}.`);
+					throw new Error(
+						`Unknown names: ${unknown.join(", ") || "none given"}. Valid names: ${validNames.join(", ")}.`,
+					);
 				const active = pi.getActiveTools();
 				const loaded = tools.filter((name) => !active.includes(name));
 				pi.setActiveTools([...active, ...loaded]);
@@ -148,7 +153,9 @@ export default function toolLoader(pi: ExtensionAPI): void {
 					...(loaded.length < tools.length
 						? [`Already loaded: ${tools.filter((name) => !loaded.includes(name)).join(", ")}.`]
 						: []),
-					...(unknown.length ? [`Unknown names: ${unknown.join(", ")}. Valid names: ${validNames.join(", ")}.`] : []),
+					...(unknown.length
+						? [`Unknown names: ${unknown.join(", ")}. Valid names: ${validNames.join(", ")}.`]
+						: []),
 				];
 				return { content: [{ type: "text" as const, text: lines.join("\n") }], details: undefined };
 			},

@@ -24,7 +24,9 @@ function normalizeRelPath(value: string): string {
 
 function ignoredRelPath(relPath: string): boolean {
 	const normalized = normalizeRelPath(relPath);
-	return IGNORED_CHANGE_PATHS.has(normalized) || IGNORED_CHANGE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
+	return (
+		IGNORED_CHANGE_PATHS.has(normalized) || IGNORED_CHANGE_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+	);
 }
 
 function hashFile(filePath: string): string {
@@ -45,7 +47,8 @@ function hashPath(root: string, relPath: string): unknown {
 		return { path: normalized, state: "symlink", target: fs.readlinkSync(fullPath) };
 	}
 	if (stat.isDirectory()) {
-		const entries = fs.readdirSync(fullPath)
+		const entries = fs
+			.readdirSync(fullPath)
 			.map((entry) => normalizeRelPath(path.posix.join(normalized, entry)))
 			.filter((entry) => !ignoredRelPath(entry))
 			.sort();
@@ -119,9 +122,12 @@ export function eventIndicatesRepoEdit(event: unknown): boolean {
 	if (!event || typeof event !== "object") return false;
 	const input = event as Record<string, unknown>;
 	if (input.type === "turn_end" || input.event === "turn_end") {
-		return [input.message, ...(Array.isArray(input.toolResults) ? input.toolResults : [])].some(messageIndicatesRepoEdit);
+		return [input.message, ...(Array.isArray(input.toolResults) ? input.toolResults : [])].some(
+			messageIndicatesRepoEdit,
+		);
 	}
-	if (input.type === "tool_result" || input.event === "tool_result") return messageIndicatesRepoEdit({ role: "toolResult", ...input });
+	if (input.type === "tool_result" || input.event === "tool_result")
+		return messageIndicatesRepoEdit({ role: "toolResult", ...input });
 	if (input.type !== "tool_result_end" && input.event !== "tool_result_end") return false;
 	return messageIndicatesRepoEdit(input.message);
 }

@@ -36,10 +36,12 @@ const REVIEWER_REQUIRED_EDIT_PATTERNS = [
 // The prohibition's object ends at punctuation or at a coordinating word
 // (but/and/then), so a follow-on clause like "but implement the fix" stays in
 // the text for write-intent testing instead of being swallowed as the object.
-const NO_EDIT_PROHIBITION_PATTERN = /\b(?:do not|don't|must not)\s+(?:implement|edit|modify|write(?:\s+to)?|touch|change)\b((?:(?!\b(?:but|and|then)\b)[^.;,:!?\n–—-])*)/gi;
+const NO_EDIT_PROHIBITION_PATTERN =
+	/\b(?:do not|don't|must not)\s+(?:implement|edit|modify|write(?:\s+to)?|touch|change)\b((?:(?!\b(?:but|and|then)\b)[^.;,:!?\n–—-])*)/gi;
 
 /** Objects of a no-edit prohibition that mean "the codebase in general" rather than a named scope. */
-const GENERIC_PROHIBITION_OBJECT = /^\s*(?:(?:any|all|the|these|those|your|our|existing|project|source|sources|repo|repository)[\s/,-]*)*(?:files?|code|codebase|sources?|anything|repo(?:sitory)?)?\s*$/i;
+const GENERIC_PROHIBITION_OBJECT =
+	/^\s*(?:(?:any|all|the|these|those|your|our|existing|project|source|sources|repo|repository)[\s/,-]*)*(?:files?|code|codebase|sources?|anything|repo(?:sitory)?)?\s*$/i;
 
 const SCOPED_NO_EDIT_CONSTRAINT_PATTERNS = [
 	/\bdo not edit files?\s+outside\b/i,
@@ -63,12 +65,10 @@ const READ_ONLY_DELIVERABLE_PATTERNS = [
 	/\b(?:return|provide|produce)\s+(?:text|markdown|answer|findings?|recommendations?)\s+only\b/i,
 ];
 
-const RESEARCH_TASK_PATTERNS = [
-	/\binvestigate\b/i,
-	/\bresearch\b/i,
-];
+const RESEARCH_TASK_PATTERNS = [/\binvestigate\b/i, /\bresearch\b/i];
 
-const FIX_OR_PATCH_IMPLEMENTATION_PATTERN = /\b(?:fix|patch)\s+(?:(?:it|this|that|them|each|any|all|these|those)\b|(?:(?:a|an|the|any|all)\s+)?(?:(?:failing|failed|broken|flaky|red|cold|start|current|existing|reported|approved|known|regression|unit|integration|e2e|source|typescript|type-?script|ts|type-?check|compiler)\s+)*(?:bug|defect|issues?|problems?|failures?|regressions?|tests?|errors?|items?|typos?|code|source|implementation|component|function|module|class|method|logic|file|files|readme|docs?|changelog|package\.json|config|manifest|extension|prompt|command|lint(?:ing)?|build|ci|type-?check|type\s+checking)\b)/i;
+const FIX_OR_PATCH_IMPLEMENTATION_PATTERN =
+	/\b(?:fix|patch)\s+(?:(?:it|this|that|them|each|any|all|these|those)\b|(?:(?:a|an|the|any|all)\s+)?(?:(?:failing|failed|broken|flaky|red|cold|start|current|existing|reported|approved|known|regression|unit|integration|e2e|source|typescript|type-?script|ts|type-?check|compiler)\s+)*(?:bug|defect|issues?|problems?|failures?|regressions?|tests?|errors?|items?|typos?|code|source|implementation|component|function|module|class|method|logic|file|files|readme|docs?|changelog|package\.json|config|manifest|extension|prompt|command|lint(?:ing)?|build|ci|type-?check|type\s+checking)\b)/i;
 
 const WORKER_IMPLEMENTATION_PATTERNS = [
 	/\b(?:implement|edit|modify|refactor|delete)\b/i,
@@ -94,7 +94,12 @@ function stripFrameworkInstructions(task: string): string {
 	return task
 		.split("\n")
 		.filter((line) => !/^\s*\[(?:Write to|Read from):/i.test(line))
-		.filter((line) => !/^\s*(?:Create and maintain progress at:|Update progress at:|\*\*Output:\*\*|Write your findings to(?: exactly this path)?:|Return the complete artifact in your final response\.|The runtime will persist it to exactly this path:|Do not call contact_supervisor merely because no write-capable tool is available\.|This path is authoritative for this run\.|Ignore any other output filename or output path mentioned elsewhere)/i.test(line))
+		.filter(
+			(line) =>
+				!/^\s*(?:Create and maintain progress at:|Update progress at:|\*\*Output:\*\*|Write your findings to(?: exactly this path)?:|Return the complete artifact in your final response\.|The runtime will persist it to exactly this path:|Do not call contact_supervisor merely because no write-capable tool is available\.|This path is authoritative for this run\.|Ignore any other output filename or output path mentioned elsewhere)/i.test(
+					line,
+				),
+		)
 		.join("\n");
 }
 
@@ -117,15 +122,19 @@ interface NoEditProhibitionAnalysis {
 }
 
 function analyzeNoEditProhibitions(taskText: string): NoEditProhibitionAnalysis {
-	let present = REVIEW_ONLY_PATTERNS.some((pattern) => pattern.test(taskText))
-		|| NO_TOOL_INTENT_PATTERNS.some((pattern) => pattern.test(taskText));
+	let present =
+		REVIEW_ONLY_PATTERNS.some((pattern) => pattern.test(taskText)) ||
+		NO_TOOL_INTENT_PATTERNS.some((pattern) => pattern.test(taskText));
 	let blanket = present;
 	let strippedText = stripPatterns(taskText, [...REVIEW_ONLY_PATTERNS, ...NO_TOOL_INTENT_PATTERNS]);
-	strippedText = strippedText.replace(new RegExp(NO_EDIT_PROHIBITION_PATTERN.source, NO_EDIT_PROHIBITION_PATTERN.flags), (_match, object: string) => {
-		present = true;
-		if (GENERIC_PROHIBITION_OBJECT.test(object)) blanket = true;
-		return " ";
-	});
+	strippedText = strippedText.replace(
+		new RegExp(NO_EDIT_PROHIBITION_PATTERN.source, NO_EDIT_PROHIBITION_PATTERN.flags),
+		(_match, object: string) => {
+			present = true;
+			if (GENERIC_PROHIBITION_OBJECT.test(object)) blanket = true;
+			return " ";
+		},
+	);
 	return { present, blanket, strippedText };
 }
 
@@ -134,9 +143,11 @@ function taskHasReadOnlyDeliverable(taskText: string): boolean {
 }
 
 function hasImplementationIntent(taskText: string): boolean {
-	return GENERAL_IMPLEMENTATION_PATTERNS.some((pattern) => pattern.test(taskText))
-		|| WORKER_IMPLEMENTATION_PATTERNS.some((pattern) => pattern.test(taskText))
-		|| REVIEWER_REQUIRED_EDIT_PATTERNS.some((pattern) => pattern.test(taskText));
+	return (
+		GENERAL_IMPLEMENTATION_PATTERNS.some((pattern) => pattern.test(taskText)) ||
+		WORKER_IMPLEMENTATION_PATTERNS.some((pattern) => pattern.test(taskText)) ||
+		REVIEWER_REQUIRED_EDIT_PATTERNS.some((pattern) => pattern.test(taskText))
+	);
 }
 
 export function classifyTaskMutationIntent(permissions: "full" | "read-only", task: string): TaskMutationIntent {

@@ -29,7 +29,10 @@ function configuredValue(config: unknown): boolean | undefined {
 	return enabled;
 }
 
-export function resolveWaitToolConfig(config?: WaitToolConfig, env: Record<string, string | undefined> = process.env): ResolvedWaitToolConfig {
+export function resolveWaitToolConfig(
+	config?: WaitToolConfig,
+	env: Record<string, string | undefined> = process.env,
+): ResolvedWaitToolConfig {
 	return {
 		enabled: environmentValue(env[WAIT_TOOL_ENABLED_ENV]) ?? configuredValue(config) ?? true,
 	};

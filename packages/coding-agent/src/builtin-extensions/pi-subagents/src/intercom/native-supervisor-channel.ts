@@ -15,10 +15,27 @@ import {
 	SUBAGENT_SUPERVISOR_CHANNEL_DIR_ENV,
 	SUBAGENT_SUPERVISOR_SESSION_ID_ENV,
 } from "../runs/shared/pi-args.ts";
-import { ASYNC_DIR, INTERCOM_DETACH_REQUEST_EVENT, POLL_INTERVAL_MS, SUBAGENT_CONTROL_EVENT, type IntercomEventBus, type SubagentState } from "../shared/types.ts";
+import {
+	ASYNC_DIR,
+	INTERCOM_DETACH_REQUEST_EVENT,
+	POLL_INTERVAL_MS,
+	SUBAGENT_CONTROL_EVENT,
+	type IntercomEventBus,
+	type SubagentState,
+} from "../shared/types.ts";
 import { writeAtomicJson } from "../shared/atomic-json.ts";
 import { askRunningAsyncChild, reconcileAsyncQuestion } from "./supervisor-ask.ts";
-import { CHILD_DESCRIPTION_ENV, SUPERVISOR_PROGRESS_TYPE, SUPERVISOR_PROTOCOL_VERSION, SUPERVISOR_REQUEST_TYPE, legacySupervisorBody, readCommunication, resolveCommunicationPeer, supervisorProtocolAvailable, type SubagentCommunication } from "./communication.ts";
+import {
+	CHILD_DESCRIPTION_ENV,
+	SUPERVISOR_PROGRESS_TYPE,
+	SUPERVISOR_PROTOCOL_VERSION,
+	SUPERVISOR_REQUEST_TYPE,
+	legacySupervisorBody,
+	readCommunication,
+	resolveCommunicationPeer,
+	supervisorProtocolAvailable,
+	type SubagentCommunication,
+} from "./communication.ts";
 import { renderCommunicationCall, renderCommunicationCard, renderCommunicationResult } from "../tui/communication.ts";
 import { stopRequestPath } from "../runs/background/control-channel.ts";
 import { readStatus } from "../shared/utils.ts";
@@ -128,32 +145,56 @@ const CHILD_CONTACT_DESCRIPTION = [
 	"Do not open a blocking need_decision while a parent question is already outstanding for this child.",
 ].join(" ");
 
-const ContactSupervisorParamsSchema = Type.Object({
-	reason: Type.Optional(Type.String({ enum: ["need_decision", "interview_request", "progress_update", "handoff"] })),
-	message: Type.Optional(Type.String()),
-	interview: Type.Optional(Type.Unsafe({ type: "object", additionalProperties: true })),
-	action: Type.Optional(Type.String({ enum: ["reply"] })),
-	replyTo: Type.Optional(Type.String()),
-}, { additionalProperties: false });
+const ContactSupervisorParamsSchema = Type.Object(
+	{
+		reason: Type.Optional(
+			Type.String({ enum: ["need_decision", "interview_request", "progress_update", "handoff"] }),
+		),
+		message: Type.Optional(Type.String()),
+		interview: Type.Optional(Type.Unsafe({ type: "object", additionalProperties: true })),
+		action: Type.Optional(Type.String({ enum: ["reply"] })),
+		replyTo: Type.Optional(Type.String()),
+	},
+	{ additionalProperties: false },
+);
 
-const IntercomParamsSchema = Type.Object({
-	action: Type.String({ enum: ["list", "send", "ask", "reply", "pending", "status"] }),
-	to: Type.Optional(Type.String()),
-	message: Type.Optional(Type.String()),
-	replyTo: Type.Optional(Type.String()),
-	id: Type.Optional(Type.String({ description: "Async run id for action='ask'." })),
-	index: Type.Optional(Type.Integer({ minimum: 0, description: "Zero-based child index for action='ask'. Select index or childId when more than one child is running." })),
-	childId: Type.Optional(Type.String({ description: "Private child identity for action='ask'." })),
-	reason: Type.Optional(Type.String({ description: "Concrete decision the child's answer will change. Required for action='ask'." })),
-}, { additionalProperties: false });
+const IntercomParamsSchema = Type.Object(
+	{
+		action: Type.String({ enum: ["list", "send", "ask", "reply", "pending", "status"] }),
+		to: Type.Optional(Type.String()),
+		message: Type.Optional(Type.String()),
+		replyTo: Type.Optional(Type.String()),
+		id: Type.Optional(Type.String({ description: "Async run id for action='ask'." })),
+		index: Type.Optional(
+			Type.Integer({
+				minimum: 0,
+				description:
+					"Zero-based child index for action='ask'. Select index or childId when more than one child is running.",
+			}),
+		),
+		childId: Type.Optional(Type.String({ description: "Private child identity for action='ask'." })),
+		reason: Type.Optional(
+			Type.String({ description: "Concrete decision the child's answer will change. Required for action='ask'." }),
+		),
+	},
+	{ additionalProperties: false },
+);
 
-const ParentSupervisorParamsSchema = Type.Object({
-	...IntercomParamsSchema.properties,
-	action: Type.String({ enum: ["list", "ask", "reply", "pending", "status"] }),
-}, { additionalProperties: false });
+const ParentSupervisorParamsSchema = Type.Object(
+	{
+		...IntercomParamsSchema.properties,
+		action: Type.String({ enum: ["list", "ask", "reply", "pending", "status"] }),
+	},
+	{ additionalProperties: false },
+);
 
 function safeSegment(value: string): string {
-	return value.trim().replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "unknown";
+	return (
+		value
+			.trim()
+			.replace(/[^A-Za-z0-9._-]+/g, "-")
+			.replace(/^-+|-+$/g, "") || "unknown"
+	);
 }
 
 export function ensureSupervisorChannelDir(channelDir: string): void {
@@ -175,23 +216,26 @@ function readTextEnv(name: string): string | undefined {
 	return value ? value : undefined;
 }
 
-function readChildMetadata(): {
-	description?: string;
-	channelDir: string;
-	runId: string;
-	agent: string;
-	childIndex: number;
-	orchestratorTarget?: string;
-	orchestratorSessionId?: string;
-	childTarget?: string;
-	supervisorSessionId?: string;
-} | undefined {
+function readChildMetadata():
+	| {
+			description?: string;
+			channelDir: string;
+			runId: string;
+			agent: string;
+			childIndex: number;
+			orchestratorTarget?: string;
+			orchestratorSessionId?: string;
+			childTarget?: string;
+			supervisorSessionId?: string;
+	  }
+	| undefined {
 	const channelDir = readTextEnv(SUBAGENT_SUPERVISOR_CHANNEL_DIR_ENV);
 	const runId = readTextEnv(SUBAGENT_RUN_ID_ENV);
 	const agent = readTextEnv(SUBAGENT_CHILD_AGENT_ENV);
 	const rawIndex = readTextEnv(SUBAGENT_CHILD_INDEX_ENV);
 	const orchestratorSessionId = readTextEnv(SUBAGENT_ORCHESTRATOR_SESSION_ID_ENV);
-	if (!channelDir || !runId || !agent || !orchestratorSessionId || rawIndex === undefined || !/^\d+$/.test(rawIndex)) return undefined;
+	if (!channelDir || !runId || !agent || !orchestratorSessionId || rawIndex === undefined || !/^\d+$/.test(rawIndex))
+		return undefined;
 	return {
 		channelDir,
 		runId,
@@ -227,7 +271,8 @@ function answerParentQuestion(params: ContactSupervisorParams): AgentToolResult<
 	const message = params.message?.trim();
 	if (!message) throw new Error("message is required for supervisor question replies.");
 	const question = readSupervisorQuestion(metadata.channelDir, replyTo);
-	if (question?.parentSessionId !== (metadata.supervisorSessionId ?? metadata.orchestratorSessionId)) throw new Error("Question belongs to a different supervisor session.");
+	if (question?.parentSessionId !== (metadata.supervisorSessionId ?? metadata.orchestratorSessionId))
+		throw new Error("Question belongs to a different supervisor session.");
 	const answered = answerSupervisorQuestion(metadata.channelDir, replyTo, message, owner);
 	return {
 		content: [{ type: "text", text: `Replied to parent question ${answered.id}. Continue the assigned task.` }],
@@ -277,12 +322,20 @@ function formatChildMessage(input: {
 
 // Takes a string because the legacy contact_supervisor schema types reason as a plain string enum.
 function communicationKind(reason?: string): SubagentCommunication["kind"] {
-	return reason === "progress_update" ? "progress" : reason === "handoff" ? "handoff" : reason === "interview_request" ? "interview" : "request";
+	return reason === "progress_update"
+		? "progress"
+		: reason === "handoff"
+			? "handoff"
+			: reason === "interview_request"
+				? "interview"
+				: "request";
 }
 
 function communicationBody(message: string, interview?: unknown, protocolVersion?: number): string {
 	const body = protocolVersion === SUPERVISOR_PROTOCOL_VERSION ? message : legacySupervisorBody(message);
-	return interview !== undefined && protocolVersion === SUPERVISOR_PROTOCOL_VERSION ? `${body}\n\n${JSON.stringify(interview, null, 2)}` : body;
+	return interview !== undefined && protocolVersion === SUPERVISOR_PROTOCOL_VERSION
+		? `${body}\n\n${JSON.stringify(interview, null, 2)}`
+		: body;
 }
 
 function requestCommunication(request: SupervisorRequest, state: SubagentState): SubagentCommunication {
@@ -297,12 +350,38 @@ function requestCommunication(request: SupervisorRequest, state: SubagentState):
 export function registerSupervisorRenderers(pi: ExtensionAPI, state: SubagentState): void {
 	for (const customType of [SUPERVISOR_REQUEST_TYPE, SUBAGENT_SUPERVISOR_ANSWER_TYPE]) {
 		pi.registerMessageRenderer(customType, (message, options, theme) => {
-			const details = message.details as { communication?: unknown; runId?: string; childIndex?: number; agent?: string; childId?: string; reason?: SupervisorReason } | undefined;
+			const details = message.details as
+				| {
+						communication?: unknown;
+						runId?: string;
+						childIndex?: number;
+						agent?: string;
+						childId?: string;
+						reason?: SupervisorReason;
+				  }
+				| undefined;
 			const communication = readCommunication(details?.communication) ?? {
 				direction: "from" as const,
-				peer: details?.runId ? resolveCommunicationPeer(state, details.runId, details.childIndex ?? 0, details.childId ?? details.agent) : "Subagent",
-				message: legacySupervisorBody(typeof message.content === "string" ? message.content : message.content.filter((part) => part.type === "text").map((part) => part.text).join("\n")),
-				kind: customType === SUBAGENT_SUPERVISOR_ANSWER_TYPE ? "answer" as const : communicationKind(details?.reason),
+				peer: details?.runId
+					? resolveCommunicationPeer(
+							state,
+							details.runId,
+							details.childIndex ?? 0,
+							details.childId ?? details.agent,
+						)
+					: "Subagent",
+				message: legacySupervisorBody(
+					typeof message.content === "string"
+						? message.content
+						: message.content
+								.filter((part) => part.type === "text")
+								.map((part) => part.text)
+								.join("\n"),
+				),
+				kind:
+					customType === SUBAGENT_SUPERVISOR_ANSWER_TYPE
+						? ("answer" as const)
+						: communicationKind(details?.reason),
 			};
 			return renderCommunicationCard(communication, options.expanded, theme);
 		});
@@ -351,13 +430,22 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 	});
 }
 
-async function waitForReply(channelDir: string, requestId: string, deadline: number, signal?: AbortSignal): Promise<SupervisorReply> {
+async function waitForReply(
+	channelDir: string,
+	requestId: string,
+	deadline: number,
+	signal?: AbortSignal,
+): Promise<SupervisorReply> {
 	const file = replyPath(channelDir, requestId);
 	while (Date.now() <= deadline) {
 		if (signal?.aborted) throw new Error("Supervisor request cancelled.");
 		if (fs.existsSync(file)) {
 			const parsed = JSON.parse(fs.readFileSync(file, "utf-8")) as Partial<SupervisorReply>;
-			if (parsed.type === "subagent.supervisor.reply" && parsed.requestId === requestId && typeof parsed.message === "string") {
+			if (
+				parsed.type === "subagent.supervisor.reply" &&
+				parsed.requestId === requestId &&
+				typeof parsed.message === "string"
+			) {
 				return parsed as SupervisorReply;
 			}
 		}
@@ -366,7 +454,10 @@ async function waitForReply(channelDir: string, requestId: string, deadline: num
 	throw new Error("Timed out waiting for supervisor reply.");
 }
 
-async function sendSupervisorRequest(params: ContactSupervisorParams, signal?: AbortSignal): Promise<AgentToolResult<Record<string, unknown>>> {
+async function sendSupervisorRequest(
+	params: ContactSupervisorParams,
+	signal?: AbortSignal,
+): Promise<AgentToolResult<Record<string, unknown>>> {
 	if (params.action === "reply" || params.replyTo?.trim()) {
 		return answerParentQuestion(params);
 	}
@@ -375,10 +466,15 @@ async function sendSupervisorRequest(params: ContactSupervisorParams, signal?: A
 	if (!params.reason) throw new Error("reason is required for supervisor contact.");
 	if (signal?.aborted) throw new Error("Supervisor request cancelled.");
 	const protocolVersion = supervisorProtocolAvailable() ? SUPERVISOR_PROTOCOL_VERSION : undefined;
-	if (params.reason === "handoff" && !protocolVersion) throw new Error("This supervisor uses the legacy protocol. Send actionable findings with progress_update instead.");
+	if (params.reason === "handoff" && !protocolVersion)
+		throw new Error(
+			"This supervisor uses the legacy protocol. Send actionable findings with progress_update instead.",
+		);
 	const expectsReply = params.reason === "need_decision" || params.reason === "interview_request";
 	if (expectsReply && hasOutstandingQuestionForChild(metadata.channelDir, metadata.childIndex, metadata.agent)) {
-		throw new Error("A parent question is already outstanding for this child. Answer it with action='reply' before opening a blocking supervisor request.");
+		throw new Error(
+			"A parent question is already outstanding for this child. Answer it with action='reply' before opening a blocking supervisor request.",
+		);
 	}
 	if (!params.message?.trim() && params.reason !== "interview_request") {
 		throw new Error("message is required for supervisor contact.");
@@ -388,8 +484,20 @@ async function sendSupervisorRequest(params: ContactSupervisorParams, signal?: A
 	const createdAt = Date.now();
 	const replyDeadline = createdAt + askTimeoutMs();
 	const expiresAt = expectsReply ? replyDeadline : undefined;
-	const message = protocolVersion ? params.message?.trim() || "Structured supervisor input requested." : formatChildMessage({ ...metadata, reason: params.reason, message: params.message, interview: params.interview });
-	const communication: SubagentCommunication = { direction: "to", peer: "Supervisor", kind: communicationKind(params.reason), message: communicationBody(message, params.interview, protocolVersion) };
+	const message = protocolVersion
+		? params.message?.trim() || "Structured supervisor input requested."
+		: formatChildMessage({
+				...metadata,
+				reason: params.reason,
+				message: params.message,
+				interview: params.interview,
+			});
+	const communication: SubagentCommunication = {
+		direction: "to",
+		peer: "Supervisor",
+		kind: communicationKind(params.reason),
+		message: communicationBody(message, params.interview, protocolVersion),
+	};
 	const request: SupervisorRequest = {
 		type: "subagent.supervisor.request",
 		...(protocolVersion ? { protocolVersion } : {}),
@@ -414,20 +522,39 @@ async function sendSupervisorRequest(params: ContactSupervisorParams, signal?: A
 	writeAtomicJson(requestPath(metadata.channelDir, requestId), request);
 	if (expectsReply) {
 		for (const question of outstandingQuestionsForChild(metadata.channelDir, metadata.childIndex, metadata.agent)) {
-			cancelSupervisorQuestion(metadata.channelDir, question.id, "child needs a supervisor decision; reply to its request first");
+			cancelSupervisorQuestion(
+				metadata.channelDir,
+				question.id,
+				"child needs a supervisor decision; reply to its request first",
+			);
 		}
 	}
 
 	if (!expectsReply) {
 		return {
-			content: [{ type: "text", text: params.reason === "handoff" ? "Dependency handoff queued. Continue independent work." : protocolVersion ? "Progress recorded for the UI only; the supervisor model will not receive it." : "Supervisor progress update queued." }],
+			content: [
+				{
+					type: "text",
+					text:
+						params.reason === "handoff"
+							? "Dependency handoff queued. Continue independent work."
+							: protocolVersion
+								? "Progress recorded for the UI only; the supervisor model will not receive it."
+								: "Supervisor progress update queued.",
+				},
+			],
 			details: { queued: true, requestId, reason: params.reason, communication },
 		};
 	}
 
 	try {
 		const reply = await waitForReply(metadata.channelDir, requestId, replyDeadline, signal);
-		const details: Record<string, unknown> = { requestId, reason: params.reason, communication, response: reply.message };
+		const details: Record<string, unknown> = {
+			requestId,
+			reason: params.reason,
+			communication,
+			response: reply.message,
+		};
 		if (params.reason === "interview_request") {
 			const structured = parseStructuredReply(reply.message);
 			if (structured.error) details.structuredReplyParseError = structured.error;
@@ -451,19 +578,39 @@ function hasTool(pi: ExtensionAPI, name: string): boolean {
 	}
 }
 
-export function registerNativeSupervisorClient(pi: ExtensionAPI, options: { includeIntercomFallback?: boolean } = {}): void {
+export function registerNativeSupervisorClient(
+	pi: ExtensionAPI,
+	options: { includeIntercomFallback?: boolean } = {},
+): void {
 	if (process.env.PI_SUBAGENT_COMMUNICATION_ENABLED === "0" || !readChildMetadata()) return;
 	const includeIntercomFallback = options.includeIntercomFallback !== false;
 	if (!hasTool(pi, "contact_supervisor")) {
 		const tool: ToolDefinition<typeof ContactSupervisorParamsSchema, Record<string, unknown>> = {
 			name: "contact_supervisor",
 			label: "Contact Supervisor",
-			description: `${CHILD_CONTACT_DESCRIPTION} ${supervisorProtocolAvailable()
-				? "handoff delivers actionable dependency findings or corrections without waiting: state what changes and consolidate evidence or reference one artifact. progress_update is UI-only and never reaches the supervisor model."
-				: "This legacy supervisor delivers progress_update to its model. Reserve it for actionable dependency findings or corrections."}`,
-			parameters: supervisorProtocolAvailable() ? ContactSupervisorParamsSchema : Type.Object({ ...ContactSupervisorParamsSchema.properties, reason: Type.Optional(Type.String({ enum: ["need_decision", "interview_request", "progress_update"] })) }, { additionalProperties: false }),
+			description: `${CHILD_CONTACT_DESCRIPTION} ${
+				supervisorProtocolAvailable()
+					? "handoff delivers actionable dependency findings or corrections without waiting: state what changes and consolidate evidence or reference one artifact. progress_update is UI-only and never reaches the supervisor model."
+					: "This legacy supervisor delivers progress_update to its model. Reserve it for actionable dependency findings or corrections."
+			}`,
+			parameters: supervisorProtocolAvailable()
+				? ContactSupervisorParamsSchema
+				: Type.Object(
+						{
+							...ContactSupervisorParamsSchema.properties,
+							reason: Type.Optional(
+								Type.String({ enum: ["need_decision", "interview_request", "progress_update"] }),
+							),
+						},
+						{ additionalProperties: false },
+					),
 			renderCall(args, theme, context) {
-				return renderCommunicationCall("contact_supervisor", args, theme, context, { direction: "to", peer: "Supervisor", kind: args.action === "reply" ? "reply" : communicationKind(args.reason), message: communicationBody(args.message ?? "", args.interview, SUPERVISOR_PROTOCOL_VERSION) });
+				return renderCommunicationCall("contact_supervisor", args, theme, context, {
+					direction: "to",
+					peer: "Supervisor",
+					kind: args.action === "reply" ? "reply" : communicationKind(args.reason),
+					message: communicationBody(args.message ?? "", args.interview, SUPERVISOR_PROTOCOL_VERSION),
+				});
 			},
 			renderResult(result, options, theme, context) {
 				return renderCommunicationResult(result.content, result.details, options.expanded, context.isError, theme);
@@ -478,21 +625,53 @@ export function registerNativeSupervisorClient(pi: ExtensionAPI, options: { incl
 		const tool: ToolDefinition<typeof IntercomParamsSchema, Record<string, unknown>> = {
 			name: "intercom",
 			label: "Intercom",
-			description: "Supervisor-only fallback; sibling discovery and sibling messaging are unavailable. Use contact_supervisor for decisions, replies, and dependency handoffs. list reports no sibling sessions; ask blocks for a supervisor decision; send is progress only.",
+			description:
+				"Supervisor-only fallback; sibling discovery and sibling messaging are unavailable. Use contact_supervisor for decisions, replies, and dependency handoffs. list reports no sibling sessions; ask blocks for a supervisor decision; send is progress only.",
 			parameters: IntercomParamsSchema,
 			renderCall(args, theme, context) {
-				return renderCommunicationCall("intercom", args, theme, context, args.message ? { direction: "to", peer: "Supervisor", kind: args.action === "ask" ? "request" : "progress", message: args.message } : undefined);
+				return renderCommunicationCall(
+					"intercom",
+					args,
+					theme,
+					context,
+					args.message
+						? {
+								direction: "to",
+								peer: "Supervisor",
+								kind: args.action === "ask" ? "request" : "progress",
+								message: args.message,
+							}
+						: undefined,
+				);
 			},
 			renderResult(result, options, theme, context) {
 				return renderCommunicationResult(result.content, result.details, options.expanded, context.isError, theme);
 			},
 			async execute(_id, params, signal) {
 				const action = (params as IntercomParams).action;
-				if (action === "status") return { content: [{ type: "text", text: "Native supervisor channel is active." }], details: { active: true } };
-				if (action === "list") return { content: [{ type: "text", text: "Supervisor session available through contact_supervisor." }], details: { sessions: [] } };
-				if (action === "send") return sendSupervisorRequest({ reason: "progress_update", message: (params as IntercomParams).message ?? "" }, signal);
-				if (action === "ask") return sendSupervisorRequest({ reason: "need_decision", message: (params as IntercomParams).message ?? "" }, signal);
-				throw new Error("Native child intercom supports status, list, send, and ask. Use parent intercom reply from the supervisor session.");
+				if (action === "status")
+					return {
+						content: [{ type: "text", text: "Native supervisor channel is active." }],
+						details: { active: true },
+					};
+				if (action === "list")
+					return {
+						content: [{ type: "text", text: "Supervisor session available through contact_supervisor." }],
+						details: { sessions: [] },
+					};
+				if (action === "send")
+					return sendSupervisorRequest(
+						{ reason: "progress_update", message: (params as IntercomParams).message ?? "" },
+						signal,
+					);
+				if (action === "ask")
+					return sendSupervisorRequest(
+						{ reason: "need_decision", message: (params as IntercomParams).message ?? "" },
+						signal,
+					);
+				throw new Error(
+					"Native child intercom supports status, list, send, and ask. Use parent intercom reply from the supervisor session.",
+				);
 			},
 		};
 		pi.registerTool(tool);
@@ -503,22 +682,42 @@ function parseRequestFile(file: string, channelDir: string): PendingSupervisorRe
 	try {
 		const parsed = JSON.parse(fs.readFileSync(file, "utf-8")) as Partial<SupervisorRequest>;
 		if (parsed.type !== "subagent.supervisor.request") return undefined;
-		if (parsed.supervisorSessionId !== undefined && (typeof parsed.supervisorSessionId !== "string" || !parsed.supervisorSessionId.trim())) return undefined;
+		if (
+			parsed.supervisorSessionId !== undefined &&
+			(typeof parsed.supervisorSessionId !== "string" || !parsed.supervisorSessionId.trim())
+		)
+			return undefined;
 		if (typeof parsed.id !== "string" || !parsed.id) return undefined;
-		if (parsed.reason !== "need_decision" && parsed.reason !== "interview_request" && parsed.reason !== "progress_update" && parsed.reason !== "handoff") return undefined;
-		if (parsed.protocolVersion !== undefined && parsed.protocolVersion !== SUPERVISOR_PROTOCOL_VERSION) return undefined;
-		if (parsed.protocolVersion === SUPERVISOR_PROTOCOL_VERSION && parsed.expectsReply !== (parsed.reason === "need_decision" || parsed.reason === "interview_request")) return undefined;
+		if (
+			parsed.reason !== "need_decision" &&
+			parsed.reason !== "interview_request" &&
+			parsed.reason !== "progress_update" &&
+			parsed.reason !== "handoff"
+		)
+			return undefined;
+		if (parsed.protocolVersion !== undefined && parsed.protocolVersion !== SUPERVISOR_PROTOCOL_VERSION)
+			return undefined;
+		if (
+			parsed.protocolVersion === SUPERVISOR_PROTOCOL_VERSION &&
+			parsed.expectsReply !== (parsed.reason === "need_decision" || parsed.reason === "interview_request")
+		)
+			return undefined;
 		if (parsed.reason === "handoff" && parsed.protocolVersion !== SUPERVISOR_PROTOCOL_VERSION) return undefined;
 		if (parsed.description !== undefined && typeof parsed.description !== "string") return undefined;
 		if (typeof parsed.message !== "string" || !parsed.message) return undefined;
-		if (typeof parsed.runId !== "string" || typeof parsed.agent !== "string" || typeof parsed.childIndex !== "number") return undefined;
-		return { ...parsed as SupervisorRequest, channelDir, requestFile: file };
+		if (typeof parsed.runId !== "string" || typeof parsed.agent !== "string" || typeof parsed.childIndex !== "number")
+			return undefined;
+		return { ...(parsed as SupervisorRequest), channelDir, requestFile: file };
 	} catch {
 		return undefined;
 	}
 }
 
-export function hasPendingBlockingSupervisorRequest(runId: string, sessionId?: string | null, now = Date.now()): boolean {
+export function hasPendingBlockingSupervisorRequest(
+	runId: string,
+	sessionId?: string | null,
+	now = Date.now(),
+): boolean {
 	if (!runId) return false;
 	for (const { channelDir, file } of listRequestFiles()) {
 		const request = parseRequestFile(file, channelDir);
@@ -552,7 +751,8 @@ function listRequestFiles(): Array<{ channelDir: string; file: string }> {
 			continue;
 		}
 		for (const requestEntry of requestEntries) {
-			if (requestEntry.isFile() && requestEntry.name.endsWith(".json")) files.push({ channelDir, file: path.join(requestsDir, requestEntry.name) });
+			if (requestEntry.isFile() && requestEntry.name.endsWith(".json"))
+				files.push({ channelDir, file: path.join(requestsDir, requestEntry.name) });
 		}
 	}
 	return files;
@@ -634,7 +834,10 @@ function cleanupStaleEmptySupervisorChannels(nowMs = Date.now()): number {
 	return removed;
 }
 
-function currentContextSessionId(state: Pick<SubagentState, "currentSessionId">, ctx: ExtensionContext): string | undefined {
+function currentContextSessionId(
+	state: Pick<SubagentState, "currentSessionId">,
+	ctx: ExtensionContext,
+): string | undefined {
 	try {
 		const sessionId = ctx.sessionManager.getSessionId();
 		if (sessionId) return sessionId;
@@ -644,7 +847,10 @@ function currentContextSessionId(state: Pick<SubagentState, "currentSessionId">,
 	return state.currentSessionId ?? undefined;
 }
 
-function currentSupervisorSessionId(state: Pick<SubagentState, "currentSessionId">, ctx: ExtensionContext): string | undefined {
+function currentSupervisorSessionId(
+	state: Pick<SubagentState, "currentSessionId">,
+	ctx: ExtensionContext,
+): string | undefined {
 	try {
 		return ctx.sessionManager.getSessionFile?.() ?? currentContextSessionId(state, ctx);
 	} catch {
@@ -652,11 +858,18 @@ function currentSupervisorSessionId(state: Pick<SubagentState, "currentSessionId
 	}
 }
 
-function requestMatchesContext(request: SupervisorRequest, state: Pick<SubagentState, "currentSessionId">, ctx: ExtensionContext): boolean {
-	const currentSessionId = request.supervisorSessionId !== undefined
-		? currentSupervisorSessionId(state, ctx)
-		: currentContextSessionId(state, ctx);
-	return Boolean(currentSessionId && (request.supervisorSessionId ?? request.orchestratorSessionId) === currentSessionId);
+function requestMatchesContext(
+	request: SupervisorRequest,
+	state: Pick<SubagentState, "currentSessionId">,
+	ctx: ExtensionContext,
+): boolean {
+	const currentSessionId =
+		request.supervisorSessionId !== undefined
+			? currentSupervisorSessionId(state, ctx)
+			: currentContextSessionId(state, ctx);
+	return Boolean(
+		currentSessionId && (request.supervisorSessionId ?? request.orchestratorSessionId) === currentSessionId,
+	);
 }
 
 function removeRequestFile(file: string): void {
@@ -678,21 +891,43 @@ function requestExpiresAt(request: SupervisorRequest, now: number): number {
 function requestRunState(request: SupervisorRequest, state: SubagentState): "active" | "inactive" | "stopped" {
 	if (state.foregroundControls.has(request.runId)) return "active";
 	const foregroundRun = state.foregroundRuns?.get(request.runId);
-	const foregroundChild = foregroundRun?.children.find((child) => child.index === request.childIndex && child.agent === request.agent)
-		?? foregroundRun?.children[request.childIndex];
-	if (foregroundChild) return foregroundChild.status === "stopped" ? "stopped" : foregroundChild.status === "detached" ? "active" : "inactive";
+	const foregroundChild =
+		foregroundRun?.children.find((child) => child.index === request.childIndex && child.agent === request.agent) ??
+		foregroundRun?.children[request.childIndex];
+	if (foregroundChild)
+		return foregroundChild.status === "stopped"
+			? "stopped"
+			: foregroundChild.status === "detached"
+				? "active"
+				: "inactive";
 
 	const job = state.asyncJobs.get(request.runId) ?? state.fleetJobs?.get(request.runId);
 	const asyncDir = job?.asyncDir ?? path.join(ASYNC_DIR, safeSegment(request.runId));
 	const status = readStatus(asyncDir);
 	const runStatus = status?.state ?? job?.status;
 	const stepStatus = (status?.steps ?? job?.steps)?.[request.childIndex]?.status;
-	if (fs.existsSync(stopRequestPath(asyncDir)) || runStatus === "stopped" || job?.status === "stopped" || status?.stopped || stepStatus === "stopped") return "stopped";
-	if (["complete", "failed", "paused"].includes(runStatus ?? "") || ["complete", "completed", "failed", "paused"].includes(stepStatus ?? "")) return "inactive";
+	if (
+		fs.existsSync(stopRequestPath(asyncDir)) ||
+		runStatus === "stopped" ||
+		job?.status === "stopped" ||
+		status?.stopped ||
+		stepStatus === "stopped"
+	)
+		return "stopped";
+	if (
+		["complete", "failed", "paused"].includes(runStatus ?? "") ||
+		["complete", "completed", "failed", "paused"].includes(stepStatus ?? "")
+	)
+		return "inactive";
 	return "active";
 }
 
-function requestLifecycle(request: PendingSupervisorRequest, state: SubagentState, ctx: ExtensionContext | undefined, now: number): SupervisorRequestLifecycle {
+function requestLifecycle(
+	request: PendingSupervisorRequest,
+	state: SubagentState,
+	ctx: ExtensionContext | undefined,
+	now: number,
+): SupervisorRequestLifecycle {
 	if (ctx && !requestMatchesContext(request, state, ctx)) return "wrong-session";
 	if (!fs.existsSync(request.requestFile)) return "missing";
 	if (request.expectsReply && fs.existsSync(replyPath(request.channelDir, request.id))) return "resolved";
@@ -703,10 +938,15 @@ function requestLifecycle(request: PendingSupervisorRequest, state: SubagentStat
 }
 
 function cleanupRequestLifecycle(request: PendingSupervisorRequest, lifecycle: SupervisorRequestLifecycle): void {
-	if (lifecycle === "resolved" || lifecycle === "expired" || lifecycle === "inactive") removeRequestFile(request.requestFile);
+	if (lifecycle === "resolved" || lifecycle === "expired" || lifecycle === "inactive")
+		removeRequestFile(request.requestFile);
 }
 
-function refreshPendingRequests(pending: Map<string, PendingSupervisorRequest>, state: SubagentState, ctx: ExtensionContext | undefined): void {
+function refreshPendingRequests(
+	pending: Map<string, PendingSupervisorRequest>,
+	state: SubagentState,
+	ctx: ExtensionContext | undefined,
+): void {
 	const now = Date.now();
 	for (const request of pending.values()) {
 		const lifecycle = requestLifecycle(request, state, ctx, now);
@@ -717,15 +957,21 @@ function refreshPendingRequests(pending: Map<string, PendingSupervisorRequest>, 
 }
 
 function formatPendingLine(request: PendingSupervisorRequest): string {
-	const replyHint = request.expectsReply ? ` Reply: ${NATIVE_SUPERVISOR_TOOL_NAME}({ action: "reply", replyTo: "${request.id}", message: "..." })` : "";
+	const replyHint = request.expectsReply
+		? ` Reply: ${NATIVE_SUPERVISOR_TOOL_NAME}({ action: "reply", replyTo: "${request.id}", message: "..." })`
+		: "";
 	return `- ${request.id}: ${request.agent} [${request.runId}#${request.childIndex}] ${request.reason}.${replyHint}`;
 }
 
 function requestVisibleText(request: PendingSupervisorRequest, communication: SubagentCommunication): string {
 	const lines = [`From: ${communication.peer}`, "", communication.message];
-	if (request.reason === "interview_request") lines.push("", "Reply with JSON matching the requested interview shape.");
+	if (request.reason === "interview_request")
+		lines.push("", "Reply with JSON matching the requested interview shape.");
 	if (request.expectsReply) {
-		lines.push("", `Reply with: ${NATIVE_SUPERVISOR_TOOL_NAME}({ action: "reply", replyTo: "${request.id}", message: "..." })`);
+		lines.push(
+			"",
+			`Reply with: ${NATIVE_SUPERVISOR_TOOL_NAME}({ action: "reply", replyTo: "${request.id}", message: "..." })`,
+		);
 	}
 	return lines.join("\n");
 }
@@ -742,7 +988,10 @@ function writeReply(request: PendingSupervisorRequest, message: string): void {
 	removeRequestFile(request.requestFile);
 }
 
-function resolvePendingRequest(pending: Map<string, PendingSupervisorRequest>, params: IntercomParams): PendingSupervisorRequest {
+function resolvePendingRequest(
+	pending: Map<string, PendingSupervisorRequest>,
+	params: IntercomParams,
+): PendingSupervisorRequest {
 	if (params.replyTo) {
 		const request = pending.get(params.replyTo);
 		if (!request) throw new Error(`No pending supervisor request found for replyTo '${params.replyTo}'.`);
@@ -751,13 +1000,15 @@ function resolvePendingRequest(pending: Map<string, PendingSupervisorRequest>, p
 	const requests = [...pending.values()].filter((request) => request.expectsReply);
 	if (params.to) {
 		const normalizedTo = params.to.toLowerCase();
-		const matches = requests.filter((request) =>
-			request.id.toLowerCase().startsWith(normalizedTo)
-			|| request.agent.toLowerCase() === normalizedTo
-			|| request.childTarget?.toLowerCase() === normalizedTo,
+		const matches = requests.filter(
+			(request) =>
+				request.id.toLowerCase().startsWith(normalizedTo) ||
+				request.agent.toLowerCase() === normalizedTo ||
+				request.childTarget?.toLowerCase() === normalizedTo,
 		);
 		if (matches.length === 1) return matches[0]!;
-		if (matches.length > 1) throw new Error(`Multiple pending supervisor requests match '${params.to}'. Use replyTo.`);
+		if (matches.length > 1)
+			throw new Error(`Multiple pending supervisor requests match '${params.to}'. Use replyTo.`);
 	}
 	if (requests.length === 1) return requests[0]!;
 	if (requests.length === 0) throw new Error("No pending supervisor requests need a reply.");
@@ -775,7 +1026,11 @@ function publicPendingRequests(pending: Map<string, PendingSupervisorRequest>): 
 	}));
 }
 
-function buildParentIntercomTool(pending: Map<string, PendingSupervisorRequest>, state: SubagentState, name = "intercom"): ToolDefinition<typeof ParentSupervisorParamsSchema, Record<string, unknown>> {
+function buildParentIntercomTool(
+	pending: Map<string, PendingSupervisorRequest>,
+	state: SubagentState,
+	name = "intercom",
+): ToolDefinition<typeof ParentSupervisorParamsSchema, Record<string, unknown>> {
 	return {
 		name,
 		label: name === "intercom" ? "Intercom" : "Subagent Supervisor",
@@ -783,8 +1038,20 @@ function buildParentIntercomTool(pending: Map<string, PendingSupervisorRequest>,
 		parameters: ParentSupervisorParamsSchema,
 		renderCall(args, theme, context) {
 			const request = args.action === "reply" && args.replyTo !== undefined ? pending.get(args.replyTo) : undefined;
-			const peer = request ? requestCommunication(request, state).peer : args.id ? resolveCommunicationPeer(state, args.id, args.index ?? 0, args.childId) : "Subagent";
-			return renderCommunicationCall(name, args, theme, context, args.message ? { direction: "to", peer, message: args.message, kind: args.action === "ask" ? "question" : "reply" } : undefined);
+			const peer = request
+				? requestCommunication(request, state).peer
+				: args.id
+					? resolveCommunicationPeer(state, args.id, args.index ?? 0, args.childId)
+					: "Subagent";
+			return renderCommunicationCall(
+				name,
+				args,
+				theme,
+				context,
+				args.message
+					? { direction: "to", peer, message: args.message, kind: args.action === "ask" ? "question" : "reply" }
+					: undefined,
+			);
 		},
 		renderResult(result, options, theme, context) {
 			return renderCommunicationResult(result.content, result.details, options.expanded, context.isError, theme);
@@ -793,21 +1060,49 @@ function buildParentIntercomTool(pending: Map<string, PendingSupervisorRequest>,
 			refreshPendingRequests(pending, state, state.lastUiContext ?? undefined);
 			const input = params as IntercomParams;
 			if (input.action === "status") {
-				return { content: [{ type: "text", text: `Native supervisor channel active. Pending replies: ${pending.size}.` }], details: { active: true, pending: pending.size, root: SUPERVISOR_CHANNEL_ROOT } };
+				return {
+					content: [{ type: "text", text: `Native supervisor channel active. Pending replies: ${pending.size}.` }],
+					details: { active: true, pending: pending.size, root: SUPERVISOR_CHANNEL_ROOT },
+				};
 			}
 			if (input.action === "pending" || input.action === "list") {
 				const lines = [...pending.values()].filter((request) => request.expectsReply).map(formatPendingLine);
-				return { content: [{ type: "text", text: lines.length ? lines.join("\n") : "No pending supervisor requests." }], details: { pending: publicPendingRequests(pending) } };
+				return {
+					content: [{ type: "text", text: lines.length ? lines.join("\n") : "No pending supervisor requests." }],
+					details: { pending: publicPendingRequests(pending) },
+				};
 			}
 			if (input.action === "reply") {
 				const request = resolvePendingRequest(pending, input);
 				writeReply(request, input.message ?? "");
 				pending.delete(request.id);
-				return { content: [{ type: "text", text: `Replied to ${requestCommunication(request, state).peer}.` }], details: { replyTo: request.id, runId: request.runId, agent: request.agent, communication: { ...requestCommunication(request, state), direction: "to", kind: "reply", message: input.message } } };
+				return {
+					content: [{ type: "text", text: `Replied to ${requestCommunication(request, state).peer}.` }],
+					details: {
+						replyTo: request.id,
+						runId: request.runId,
+						agent: request.agent,
+						communication: {
+							...requestCommunication(request, state),
+							direction: "to",
+							kind: "reply",
+							message: input.message,
+						},
+					},
+				};
 			}
 			if (input.action === "ask") {
 				if (!subagentCommunicationEnabled(process.cwd(), getAgentDir())) {
-					return { content: [{ type: "text", text: "Subagent communication is off in /settings. Wait for the child to complete instead of asking it." }], isError: true, details: { disabled: true } };
+					return {
+						content: [
+							{
+								type: "text",
+								text: "Subagent communication is off in /settings. Wait for the child to complete instead of asking it.",
+							},
+						],
+						isError: true,
+						details: { disabled: true },
+					};
 				}
 				return askRunningAsyncChild({
 					params: {
@@ -822,21 +1117,32 @@ function buildParentIntercomTool(pending: Map<string, PendingSupervisorRequest>,
 				});
 			}
 			if (input.action === "send") {
-				throw new Error("Native pi-subagents intercom does not support free-form send. Use action='ask' for a running async child or action='reply' for a pending child request.");
+				throw new Error(
+					"Native pi-subagents intercom does not support free-form send. Use action='ask' for a running async child or action='reply' for a pending child request.",
+				);
 			}
 			throw new Error(`Unsupported intercom action: ${input.action}`);
 		},
 	};
 }
 
-function questionMatchesParentContext(question: SupervisorQuestion, state: SubagentState, ctx: ExtensionContext): boolean {
+function questionMatchesParentContext(
+	question: SupervisorQuestion,
+	state: SubagentState,
+	ctx: ExtensionContext,
+): boolean {
 	const sessionId = currentSupervisorSessionId(state, ctx);
 	if (!sessionId || question.parentSessionId !== sessionId) return false;
 	if ((state.sessionGeneration ?? 0) !== question.parentGeneration) return false;
 	return true;
 }
 
-function notifyQuestionTerminal(pi: ExtensionAPI, question: SupervisorQuestion, channelDir: string, state: SubagentState): void {
+function notifyQuestionTerminal(
+	pi: ExtensionAPI,
+	question: SupervisorQuestion,
+	channelDir: string,
+	state: SubagentState,
+): void {
 	if (!supervisorQuestionIsTerminal(question) || question.notifiedAt) return;
 	(pi as { events?: IntercomEventBus }).events?.emit(SUBAGENT_QUESTION_EVENT, {
 		questionId: question.id,
@@ -846,23 +1152,33 @@ function notifyQuestionTerminal(pi: ExtensionAPI, question: SupervisorQuestion, 
 	if (isQuestionWaitActive(question.id)) return;
 	if (!claimQuestionNotification(channelDir, question.id)) return;
 	const outcome = supervisorQuestionPublicState(question);
-	const communication: SubagentCommunication = { direction: "from", peer: question.childDescription ?? resolveCommunicationPeer(state, question.runId, question.childIndex, question.childId), message: question.answer ?? question.cancelReason ?? outcome, kind: "answer" };
-	pi.sendMessage({
-		customType: SUBAGENT_SUPERVISOR_ANSWER_TYPE,
-		content: formatSupervisorQuestionAnswer(question),
-		display: outcome === "answered",
-		details: {
-			questionId: question.id,
-			state: outcome,
-			communication,
-			runId: question.runId,
-			childIndex: question.childIndex,
-			childId: question.childId,
-			reason: question.reason,
-			answered: outcome === "answered",
-			delivered: Boolean(question.deliveredAt),
+	const communication: SubagentCommunication = {
+		direction: "from",
+		peer:
+			question.childDescription ??
+			resolveCommunicationPeer(state, question.runId, question.childIndex, question.childId),
+		message: question.answer ?? question.cancelReason ?? outcome,
+		kind: "answer",
+	};
+	pi.sendMessage(
+		{
+			customType: SUBAGENT_SUPERVISOR_ANSWER_TYPE,
+			content: formatSupervisorQuestionAnswer(question),
+			display: outcome === "answered",
+			details: {
+				questionId: question.id,
+				state: outcome,
+				communication,
+				runId: question.runId,
+				childIndex: question.childIndex,
+				childId: question.childId,
+				reason: question.reason,
+				answered: outcome === "answered",
+				delivered: Boolean(question.deliveredAt),
+			},
 		},
-	}, { triggerTurn: outcome === "answered" });
+		{ triggerTurn: outcome === "answered" },
+	);
 }
 
 function pollSupervisorQuestions(pi: ExtensionAPI, state: SubagentState, ctx: ExtensionContext): void {
@@ -875,7 +1191,10 @@ function pollSupervisorQuestions(pi: ExtensionAPI, state: SubagentState, ctx: Ex
 	}
 }
 
-export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentState): {
+export function createNativeSupervisorChannel(
+	pi: ExtensionAPI,
+	state: SubagentState,
+): {
 	start: () => void;
 	dispose: () => void;
 	pending: Map<string, PendingSupervisorRequest>;
@@ -889,7 +1208,8 @@ export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentS
 	let lastStaleCleanupAt = 0;
 
 	const registerParentTools = (): void => {
-		if (!hasTool(pi, NATIVE_SUPERVISOR_TOOL_NAME)) pi.registerTool(buildParentIntercomTool(pending, state, NATIVE_SUPERVISOR_TOOL_NAME));
+		if (!hasTool(pi, NATIVE_SUPERVISOR_TOOL_NAME))
+			pi.registerTool(buildParentIntercomTool(pending, state, NATIVE_SUPERVISOR_TOOL_NAME));
 		if (!hasTool(pi, "intercom")) pi.registerTool(buildParentIntercomTool(pending, state));
 	};
 
@@ -957,12 +1277,15 @@ export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentS
 			if (request.reason === "progress_update" && request.protocolVersion === SUPERVISOR_PROTOCOL_VERSION) {
 				pi.appendEntry(SUPERVISOR_PROGRESS_TYPE, details);
 			} else {
-				pi.sendMessage({
-					customType: SUPERVISOR_REQUEST_TYPE,
-					content: requestVisibleText(request, communication),
-					display: true,
-					details,
-				}, { triggerTurn: request.expectsReply || request.reason === "handoff" });
+				pi.sendMessage(
+					{
+						customType: SUPERVISOR_REQUEST_TYPE,
+						content: requestVisibleText(request, communication),
+						display: true,
+						details,
+					},
+					{ triggerTurn: request.expectsReply || request.reason === "handoff" },
+				);
 			}
 			deliveredRequests.add(request.id);
 			seenFiles.add(file);
@@ -993,9 +1316,14 @@ export function createNativeSupervisorChannel(pi: ExtensionAPI, state: SubagentS
 			if (poller) return;
 			registerParentTools();
 			for (const entry of state.lastUiContext?.sessionManager.getBranch?.() ?? []) {
-				const data = entry.type === "custom_message" && entry.customType === SUPERVISOR_REQUEST_TYPE ? entry.details
-					: entry.type === "custom" && entry.customType === SUPERVISOR_PROGRESS_TYPE ? entry.data : undefined;
-				if (data && typeof data === "object" && "id" in data && typeof data.id === "string") deliveredRequests.add(data.id);
+				const data =
+					entry.type === "custom_message" && entry.customType === SUPERVISOR_REQUEST_TYPE
+						? entry.details
+						: entry.type === "custom" && entry.customType === SUPERVISOR_PROGRESS_TYPE
+							? entry.data
+							: undefined;
+				if (data && typeof data === "object" && "id" in data && typeof data.id === "string")
+					deliveredRequests.add(data.id);
 			}
 			poll();
 			poller = setInterval(poll, CHANNEL_POLL_MS);
@@ -1019,8 +1347,10 @@ export function isPendingQuestionForCurrentChild(questionId: string): boolean {
 	const metadata = readChildMetadata();
 	const owner = readChildQuestionOwner(metadata);
 	if (!metadata || !owner) return false;
-	return pendingSupervisorQuestionsForDelivery(metadata.channelDir, owner).some((question) =>
-		question.id === questionId && question.parentSessionId === (metadata.supervisorSessionId ?? metadata.orchestratorSessionId),
+	return pendingSupervisorQuestionsForDelivery(metadata.channelDir, owner).some(
+		(question) =>
+			question.id === questionId &&
+			question.parentSessionId === (metadata.supervisorSessionId ?? metadata.orchestratorSessionId),
 	);
 }
 
