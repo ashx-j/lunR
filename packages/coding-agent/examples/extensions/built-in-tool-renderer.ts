@@ -157,6 +157,8 @@ export default function (pi: ExtensionAPI) {
 		label: "edit",
 		description: originalEdit.description,
 		parameters: originalEdit.parameters,
+		// Folds the flat oldText/newText form into edits before execute sees it.
+		prepareArguments: originalEdit.prepareArguments,
 		renderShell: "self",
 
 		async execute(toolCallId, params, signal, onUpdate) {

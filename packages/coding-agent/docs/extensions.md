@@ -1912,7 +1912,7 @@ async execute(toolCallId, params) {
 
 **Argument preparation:** `prepareArguments(args)` is optional. If defined, it runs before schema validation and before `execute()`. Use it to mimic an older accepted input shape when lunR resumes an older session whose stored tool call arguments no longer match the current schema. Return the object you want validated against `parameters`. Keep the public schema strict. Do not add deprecated compatibility fields to `parameters` just to keep old resumed sessions working.
 
-Example: an older session may contain an `edit` tool call with top-level `oldText` and `newText`, while the current schema only accepts `edits: [{ oldText, newText }]`.
+Example: an older session may contain a call to your own `edit` tool with top-level `oldText` and `newText`, while your current schema only accepts `edits: [{ oldText, newText }]`.
 
 ```typescript
 pi.registerTool({
@@ -1975,6 +1975,8 @@ lunr --no-builtin-tools -e ./my-extension.ts
 See [examples/extensions/tool-override.ts](../examples/extensions/tool-override.ts) for a complete example that overrides `read` with logging and access control.
 
 **Rendering:** Built-in renderer inheritance is resolved per slot. Execution override and rendering override are independent. If your override omits `renderCall`, the built-in `renderCall` is used. If your override omits `renderResult`, the built-in `renderResult` is used. If your override omits both, the built-in renderer is used automatically (syntax highlighting, diffs, etc.). This lets you wrap built-in tools for logging or access control without reimplementing the UI.
+
+An override of `edit` that reuses the built-in `parameters` must also pass the built-in `prepareArguments`. It folds the flat `oldText`/`newText` form into `edits`, and without it a flat call reaches `execute` with no `edits`.
 
 **Your implementation must match the exact result shape**, including the `details` type. The UI and session logic depend on these shapes for rendering and state tracking.
 

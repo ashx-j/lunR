@@ -1,4 +1,5 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { validateToolArguments } from "@earendil-works/pi-ai";
 import { constants } from "fs";
 import { access as fsAccess, readFile as fsReadFile, writeFile as fsWriteFile } from "fs/promises";
 import { type Static, Type } from "typebox";
@@ -17,33 +18,24 @@ import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { resolveToCwd } from "./path-utils.ts";
 import { wrapToolDefinition } from "./tool-definition-wrapper.ts";
 
-const replaceEditSchema = Type.Object(
-	{
-		oldText: Type.String({
-			description:
-				"Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call.",
-		}),
-		newText: Type.String({ description: "Replacement text for this targeted edit." }),
-	},
-	{},
-);
+// The tool description carries the matching rules, so the properties stay short: each one costs
+// first-request tokens on every session.
+const replaceEditSchema = Type.Object({ oldText: Type.String(), newText: Type.String() });
 
 const editSchema = Type.Object(
 	{
 		path: Type.String({ description: "Path to the file to edit (relative or absolute)" }),
-		edits: Type.Array(replaceEditSchema, {
-			description:
-				"One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead.",
-		}),
+		oldText: Type.Optional(Type.String({ description: "Exact text to replace (one replacement)" })),
+		newText: Type.Optional(Type.String({ description: "Replacement for oldText" })),
+		edits: Type.Optional(
+			Type.Array(replaceEditSchema, { description: "Several replacements, each matched against the original file" }),
+		),
 	},
 	{},
 );
 
-export type EditToolInput = Static<typeof editSchema>;
-type LegacyEditToolInput = EditToolInput & {
-	oldText?: unknown;
-	newText?: unknown;
-};
+/** Edit arguments after `prepareEditArguments` folds the flat oldText/newText form into `edits`. */
+export type EditToolInput = { path: string; edits: Edit[] };
 
 export interface EditToolDetails {
 	/** Display-oriented diff of the changes made */
@@ -78,15 +70,26 @@ export interface EditToolOptions {
 	operations?: EditOperations;
 }
 
-function prepareEditArguments(input: unknown): EditToolInput {
-	if (!input || typeof input !== "object") {
-		return input as EditToolInput;
-	}
+const FLAT_FORM_HINT =
+	'For one replacement, send top-level strings: {"path": "...", "oldText": "...", "newText": "..."}';
 
+function invalidEditArguments(problem: string, args: unknown): Error {
+	return new Error(
+		`Validation failed for tool "edit":\n  - ${problem}\n\nReceived arguments:\n${JSON.stringify(args, null, 2)}\n\n${FLAT_FORM_HINT}`,
+	);
+}
+
+/**
+ * Folds the flat form (top-level oldText/newText) into `edits`. Any other call is returned as it came,
+ * so the agent loop's validation, its coercions and extra fields reach hooks exactly as before. This
+ * runs that validation once first only to add the flat form to its error, which the model reads.
+ */
+function prepareEditArguments(input: unknown): Static<typeof editSchema> {
+	// Untyped model input: the validator below checks it.
 	const args = input as Record<string, unknown>;
 
 	// Some models (Opus 4.6, GLM-5.1) send edits as a JSON string instead of an array
-	if (typeof args.edits === "string") {
+	if (args && typeof args === "object" && typeof args.edits === "string") {
 		try {
 			const parsed = JSON.parse(args.edits);
 			if (Array.isArray(parsed)) args.edits = parsed;
@@ -95,18 +98,29 @@ function prepareEditArguments(input: unknown): EditToolInput {
 		}
 	}
 
-	const legacy = args as LegacyEditToolInput;
-	if (typeof legacy.oldText !== "string" || typeof legacy.newText !== "string") {
-		return args as EditToolInput;
+	let valid: Static<typeof editSchema>;
+	try {
+		valid = validateToolArguments(
+			{ name: "edit", description: "", parameters: editSchema },
+			{ type: "toolCall", id: "", name: "edit", arguments: args },
+		);
+	} catch (error) {
+		throw new Error(`${error instanceof Error ? error.message : String(error)}\n\n${FLAT_FORM_HINT}`);
 	}
 
-	const edits = Array.isArray(legacy.edits) ? [...legacy.edits] : [];
-	edits.push({ oldText: legacy.oldText, newText: legacy.newText });
-	const { oldText: _oldText, newText: _newText, ...rest } = legacy;
-	return { ...rest, edits } as EditToolInput;
+	const { oldText, newText, edits, ...rest } = valid;
+	if (oldText === undefined && newText === undefined) {
+		if (edits === undefined) throw invalidEditArguments("send oldText and newText, or edits", args);
+		return args as Static<typeof editSchema>;
+	}
+	if (edits !== undefined) throw invalidEditArguments("send oldText and newText, or edits, not both", args);
+	if (oldText === undefined || newText === undefined) {
+		throw invalidEditArguments("send oldText and newText together", args);
+	}
+	return { ...rest, edits: [{ oldText, newText }] };
 }
 
-function validateEditInput(input: EditToolInput): { path: string; edits: Edit[] } {
+function validateEditInput(input: Static<typeof editSchema>): EditToolInput {
 	if (!Array.isArray(input.edits) || input.edits.length === 0) {
 		throw new Error("Edit tool input is invalid. edits must contain at least one replacement.");
 	}
@@ -122,7 +136,7 @@ export function createEditToolDefinition(
 		name: "edit",
 		label: "edit",
 		description:
-			"Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.",
+			"Edit a single file using exact text replacement. Pass either oldText and newText for one replacement, or edits[] for several replacements in the same file, not both. Every oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit. Do not include large unchanged regions just to connect distant changes.",
 		promptSnippet:
 			"Make precise file edits with exact text replacement, including multiple disjoint edits in one call",
 		promptGuidelines: [
@@ -133,7 +147,7 @@ export function createEditToolDefinition(
 		],
 		parameters: editSchema,
 		prepareArguments: prepareEditArguments,
-		async execute(_toolCallId, input: EditToolInput, signal?: AbortSignal, _onUpdate?, _ctx?) {
+		async execute(_toolCallId, input, signal?: AbortSignal, _onUpdate?, _ctx?) {
 			const { path, edits } = validateEditInput(input);
 			const absolutePath = resolveToCwd(path, cwd);
 
