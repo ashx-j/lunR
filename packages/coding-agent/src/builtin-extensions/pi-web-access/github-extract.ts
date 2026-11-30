@@ -522,7 +522,7 @@ function buildTree(rootPath: string): string {
 				continue;
 			}
 
-			let stat;
+			let stat: ReturnType<typeof statSync>;
 			try {
 				stat = statSync(safePath);
 			} catch {
@@ -593,7 +593,7 @@ function readReadme(localPath: string): string | null {
 		if (existsSync(readmePath)) {
 			try {
 				const content = readFileSync(readmePath, "utf-8");
-				return content.length > 8192 ? content.slice(0, 8192) + "\n\n[README truncated at 8K chars]" : content;
+				return content.length > 8192 ? `${content.slice(0, 8192)}\n\n[README truncated at 8K chars]` : content;
 			} catch {
 				// Unreadable README: try the next name.
 			}

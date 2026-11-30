@@ -67,12 +67,14 @@ export interface UiResourceCsp {
 	baseUriDomains?: string[];
 }
 
+// biome-ignore-start lint/complexity/noBannedTypes: the MCP Apps spec marks a requested permission with an empty object.
 export interface UiResourcePermissions {
 	camera?: {};
 	microphone?: {};
 	geolocation?: {};
 	clipboardWrite?: {};
 }
+// biome-ignore-end lint/complexity/noBannedTypes: the MCP Apps spec marks a requested permission with an empty object.
 
 export interface UiToolInfo {
 	id?: string | number;

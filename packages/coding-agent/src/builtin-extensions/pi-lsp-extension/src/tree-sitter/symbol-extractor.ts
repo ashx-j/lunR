@@ -182,7 +182,7 @@ function extractFromNode(node: Node, mappings: SymbolMapping[], languageId: stri
 }
 
 /** Extract the name of a symbol from a node */
-function extractName(node: Node, mapping: SymbolMapping, languageId: string): string | null {
+function extractName(node: Node, mapping: SymbolMapping, _languageId: string): string | null {
 	// Try the "name" field first (works for most declarations)
 	const nameNode = node.childForFieldName(mapping.nameField ?? "name");
 	if (nameNode) return nameNode.text;

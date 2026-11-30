@@ -735,7 +735,7 @@ export async function executeCall(
 	if (!serverName && !toolMeta && prefixMode !== "none") {
 		const candidates = Object.keys(state.config.mcpServers)
 			.map((name) => ({ name, prefix: getServerPrefix(name, prefixMode) }))
-			.filter((c) => c.prefix && toolName.startsWith(c.prefix + "_"))
+			.filter((c) => c.prefix && toolName.startsWith(`${c.prefix}_`))
 			.sort((a, b) => b.prefix.length - a.prefix.length);
 
 		for (const { name: configuredServer } of candidates) {

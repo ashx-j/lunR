@@ -100,10 +100,10 @@ export function truncateAtWord(text: string, target: number): string {
 	const lastSpace = truncated.lastIndexOf(" ");
 
 	if (lastSpace > target * 0.6) {
-		return truncated.slice(0, lastSpace) + "...";
+		return `${truncated.slice(0, lastSpace)}...`;
 	}
 
-	return truncated + "...";
+	return `${truncated}...`;
 }
 
 export function normalizeDirectToolInputSchema(schema: unknown): Record<string, unknown> {
@@ -111,7 +111,7 @@ export function normalizeDirectToolInputSchema(schema: unknown): Record<string, 
 		schema && typeof schema === "object" && !Array.isArray(schema)
 			? (schema as Record<string, unknown>)
 			: { type: "object", properties: {} };
-	const { $schema, additionalProperties, ...normalized } = inputSchema;
+	const { $schema: _schema, additionalProperties: _additionalProperties, ...normalized } = inputSchema;
 	return normalized;
 }
 
@@ -121,6 +121,7 @@ export function formatAuthRequiredMessage(
 	defaultMessage: string,
 ): string {
 	const template = config.settings?.authRequiredMessage;
+	// biome-ignore lint/suspicious/noTemplateCurlyInString: "${server}" is the literal placeholder users write in authRequiredMessage.
 	return template ? template.replaceAll("${server}", serverName) : defaultMessage;
 }
 

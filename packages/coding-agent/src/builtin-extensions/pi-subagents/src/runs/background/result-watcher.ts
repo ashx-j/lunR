@@ -285,7 +285,9 @@ export function createResultWatcher(
 			fsApi
 				.readdirSync(resultsDir)
 				.filter((f) => f.endsWith(".json"))
-				.forEach((file) => state.resultFileCoalescer.schedule(file, 0));
+				.forEach((file) => {
+					state.resultFileCoalescer.schedule(file, 0);
+				});
 		} catch (error) {
 			if (isNotFoundError(error)) return;
 			report(`Failed to scan subagent result directory '${resultsDir}':`, error);

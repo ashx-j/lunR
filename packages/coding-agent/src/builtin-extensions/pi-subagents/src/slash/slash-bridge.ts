@@ -32,6 +32,7 @@ export interface SlashSubagentUpdate {
 }
 
 interface EventBus {
+	// biome-ignore lint/suspicious/noConfusingVoidType: event buses may return an unsubscribe function or nothing.
 	on(event: string, handler: (data: unknown) => void): (() => void) | void;
 	emit(event: string, data: unknown): void;
 }

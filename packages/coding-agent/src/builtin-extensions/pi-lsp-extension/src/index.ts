@@ -120,7 +120,7 @@ function loadProjectConfig(dir: string): ProjectLspConfig | null {
 
 function createServiceProxy<T extends object>(getTarget: () => T | null, label: string): T {
 	return new Proxy({} as T, {
-		get(_target, prop, receiver) {
+		get(_target, prop, _receiver) {
 			const service = getTarget();
 			if (!service) {
 				throw new Error(`${label} is not initialized`);
@@ -270,7 +270,7 @@ export default function lspExtension(pi: ExtensionAPI) {
 	});
 
 	const applyProjectConfigToManager = (
-		manager: { setServerConfig: Function; setLombokJar: Function },
+		manager: Parameters<NonNullable<LspRuntimeBindOptions["configureManager"]>>[0],
 		config: ProjectLspConfig | null,
 	) => {
 		if (!config) return;
@@ -472,7 +472,9 @@ export default function lspExtension(pi: ExtensionAPI) {
 			let timer: ReturnType<typeof setTimeout> | undefined;
 			const result = await Promise.race([
 				settled,
-				new Promise<"pending">((resolve) => (timer = setTimeout(resolve, DIAGNOSTIC_WAIT_CAP_MS, "pending"))),
+				new Promise<"pending">((resolve) => {
+					timer = setTimeout(resolve, DIAGNOSTIC_WAIT_CAP_MS, "pending");
+				}),
 			]);
 			clearTimeout(timer);
 			if (host.getGeneration() !== generation) return;

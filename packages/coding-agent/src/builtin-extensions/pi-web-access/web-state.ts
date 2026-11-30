@@ -114,12 +114,12 @@ export function updateWidget(state: WebAccessState, ctx: ExtensionContext): void
 	const theme = ctx.ui.theme;
 	const entries = state.webSession.activity.getEntries();
 	const lines: string[] = [];
-	lines.push(theme.fg("accent", "─── Web Search Activity " + "─".repeat(36)));
+	lines.push(theme.fg("accent", `─── Web Search Activity ${"─".repeat(36)}`));
 
 	if (entries.length === 0) {
 		lines.push(theme.fg("muted", "  No activity yet"));
 	} else {
-		for (const entry of entries) lines.push("  " + formatEntryLine(entry, theme));
+		for (const entry of entries) lines.push(`  ${formatEntryLine(entry, theme)}`);
 	}
 
 	lines.push(theme.fg("accent", "─".repeat(60)));
@@ -520,7 +520,7 @@ export function buildSearchReturn(state: WebAccessState, opts: SearchReturnOptio
 			}
 			if (error) output += `Error: ${error}\n\n`;
 			else if (results.length === 0) output += "No results found.\n\n";
-			else output += formatSearchSummary(results, answer) + "\n\n";
+			else output += `${formatSearchSummary(results, answer)}\n\n`;
 		}
 	}
 

@@ -30,6 +30,7 @@ export const PROMPT_TEMPLATE_SUBAGENT_UPDATE_EVENT = SUBAGENT_DELEGATION_UPDATE_
 export const PROMPT_TEMPLATE_SUBAGENT_CANCEL_EVENT = SUBAGENT_DELEGATION_CANCEL_EVENT;
 
 export interface PromptTemplateBridgeEvents {
+	// biome-ignore lint/suspicious/noConfusingVoidType: event buses may return an unsubscribe function or nothing.
 	on(event: string, handler: (data: unknown) => void): (() => void) | void;
 	emit(event: string, data: unknown): void;
 }

@@ -137,7 +137,7 @@ export function registerFetchContentTool(state: WebAccessState) {
 				const fullLength = result.content.length;
 				const truncated = fullLength > MAX_INLINE_CONTENT;
 				let output = truncated
-					? result.content.slice(0, MAX_INLINE_CONTENT) + "\n\n[Content truncated...]"
+					? `${result.content.slice(0, MAX_INLINE_CONTENT)}\n\n[Content truncated...]`
 					: result.content;
 
 				if (truncated) {
@@ -379,7 +379,7 @@ export function registerGetSearchContentTool(state: WebAccessState) {
 			let target = "";
 			if (query) target = `query="${query}"`;
 			else if (queryIndex !== undefined) target = `queryIndex=${queryIndex}`;
-			else if (url) target = url.length > 30 ? url.slice(0, 27) + "..." : url;
+			else if (url) target = url.length > 30 ? `${url.slice(0, 27)}...` : url;
 			else if (urlIndex !== undefined) target = `urlIndex=${urlIndex}`;
 			return new Text(
 				theme.fg("toolTitle", theme.bold("get_content ")) + theme.fg("accent", target || responseId.slice(0, 8)),
@@ -423,8 +423,8 @@ export function registerGetSearchContentTool(state: WebAccessState) {
 			}
 
 			const textContent = result.content.find((c) => c.type === "text")?.text || "";
-			const preview = textContent.length > 500 ? textContent.slice(0, 500) + "..." : textContent;
-			return new Text(statusLine + "\n" + theme.fg("dim", preview), 0, 0);
+			const preview = textContent.length > 500 ? `${textContent.slice(0, 500)}...` : textContent;
+			return new Text(`${statusLine}\n${theme.fg("dim", preview)}`, 0, 0);
 		},
 	});
 }

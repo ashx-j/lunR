@@ -61,7 +61,7 @@ export function createCodeRewriteTool(
 			const isDryRun = dry_run !== false; // default true
 
 			// Compile the pattern
-			let compiled;
+			let compiled: Awaited<ReturnType<typeof compilePattern>>;
 			try {
 				compiled = await compilePattern(patternStr, language, treeSitter);
 			} catch (e) {
@@ -74,8 +74,7 @@ export function createCodeRewriteTool(
 			// Validate that replacement references only known metavars
 			const knownVars = new Set(compiled.metavars);
 			const refRe = /\$\$\$([A-Z_][A-Z0-9_]*)|\$([A-Z_][A-Z0-9_]*)/g;
-			let refMatch;
-			while ((refMatch = refRe.exec(replacement)) !== null) {
+			for (let refMatch = refRe.exec(replacement); refMatch !== null; refMatch = refRe.exec(replacement)) {
 				const name = refMatch[1] ?? refMatch[2];
 				if (!knownVars.has(name)) {
 					return {
@@ -175,8 +174,8 @@ export function createCodeRewriteTool(
 
 			for (const c of result.changes) {
 				const relPath = relative(rootDir, c.file);
-				const beforeShort = c.before.length > 80 ? c.before.slice(0, 80) + "..." : c.before;
-				const afterShort = c.after.length > 80 ? c.after.slice(0, 80) + "..." : c.after;
+				const beforeShort = c.before.length > 80 ? `${c.before.slice(0, 80)}...` : c.before;
+				const afterShort = c.after.length > 80 ? `${c.after.slice(0, 80)}...` : c.after;
 				lines.push(`${relPath}:${c.line} — ${beforeShort} → ${afterShort}`);
 			}
 

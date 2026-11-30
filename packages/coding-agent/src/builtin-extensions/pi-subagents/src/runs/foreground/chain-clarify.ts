@@ -303,9 +303,9 @@ export class ChainClarifyComponent implements Component {
 		const padLeft = Math.floor(padLen / 2);
 		const padRight = padLen - padLeft;
 		return (
-			this.theme.fg("border", "╭" + "─".repeat(padLeft)) +
+			this.theme.fg("border", `╭${"─".repeat(padLeft)}`) +
 			this.theme.fg("accent", text) +
-			this.theme.fg("border", "─".repeat(padRight) + "╮")
+			this.theme.fg("border", `${"─".repeat(padRight)}╮`)
 		);
 	}
 
@@ -316,9 +316,9 @@ export class ChainClarifyComponent implements Component {
 		const padLeft = Math.floor(padLen / 2);
 		const padRight = padLen - padLeft;
 		return (
-			this.theme.fg("border", "╰" + "─".repeat(padLeft)) +
+			this.theme.fg("border", `╰${"─".repeat(padLeft)}`) +
 			this.theme.fg("dim", text) +
-			this.theme.fg("border", "─".repeat(padRight) + "╯")
+			this.theme.fg("border", `${"─".repeat(padRight)}╯`)
 		);
 	}
 
@@ -350,7 +350,7 @@ export class ChainClarifyComponent implements Component {
 		const fieldName = this.editMode === "template" ? "task" : this.editMode;
 		const rawAgentName = this.agentConfigs[this.editingStep!]?.name ?? "unknown";
 		const maxAgentLen = innerW - 30; // Reserve space for " Editing X (Step/Task N: ) "
-		const agentName = rawAgentName.length > maxAgentLen ? rawAgentName.slice(0, maxAgentLen - 1) + "…" : rawAgentName;
+		const agentName = rawAgentName.length > maxAgentLen ? `${rawAgentName.slice(0, maxAgentLen - 1)}…` : rawAgentName;
 		// Use mode-appropriate terminology
 		const stepLabel =
 			this.mode === "single"
@@ -489,7 +489,9 @@ export class ChainClarifyComponent implements Component {
 			const current = this.getEffectiveBehavior(this.selectedStep).skills;
 			this.skillSelectedNames.clear();
 			if (current !== false && current.length > 0) {
-				current.forEach((skillName) => this.skillSelectedNames.add(skillName));
+				current.forEach((skillName) => {
+					this.skillSelectedNames.add(skillName);
+				});
 			}
 			this.tui.requestRender();
 			return;
@@ -1113,7 +1115,7 @@ export class ChainClarifyComponent implements Component {
 		const behavior = this.getEffectiveBehavior(0);
 
 		const stepLabel = config.name;
-		lines.push(this.row(` ${th.fg("accent", "▶ " + stepLabel)}`));
+		lines.push(this.row(` ${th.fg("accent", `▶ ${stepLabel}`)}`));
 
 		const template = (this.templates[0] ?? "").split("\n")[0] ?? "";
 		const taskLabel = th.fg("dim", "task: ");
@@ -1158,7 +1160,7 @@ export class ChainClarifyComponent implements Component {
 			const prefix = isSelected ? "▶ " : "  ";
 			const taskPrefix = `Task ${i + 1}: `;
 			const maxNameLen = innerW - 4 - prefix.length - taskPrefix.length;
-			const agentName = config.name.length > maxNameLen ? config.name.slice(0, maxNameLen - 1) + "…" : config.name;
+			const agentName = config.name.length > maxNameLen ? `${config.name.slice(0, maxNameLen - 1)}…` : config.name;
 			const taskLabel = `${taskPrefix}${agentName}`;
 			lines.push(this.row(` ${th.fg(color, prefix + taskLabel)}`));
 
@@ -1218,7 +1220,7 @@ export class ChainClarifyComponent implements Component {
 			const prefix = isSelected ? "▶ " : "  ";
 			const stepPrefix = `Step ${i + 1}: `;
 			const maxNameLen = innerW - 4 - prefix.length - stepPrefix.length;
-			const agentName = config.name.length > maxNameLen ? config.name.slice(0, maxNameLen - 1) + "…" : config.name;
+			const agentName = config.name.length > maxNameLen ? `${config.name.slice(0, maxNameLen - 1)}…` : config.name;
 			const stepLabel = `${stepPrefix}${agentName}`;
 			lines.push(this.row(` ${th.fg(color, prefix + stepLabel)}`));
 

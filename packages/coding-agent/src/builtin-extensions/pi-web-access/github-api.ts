@@ -81,7 +81,7 @@ async function fetchTreeViaApi(owner: string, repo: string, ref: string): Promis
 				}
 				const truncated = paths.length > MAX_TREE_ENTRIES;
 				const display = paths.slice(0, MAX_TREE_ENTRIES).join("\n");
-				resolve(truncated ? display + `\n... (${paths.length} total entries)` : display);
+				resolve(truncated ? `${display}\n... (${paths.length} total entries)` : display);
 			},
 		);
 	});
@@ -102,7 +102,7 @@ async function fetchReadmeViaApi(owner: string, repo: string, ref: string): Prom
 				}
 				try {
 					const decoded = Buffer.from(stdout.trim(), "base64").toString("utf-8");
-					resolve(decoded.length > 8192 ? decoded.slice(0, 8192) + "\n\n[README truncated at 8K chars]" : decoded);
+					resolve(decoded.length > 8192 ? `${decoded.slice(0, 8192)}\n\n[README truncated at 8K chars]` : decoded);
 				} catch {
 					resolve(null);
 				}

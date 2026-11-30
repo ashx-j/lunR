@@ -253,7 +253,7 @@ function writeHideThinkingBlock(hide: boolean): {
 			createdFresh = true;
 		}
 		cfg.hideThinkingBlock = hide;
-		writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n", "utf8");
+		writeFileSync(p, `${JSON.stringify(cfg, null, 2)}\n`, "utf8");
 		return { ok: true, createdFresh };
 	} catch {
 		return { ok: false, createdFresh: false };

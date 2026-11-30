@@ -333,7 +333,7 @@ function expandTopLevelTaskCounts(tasks: TaskParam[]): { tasks?: TaskParam[]; er
 		if (rawCount !== undefined && (typeof rawCount !== "number" || !Number.isInteger(rawCount) || rawCount < 1)) {
 			return { error: `tasks[${taskIndex}].count must be an integer >= 1` };
 		}
-		const { count, ...concreteTask } = task;
+		const { count: _count, ...concreteTask } = task;
 		for (let repeat = 0; repeat < (rawCount ?? 1); repeat++) {
 			expanded.push({ ...concreteTask });
 		}
@@ -356,7 +356,7 @@ function expandChainParallelCounts(chain: ChainStep[]): { chain?: ChainStep[]; e
 			if (rawCount !== undefined && (typeof rawCount !== "number" || !Number.isInteger(rawCount) || rawCount < 1)) {
 				return { error: `chain[${stepIndex}].parallel[${taskIndex}].count must be an integer >= 1` };
 			}
-			const { count, ...concreteTask } = task;
+			const { count: _count, ...concreteTask } = task;
 			for (let repeat = 0; repeat < (rawCount ?? 1); repeat++) {
 				expandedParallel.push({ ...concreteTask });
 			}

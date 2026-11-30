@@ -54,7 +54,7 @@ function formatToolCall(name: string, args: Record<string, unknown>): string {
 			const cmd = String(args.command ?? "")
 				.replace(/[\n\t]/g, " ")
 				.trim();
-			return `$ ${cmd.length > 80 ? cmd.slice(0, 80) + "..." : cmd}`;
+			return `$ ${cmd.length > 80 ? `${cmd.slice(0, 80)}...` : cmd}`;
 		}
 		case "read":
 			return `[read: ${args.path ?? args.file_path ?? ""}]`;

@@ -99,7 +99,7 @@ export function createCodeOverviewTool(
 			const treeLines: string[] = [];
 			await buildTree(targetDir, "", 0, maxDepth, treeLines);
 			totalFiles = treeLines.filter((l) => !l.endsWith("/")).length;
-			sections.push("## Directory Structure\n\n```\n" + treeLines.join("\n") + "\n```");
+			sections.push(`## Directory Structure\n\n\`\`\`\n${treeLines.join("\n")}\n\`\`\``);
 
 			// 2. Dependency manifests
 			const manifests: string[] = [];
@@ -110,7 +110,7 @@ export function createCodeOverviewTool(
 				}
 			}
 			if (manifests.length > 0) {
-				sections.push("## Dependency Manifests\n\n" + manifests.map((m) => `- ${m}`).join("\n"));
+				sections.push(`## Dependency Manifests\n\n${manifests.map((m) => `- ${m}`).join("\n")}`);
 			}
 
 			// 3. Key files with symbols
@@ -158,7 +158,7 @@ export function createCodeOverviewTool(
 					}
 				}
 				if (symbolSections.length > 0) {
-					sections.push("## Key Files\n\n" + symbolSections.join("\n\n"));
+					sections.push(`## Key Files\n\n${symbolSections.join("\n\n")}`);
 				}
 			}
 

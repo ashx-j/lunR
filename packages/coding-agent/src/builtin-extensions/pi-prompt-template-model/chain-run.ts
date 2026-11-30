@@ -205,7 +205,7 @@ export async function runSharedChainExecution(
 						taskPreamble = `[Previous chain steps]\n\n${chainStepSummaries.join("\n\n")}`;
 					}
 
-					let delegated;
+					let delegated: Awaited<ReturnType<typeof executeSubagentPromptStep>>;
 					try {
 						delegated = await executeSubagentPromptStep({
 							pi,

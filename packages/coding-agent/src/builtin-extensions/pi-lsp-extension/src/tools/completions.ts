@@ -62,7 +62,7 @@ function docSummary(doc?: string | MarkupContent): string | undefined {
 		.filter((l) => l.length > 0);
 	const summary = lines.slice(0, 2).join(" ");
 	// Cap at 120 chars
-	return summary.length > 120 ? summary.slice(0, 117) + "..." : summary;
+	return summary.length > 120 ? `${summary.slice(0, 117)}...` : summary;
 }
 
 /** Format a single completion item as a compact line */
@@ -144,7 +144,7 @@ function shouldSyntheticTrigger(
 function insertDot(content: string, line: number, character: number): string {
 	const lines = content.split("\n");
 	const lineText = lines[line];
-	lines[line] = lineText.slice(0, character) + "." + lineText.slice(character);
+	lines[line] = `${lineText.slice(0, character)}.${lineText.slice(character)}`;
 	return lines.join("\n");
 }
 

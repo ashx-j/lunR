@@ -376,10 +376,10 @@ export function registerContactSupervisorTool(
 				reason,
 			);
 			if (typeof interview?.title === "string" && interview.title.trim()) {
-				text += " " + theme.fg("accent", interview.title.trim());
+				text += ` ${theme.fg("accent", interview.title.trim())}`;
 			}
 			if (messagePreview) {
-				text += "\n  " + theme.fg("dim", messagePreview);
+				text += `\n  ${theme.fg("dim", messagePreview)}`;
 			}
 			return new Text(text, 0, 0);
 		},
@@ -406,7 +406,7 @@ export function registerContactSupervisorTool(
 					: theme.fg("success", "✓ ");
 			text += theme.fg(failed ? "error" : "text", textContent);
 			if (parseWarning) {
-				text += "\n" + theme.fg("warning", `Structured reply parse issue: ${details.structuredReplyParseError}`);
+				text += `\n${theme.fg("warning", `Structured reply parse issue: ${details.structuredReplyParseError}`)}`;
 			}
 			return new Text(text, 0, 0);
 		},

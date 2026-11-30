@@ -448,8 +448,6 @@ export default function mcpAdapter(pi: ExtensionAPI) {
 					await heavy.commands.logoutServer(serverName, currentState, ctx);
 					break;
 				}
-				case "status":
-				case "":
 				default:
 					if (ctx.hasUI) {
 						const result = await heavy.commands.openMcpPanel(currentState, pi, ctx, earlyConfigPath);

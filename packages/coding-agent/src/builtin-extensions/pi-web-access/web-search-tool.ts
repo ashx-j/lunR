@@ -452,7 +452,7 @@ export function registerWebSearchTool(state: WebAccessState) {
 					const progress = details?.progress ?? 0;
 					const bar = "\u2588".repeat(Math.floor(progress * 10)) + "\u2591".repeat(10 - Math.floor(progress * 10));
 					const query = details?.currentQuery || "";
-					const display = query.length > 40 ? query.slice(0, 37) + "..." : query;
+					const display = query.length > 40 ? `${query.slice(0, 37)}...` : query;
 					return new Text(theme.fg("accent", `[${bar}] ${display}`), 0, 0);
 				}
 				const progress = details?.progress ?? 0;

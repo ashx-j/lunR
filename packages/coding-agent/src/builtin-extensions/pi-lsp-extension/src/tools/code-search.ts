@@ -43,7 +43,7 @@ export function createCodeSearchTool(
 			const { pattern: patternStr, language, path, max_results } = params;
 
 			// Compile the pattern
-			let compiled;
+			let compiled: Awaited<ReturnType<typeof compilePattern>>;
 			try {
 				compiled = await compilePattern(patternStr, language, treeSitter);
 			} catch (e) {
@@ -80,7 +80,7 @@ export function createCodeSearchTool(
 
 			for (const m of matches) {
 				const relPath = relative(rootDir, m.file);
-				const matchText = m.matchedText.length > 200 ? m.matchedText.slice(0, 200) + "..." : m.matchedText;
+				const matchText = m.matchedText.length > 200 ? `${m.matchedText.slice(0, 200)}...` : m.matchedText;
 
 				lines.push(`${relPath}:${m.line}:${m.column}`);
 				lines.push(`  ${matchText.replace(/\n/g, "\n  ")}`);
@@ -89,7 +89,7 @@ export function createCodeSearchTool(
 				const captureEntries = Object.entries(m.captures);
 				if (captureEntries.length > 0) {
 					for (const [name, value] of captureEntries) {
-						const displayValue = value.length > 100 ? value.slice(0, 100) + "..." : value;
+						const displayValue = value.length > 100 ? `${value.slice(0, 100)}...` : value;
 						lines.push(`  $${name} = ${displayValue}`);
 					}
 				}

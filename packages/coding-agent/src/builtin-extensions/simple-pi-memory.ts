@@ -102,6 +102,7 @@ interface ExtensionAPI {
 		handler: (
 			event: BeforeAgentStartEvent,
 			ctx: unknown,
+			// biome-ignore lint/suspicious/noConfusingVoidType: void allows bare return statements, as in core extension handlers.
 		) => Promise<{ systemPrompt?: string } | void> | { systemPrompt?: string } | void,
 	): void;
 }
@@ -199,8 +200,7 @@ export default function (pi: ExtensionAPI): void {
 		if (!isMemoryEnabled()) return;
 		const mem = readMemory();
 		if (!mem.trim()) return; // inject nothing when empty
-		const block =
-			"\n\n## Memory (durable facts; apply these; change them only with the memory tools)\n" + mem.trimEnd();
+		const block = `\n\n## Memory (durable facts; apply these; change them only with the memory tools)\n${mem.trimEnd()}`;
 		return { systemPrompt: event.systemPrompt + block };
 	});
 
@@ -236,7 +236,7 @@ export default function (pi: ExtensionAPI): void {
 			const cap = readCap();
 			const newLine = `[${todayStamp()}] ${content}`;
 			const sep = lines.length > 0 ? "\n" : "";
-			const prospective = lines.join("\n") + sep + newLine + "\n";
+			const prospective = `${lines.join("\n") + sep + newLine}\n`;
 			if (prospective.length > cap) {
 				return {
 					content: [
@@ -279,7 +279,7 @@ export default function (pi: ExtensionAPI): void {
 			if (remaining.length === lines.length) {
 				return { content: [{ type: "text", text: `Not found (no exact match): ${target}` }] };
 			}
-			writeMemoryRaw(remaining.length > 0 ? remaining.join("\n") + "\n" : "");
+			writeMemoryRaw(remaining.length > 0 ? `${remaining.join("\n")}\n` : "");
 			return { content: [{ type: "text", text: `Removed memory: ${target}` }] };
 		},
 	});

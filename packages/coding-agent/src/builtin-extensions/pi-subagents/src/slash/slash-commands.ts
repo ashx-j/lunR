@@ -1130,8 +1130,10 @@ export function registerSlashCommands(pi: ExtensionAPI, state: SubagentState): v
 			const templateChains = getPromptTemplateChains(pi.events);
 			const route = chooseChainRoute(
 				args,
-				(name) =>
-					(workflowNames ??= new Set(discoverPromptWorkflows(ctx.cwd).map((workflow) => workflow.name))).has(name),
+				(name) => {
+					workflowNames ??= new Set(discoverPromptWorkflows(ctx.cwd).map((workflow) => workflow.name));
+					return workflowNames.has(name);
+				},
 				() => templateChains?.matches(args, ctx) ?? false,
 			);
 			if (route === "workflow") {

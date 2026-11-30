@@ -46,6 +46,7 @@ export interface WatchdogReviewRequest {
 
 export type WatchdogReviewFunction = (
 	request: WatchdogReviewRequest,
+	// biome-ignore lint/suspicious/noConfusingVoidType: void lets a reviewer return nothing, as in core extension handlers.
 ) => Promise<WatchdogReviewResult | void> | WatchdogReviewResult | void;
 
 export interface WatchdogRuntimeSnapshot {

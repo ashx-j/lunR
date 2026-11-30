@@ -374,13 +374,13 @@ export function buildChainInstructions(
 	}
 
 	// Include previous step's summary in suffix if available
-	if (previousSummary && previousSummary.trim()) {
+	if (previousSummary?.trim()) {
 		suffixParts.push(`Previous step output:\n${previousSummary.trim()}`);
 	}
 
-	const prefix = prefixParts.length > 0 ? prefixParts.join("\n") + "\n\n" : "";
+	const prefix = prefixParts.length > 0 ? `${prefixParts.join("\n")}\n\n` : "";
 
-	const suffix = suffixParts.length > 0 ? "\n\n---\n" + suffixParts.join("\n") : "";
+	const suffix = suffixParts.length > 0 ? `\n\n---\n${suffixParts.join("\n")}` : "";
 
 	return { prefix, suffix };
 }
@@ -436,7 +436,12 @@ export function resolveParallelBehaviors(
 /**
  * Create subdirectories for parallel step outputs
  */
-export function createParallelDirs(chainDir: string, stepIndex: number, taskCount: number, agentNames: string[]): void {
+export function createParallelDirs(
+	chainDir: string,
+	stepIndex: number,
+	taskCount: number,
+	_agentNames: string[],
+): void {
 	for (let i = 0; i < taskCount; i++) {
 		const subdir = path.join(chainDir, `parallel-${stepIndex}`, String(i));
 		fs.mkdirSync(subdir, { recursive: true, mode: 0o700 });

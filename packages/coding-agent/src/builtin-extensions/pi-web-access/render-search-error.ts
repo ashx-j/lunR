@@ -54,7 +54,7 @@ export interface SearchErrorPlan {
 }
 
 function truncate(text: string, max: number): string {
-	return text.length > max ? text.slice(0, max - 1) + "\u2026" : text;
+	return text.length > max ? `${text.slice(0, max - 1)}\u2026` : text;
 }
 
 /**
@@ -151,7 +151,7 @@ export function buildSearchErrorPlan(details: SearchErrorDetails | undefined | n
 		parts.push(`reason: ${details.cancelReason}`);
 	}
 	if (parts.length > 0) {
-		collapsed.push(parts.join("; ") + ".");
+		collapsed.push(`${parts.join("; ")}.`);
 	}
 	// For non-cancel errors with extra detail, preview the first detail line.
 	if (collapsed.length === 0 && extras.length > 0) {

@@ -13,5 +13,5 @@ export function debug(context: string, message: string, error?: unknown): void {
 	if (!DEBUG) return;
 	const errMsg = error instanceof Error ? error.message : error ? String(error) : "";
 	const suffix = errMsg ? `: ${errMsg}` : "";
-	console.error(`[pi-lsp] ${context}${suffix ? " — " + message + suffix : " — " + message}`);
+	console.error(`[pi-lsp] ${context}${suffix ? ` — ${message}${suffix}` : ` — ${message}`}`);
 }

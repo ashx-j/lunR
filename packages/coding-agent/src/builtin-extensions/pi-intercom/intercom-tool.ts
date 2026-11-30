@@ -402,13 +402,13 @@ Usage:
 			let text = theme.fg("toolTitle", theme.bold("intercom "));
 			text += theme.fg(action === "ask" ? "warning" : action === "reply" ? "success" : "accent", action);
 			if (target) {
-				text += " " + theme.fg("muted", "→") + " " + theme.fg("accent", target);
+				text += ` ${theme.fg("muted", "→")} ${theme.fg("accent", target)}`;
 			}
 			if (attachmentCount > 0) {
-				text += " " + theme.fg("dim", `(${attachmentCount} attachment${attachmentCount === 1 ? "" : "s"})`);
+				text += ` ${theme.fg("dim", `(${attachmentCount} attachment${attachmentCount === 1 ? "" : "s"})`)}`;
 			}
 			if (messagePreview) {
-				text += "\n  " + theme.fg("dim", messagePreview);
+				text += `\n  ${theme.fg("dim", messagePreview)}`;
 			}
 			return new Text(text, 0, 0);
 		},
@@ -426,7 +426,7 @@ Usage:
 				text += theme.fg("dim", ` (${details.messageId.slice(0, 8)})`);
 			}
 			if (details?.reason && context.expanded) {
-				text += "\n" + theme.fg("dim", `Reason: ${details.reason}`);
+				text += `\n${theme.fg("dim", `Reason: ${details.reason}`)}`;
 			}
 			return new Text(text, 0, 0);
 		},

@@ -594,7 +594,7 @@ export function refreshSupervisorQuestionLifecycle(channelDir: string, now = Dat
 		if (supervisorQuestionIsTerminal(question)) continue;
 		if (now > question.expiresAt) {
 			const expired = expireSupervisorQuestion(channelDir, question.id, now);
-			if (expired && expired.expiredAt) changed.push(expired);
+			if (expired?.expiredAt) changed.push(expired);
 		}
 	}
 	return changed;

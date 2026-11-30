@@ -308,7 +308,7 @@ export class McpServerManager {
 		if (definition.auth === "bearer") {
 			const token = resolveBearerToken(definition);
 			if (token) {
-				headers["Authorization"] = `Bearer ${token}`;
+				headers.Authorization = `Bearer ${token}`;
 			}
 		}
 
@@ -488,7 +488,7 @@ export class McpServerManager {
 
 	decrementInFlight(name: string): void {
 		const connection = this.connections.get(name);
-		if (connection && connection.inFlight) {
+		if (connection?.inFlight) {
 			connection.inFlight--;
 		}
 	}

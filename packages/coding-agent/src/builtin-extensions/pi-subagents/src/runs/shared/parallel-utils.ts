@@ -195,9 +195,8 @@ export async function mapConcurrent<T, R>(
 			let acquired = false;
 			try {
 				try {
-					await (i === 0
-						? waitForLaunch(0, signal)
-						: (launchReady ??= waitForLaunch(launchDeadline - Date.now(), signal)));
+					if (i !== 0) launchReady ??= waitForLaunch(launchDeadline - Date.now(), signal);
+					await (i === 0 ? waitForLaunch(0, signal) : launchReady);
 					if (globalSemaphore) {
 						await globalSemaphore.acquire(signal);
 						acquired = true;

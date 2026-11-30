@@ -68,7 +68,7 @@ function formatEditSummary(edit: WorkspaceEdit, rootDir: string): string[] {
 					const col = textEdit.range.start.character + 1;
 					const endLn = textEdit.range.end.line + 1;
 					const endCol = textEdit.range.end.character + 1;
-					const newText = textEdit.newText.length > 60 ? textEdit.newText.slice(0, 57) + "..." : textEdit.newText;
+					const newText = textEdit.newText.length > 60 ? `${textEdit.newText.slice(0, 57)}...` : textEdit.newText;
 					if (
 						textEdit.range.start.line === textEdit.range.end.line &&
 						textEdit.range.start.character === textEdit.range.end.character
@@ -97,7 +97,7 @@ function formatEditSummary(edit: WorkspaceEdit, rootDir: string): string[] {
 			const col = textEdit.range.start.character + 1;
 			const endLn = textEdit.range.end.line + 1;
 			const endCol = textEdit.range.end.character + 1;
-			const newText = textEdit.newText.length > 60 ? textEdit.newText.slice(0, 57) + "..." : textEdit.newText;
+			const newText = textEdit.newText.length > 60 ? `${textEdit.newText.slice(0, 57)}...` : textEdit.newText;
 			if (
 				textEdit.range.start.line === textEdit.range.end.line &&
 				textEdit.range.start.character === textEdit.range.end.character

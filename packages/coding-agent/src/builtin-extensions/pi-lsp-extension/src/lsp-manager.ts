@@ -234,7 +234,7 @@ export class LspManager {
 	 */
 	getRunningClient(languageId: string): LspClient | null {
 		const existing = this.clients.get(languageId);
-		if (existing && existing.initialized && !existing.disposed) {
+		if (existing?.initialized && !existing.disposed) {
 			return existing;
 		}
 		return null;
@@ -312,7 +312,7 @@ export class LspManager {
 		if (this._shuttingDown) return null;
 		// Already running?
 		const existing = this.clients.get(languageId);
-		if (existing && existing.initialized && !existing.disposed) {
+		if (existing?.initialized && !existing.disposed) {
 			return existing;
 		}
 
@@ -353,7 +353,7 @@ export class LspManager {
 		for (const languageId of languageIds) {
 			// Skip if already running or starting
 			const existing = this.clients.get(languageId);
-			if (existing && existing.initialized && !existing.disposed) continue;
+			if (existing?.initialized && !existing.disposed) continue;
 			if (this.startingServers.has(languageId)) continue;
 
 			const config = this.serverConfigs.get(languageId);
@@ -551,7 +551,7 @@ export class LspManager {
 		try {
 			if (!existsSync(pidPath)) return false;
 			const pid = parseInt(readFileSync(pidPath, "utf-8").trim(), 10);
-			if (isNaN(pid)) return false;
+			if (Number.isNaN(pid)) return false;
 			process.kill(pid, 0); // throws if not alive
 			return true;
 		} catch {
@@ -646,7 +646,7 @@ export class LspManager {
 	 * Handle an unexpected server exit. Attempts auto-restart with exponential backoff.
 	 * Gives up after MAX_RESTART_ATTEMPTS failures per language per session.
 	 */
-	private handleUnexpectedExit(languageId: string, code: number | null): void {
+	private handleUnexpectedExit(languageId: string, _code: number | null): void {
 		if (this._shuttingDown) return;
 
 		// Clean up the dead client
@@ -754,7 +754,7 @@ export class LspManager {
 		try {
 			if (!existsSync(pidPath)) return;
 			const pid = parseInt(readFileSync(pidPath, "utf-8").trim(), 10);
-			if (isNaN(pid)) return;
+			if (Number.isNaN(pid)) return;
 			process.kill(pid, "SIGTERM");
 			// Clean up socket and pid files
 			const socketPath = join(stateDir, "sockets", `lsp-${languageId}.sock`);

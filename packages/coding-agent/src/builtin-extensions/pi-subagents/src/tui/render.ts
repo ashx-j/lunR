@@ -93,7 +93,7 @@ function truncLine(text: string, maxWidth: number): string {
 			const graphemeWidth = visibleWidth(grapheme);
 
 			if (currentWidth + graphemeWidth > targetWidth) {
-				return result + activeStyles.join("") + "…";
+				return `${result + activeStyles.join("")}…`;
 			}
 
 			result += grapheme;
@@ -102,7 +102,7 @@ function truncLine(text: string, maxWidth: number): string {
 		i = end;
 	}
 
-	return result + activeStyles.join("") + "…";
+	return `${result + activeStyles.join("")}…`;
 }
 
 function wrapPlainText(text: string, maxWidth: number): string[] {
@@ -1445,7 +1445,7 @@ function compactResultTerminalStatus(result: Details["results"][number]): string
 	return undefined;
 }
 
-function renderSingleCompact(d: Details, r: Details["results"][number], theme: Theme, frame?: number): Component {
+function renderSingleCompact(_d: Details, r: Details["results"][number], theme: Theme, frame?: number): Component {
 	const output = r.truncation?.text || getSingleResultOutput(r);
 	const progress = r.progress || r.progressSummary;
 	const isRunning = r.progress?.status === "running";
@@ -1619,7 +1619,7 @@ export function renderSubagentResult(
 		const output = r.truncation?.text || getSingleResultOutput(r);
 
 		const w = getTermWidth() - 4;
-		const fit = (text: string) => (expanded ? text : truncLine(text, w));
+		const fitLine = (text: string) => (expanded ? text : truncLine(text, w));
 		const toolCallLines = getToolCallLines(r, expanded);
 		const c = new Container();
 		const modelDisplay = modelThinkingBadge(
@@ -1637,7 +1637,7 @@ export function renderSubagentResult(
 						terminal: !isRunning,
 						now,
 					});
-					return fit(
+					return fitLine(
 						`${icon} ${theme.fg("toolTitle", theme.bold(r.agent))}${modelDisplay}${contextBadge}${stats ? ` | ${stats}` : ""}`,
 					);
 				},
@@ -1648,9 +1648,11 @@ export function renderSubagentResult(
 		c.addChild(new Spacer(1));
 		const taskMaxLen = Math.max(20, w - 8);
 		const taskPreview = expanded || r.task.length <= taskMaxLen ? r.task : `${r.task.slice(0, taskMaxLen)}...`;
-		c.addChild(new Text(fit(theme.fg("dim", `Task: ${taskPreview}`)), 0, 0));
+		c.addChild(new Text(fitLine(theme.fg("dim", `Task: ${taskPreview}`)), 0, 0));
 		if (!isRunning && compactResultTerminalStatus(r)) {
-			c.addChild(new Text(fit(theme.fg(r.exitCode !== 0 ? "error" : "warning", resultStatusLine(r, output))), 0, 0));
+			c.addChild(
+				new Text(fitLine(theme.fg(r.exitCode !== 0 ? "error" : "warning", resultStatusLine(r, output))), 0, 0),
+			);
 		}
 		c.addChild(new Spacer(1));
 
@@ -1658,26 +1660,28 @@ export function renderSubagentResult(
 			const progressSnapshotNow = snapshotNowForProgress(r.progress);
 			const toolLine = formatCurrentToolLine(r.progress, w, expanded, progressSnapshotNow);
 			if (toolLine) {
-				c.addChild(new Text(fit(theme.fg("warning", `> ${toolLine}`)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("warning", `> ${toolLine}`)), 0, 0));
 			}
 			const liveStatusLine = buildLiveStatusLine(r.progress, progressSnapshotNow);
 			if (liveStatusLine) {
-				c.addChild(new Text(fit(theme.fg("accent", liveStatusLine)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("accent", liveStatusLine)), 0, 0));
 			}
-			c.addChild(new Text(fit(theme.fg("accent", liveDetailHintText())), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("accent", liveDetailHintText())), 0, 0));
 			if (r.artifactPaths) {
-				c.addChild(new Text(fit(theme.fg("dim", `Artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0));
+				c.addChild(
+					new Text(fitLine(theme.fg("dim", `Artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0),
+				);
 			}
 			if (r.progress.recentTools?.length) {
 				for (const t of r.progress.recentTools.slice(-3)) {
 					const maxArgsLen = Math.max(40, w - 24);
 					const argsPreview =
 						expanded || t.args.length <= maxArgsLen ? t.args : `${t.args.slice(0, maxArgsLen)}...`;
-					c.addChild(new Text(fit(theme.fg("dim", `${t.tool}: ${argsPreview}`)), 0, 0));
+					c.addChild(new Text(fitLine(theme.fg("dim", `${t.tool}: ${argsPreview}`)), 0, 0));
 				}
 			}
 			for (const line of (r.progress.recentOutput ?? []).slice(-5)) {
-				c.addChild(new Text(fit(theme.fg("dim", `  ${line}`)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("dim", `  ${line}`)), 0, 0));
 			}
 			if (
 				toolLine ||
@@ -1692,7 +1696,7 @@ export function renderSubagentResult(
 
 		if (expanded) {
 			for (const line of toolCallLines) {
-				c.addChild(new Text(fit(theme.fg("muted", line)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("muted", line)), 0, 0));
 			}
 			if (toolCallLines.length) c.addChild(new Spacer(1));
 		}
@@ -1700,22 +1704,22 @@ export function renderSubagentResult(
 		if (output) c.addChild(new Markdown(output, 0, 0, mdTheme));
 		c.addChild(new Spacer(1));
 		if (r.skills?.length) {
-			c.addChild(new Text(fit(theme.fg("dim", `Skills: ${r.skills.join(", ")}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("dim", `Skills: ${r.skills.join(", ")}`)), 0, 0));
 		}
 		if (r.skillsWarning) {
-			c.addChild(new Text(fit(theme.fg("warning", `Warning: ${r.skillsWarning}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("warning", `Warning: ${r.skillsWarning}`)), 0, 0));
 		}
 		if (r.attemptedModels && r.attemptedModels.length > 1) {
-			c.addChild(new Text(fit(theme.fg("dim", `Fallbacks: ${r.attemptedModels.join(" → ")}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("dim", `Fallbacks: ${r.attemptedModels.join(" → ")}`)), 0, 0));
 		}
-		c.addChild(new Text(fit(theme.fg("dim", formatUsage(r.usage, r.model))), 0, 0));
+		c.addChild(new Text(fitLine(theme.fg("dim", formatUsage(r.usage, r.model))), 0, 0));
 		if (r.sessionFile) {
-			c.addChild(new Text(fit(theme.fg("dim", `Session: ${shortenPath(r.sessionFile)}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("dim", `Session: ${shortenPath(r.sessionFile)}`)), 0, 0));
 		}
 
 		if (!isRunning && r.artifactPaths) {
 			c.addChild(new Spacer(1));
-			c.addChild(new Text(fit(theme.fg("dim", `Artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("dim", `Artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0));
 		}
 		return c;
 	}
@@ -1804,7 +1808,7 @@ export function renderSubagentResult(
 			: null;
 
 	const w = getTermWidth() - 4;
-	const fit = (text: string) => (expanded ? text : truncLine(text, w));
+	const fitLine = (text: string) => (expanded ? text : truncLine(text, w));
 	const c = new Container();
 	c.addChild(
 		animatedLine(
@@ -1822,7 +1826,7 @@ export function renderSubagentResult(
 					formatTotalCostStat(d.totalCost),
 				].filter(Boolean);
 				const summaryStr = summaryParts.length ? ` | ${summaryParts.join(", ")}` : "";
-				return fit(
+				return fitLine(
 					`${icon} ${theme.fg("toolTitle", theme.bold(modeLabel))}${contextBadge} · ${multiLabel.headerLabel}${summaryStr}`,
 				);
 			},
@@ -1831,7 +1835,7 @@ export function renderSubagentResult(
 		),
 	);
 	if (chainVis) {
-		c.addChild(new Text(fit(`  ${chainVis}`), 0, 0));
+		c.addChild(new Text(fitLine(`  ${chainVis}`), 0, 0));
 	}
 
 	const chainEntries = buildChainRenderEntries(d, multiLabel);
@@ -1878,7 +1882,7 @@ export function renderSubagentResult(
 	for (const entry of renderEntries) {
 		if (entry.kind === "placeholder") {
 			const statusLabel = widgetStepStatus(entry.status as AsyncJobStep["status"], theme);
-			c.addChild(new Text(fit(`  ${statusLabel} ${entry.stepLabel}: ${theme.bold(entry.agentName)}`), 0, 0));
+			c.addChild(new Text(fitLine(`  ${statusLabel} ${entry.stepLabel}: ${theme.bold(entry.agentName)}`), 0, 0));
 			c.addChild(
 				new Text(theme.fg(entry.status === "failed" ? "error" : "dim", `    status: ${entry.status}`), 0, 0),
 			);
@@ -1895,7 +1899,7 @@ export function renderSubagentResult(
 			const rowLabel = chainEntries ? resultRowLabel(d, multiLabel, i, rowNumber) : `${itemTitle} ${rowNumber}`;
 			const status = entry.status ?? "pending";
 			c.addChild(
-				new Text(fit(theme.fg(status === "failed" ? "error" : "dim", `  ${rowLabel}: ${agentName}`)), 0, 0),
+				new Text(fitLine(theme.fg(status === "failed" ? "error" : "dim", `  ${rowLabel}: ${agentName}`)), 0, 0),
 			);
 			c.addChild(new Text(theme.fg(status === "failed" ? "error" : "dim", `    status: ${status}`), 0, 0));
 			if (entry.error) c.addChild(new Text(theme.fg("error", `    error: ${entry.error}`), 0, 0));
@@ -1930,7 +1934,7 @@ export function renderSubagentResult(
 			animatedLine(
 				(_f, now) => {
 					const stats = formatProgressStats(theme, rProg, true, { running: rRunning, terminal: !rRunning, now });
-					return fit(
+					return fitLine(
 						rRunning
 							? `${statusIcon} ${stepLabel}: ${theme.bold(theme.fg("warning", r.agent))}${modelDisplay}${stats ? ` | ${stats}` : ""}`
 							: `${statusIcon} ${stepLabel}: ${theme.bold(r.agent)}${modelDisplay}${stats ? ` | ${stats}` : ""}`,
@@ -1943,11 +1947,11 @@ export function renderSubagentResult(
 
 		const taskMaxLen = Math.max(20, w - 12);
 		const taskPreview = expanded || r.task.length <= taskMaxLen ? r.task : `${r.task.slice(0, taskMaxLen)}...`;
-		c.addChild(new Text(fit(theme.fg("dim", `    task: ${taskPreview}`)), 0, 0));
+		c.addChild(new Text(fitLine(theme.fg("dim", `    task: ${taskPreview}`)), 0, 0));
 		if (!rRunning && compactResultTerminalStatus(r)) {
 			c.addChild(
 				new Text(
-					fit(theme.fg(r.exitCode !== 0 ? "error" : "warning", `    ${resultStatusLine(r, resultOutput)}`)),
+					fitLine(theme.fg(r.exitCode !== 0 ? "error" : "warning", `    ${resultStatusLine(r, resultOutput)}`)),
 					0,
 					0,
 				),
@@ -1955,32 +1959,32 @@ export function renderSubagentResult(
 		}
 
 		if (r.skills?.length) {
-			c.addChild(new Text(fit(theme.fg("dim", `    skills: ${r.skills.join(", ")}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("dim", `    skills: ${r.skills.join(", ")}`)), 0, 0));
 		}
 		if (r.skillsWarning) {
-			c.addChild(new Text(fit(theme.fg("warning", `    Warning: ${r.skillsWarning}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("warning", `    Warning: ${r.skillsWarning}`)), 0, 0));
 		}
 		if (r.attemptedModels && r.attemptedModels.length > 1) {
-			c.addChild(new Text(fit(theme.fg("dim", `    fallbacks: ${r.attemptedModels.join(" → ")}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("dim", `    fallbacks: ${r.attemptedModels.join(" → ")}`)), 0, 0));
 		}
 
 		if (rRunning && rProg) {
 			if (rProg.skills?.length) {
-				c.addChild(new Text(fit(theme.fg("accent", `    skills: ${rProg.skills.join(", ")}`)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("accent", `    skills: ${rProg.skills.join(", ")}`)), 0, 0));
 			}
 			const progressSnapshotNow = snapshotNowForProgress(rProg);
 			const toolLine = formatCurrentToolLine(rProg, w, expanded, progressSnapshotNow);
 			if (toolLine) {
-				c.addChild(new Text(fit(theme.fg("warning", `    > ${toolLine}`)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("warning", `    > ${toolLine}`)), 0, 0));
 			}
 			const liveStatusLine = buildLiveStatusLine(rProg, progressSnapshotNow);
 			if (liveStatusLine) {
-				c.addChild(new Text(fit(theme.fg("accent", `    ${liveStatusLine}`)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("accent", `    ${liveStatusLine}`)), 0, 0));
 			}
-			c.addChild(new Text(fit(theme.fg("accent", `    ${liveDetailHintText()}`)), 0, 0));
+			c.addChild(new Text(fitLine(theme.fg("accent", `    ${liveDetailHintText()}`)), 0, 0));
 			if (r.artifactPaths) {
 				c.addChild(
-					new Text(fit(theme.fg("dim", `    artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0),
+					new Text(fitLine(theme.fg("dim", `    artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0),
 				);
 			}
 			if (rProg.recentTools?.length) {
@@ -1988,22 +1992,24 @@ export function renderSubagentResult(
 					const maxArgsLen = Math.max(40, w - 30);
 					const argsPreview =
 						expanded || t.args.length <= maxArgsLen ? t.args : `${t.args.slice(0, maxArgsLen)}...`;
-					c.addChild(new Text(fit(theme.fg("dim", `      ${t.tool}: ${argsPreview}`)), 0, 0));
+					c.addChild(new Text(fitLine(theme.fg("dim", `      ${t.tool}: ${argsPreview}`)), 0, 0));
 				}
 			}
 			const recentLines = (rProg.recentOutput ?? []).slice(-5);
 			for (const line of recentLines) {
-				c.addChild(new Text(fit(theme.fg("dim", `      ${line}`)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("dim", `      ${line}`)), 0, 0));
 			}
 		}
 
 		if (!rRunning && r.artifactPaths) {
-			c.addChild(new Text(fit(theme.fg("dim", `    artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0));
+			c.addChild(
+				new Text(fitLine(theme.fg("dim", `    artifacts: ${shortenPath(r.artifactPaths.outputPath)}`)), 0, 0),
+			);
 		}
 
 		if (expanded && !rRunning) {
 			for (const line of toolCallLines) {
-				c.addChild(new Text(fit(theme.fg("muted", `      ${line}`)), 0, 0));
+				c.addChild(new Text(fitLine(theme.fg("muted", `      ${line}`)), 0, 0));
 			}
 			if (toolCallLines.length) c.addChild(new Spacer(1));
 		}
@@ -2013,7 +2019,7 @@ export function renderSubagentResult(
 
 	if (d.artifacts) {
 		c.addChild(new Spacer(1));
-		c.addChild(new Text(fit(theme.fg("dim", `Artifacts dir: ${shortenPath(d.artifacts.dir)}`)), 0, 0));
+		c.addChild(new Text(fitLine(theme.fg("dim", `Artifacts dir: ${shortenPath(d.artifacts.dir)}`)), 0, 0));
 	}
 	return c;
 }

@@ -33,7 +33,7 @@ function formatToolCall(tool: string, args: string): string {
 	switch (tool) {
 		case "bash": {
 			const cmd = safeArgs.replace(/[\n\t]/g, " ").trim();
-			return `$ ${cmd.length > 80 ? cmd.slice(0, 80) + "..." : cmd}`;
+			return `$ ${cmd.length > 80 ? `${cmd.slice(0, 80)}...` : cmd}`;
 		}
 		case "read":
 			return `[read: ${safeArgs}]`;
@@ -42,7 +42,7 @@ function formatToolCall(tool: string, args: string): string {
 		case "edit":
 			return `[edit: ${safeArgs}]`;
 		default: {
-			const short = safeArgs.length > 60 ? safeArgs.slice(0, 60) + "..." : safeArgs;
+			const short = safeArgs.length > 60 ? `${safeArgs.slice(0, 60)}...` : safeArgs;
 			return `[${tool}: ${short}]`;
 		}
 	}

@@ -762,7 +762,7 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 					return;
 				}
 				return {
-					systemPrompt: event.systemPrompt + "\n\n" + buildGoalSystemPrompt(runtime.activeGoal),
+					systemPrompt: `${event.systemPrompt}\n\n${buildGoalSystemPrompt(runtime.activeGoal)}`,
 				};
 			}
 		}

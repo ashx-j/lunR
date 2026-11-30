@@ -326,7 +326,7 @@ function detailLines(item: FleetItem | undefined, error: string | undefined): st
 	return lines;
 }
 
-function fit(text: string, width: number): string {
+function fitWidth(text: string, width: number): string {
 	const clipped = truncateToWidth(text, Math.max(0, width));
 	return clipped + " ".repeat(Math.max(0, width - visibleWidth(clipped)));
 }
@@ -334,7 +334,9 @@ function fit(text: string, width: number): string {
 function rightAligned(left: string, right: string, width: number): string {
 	const rightWidth = visibleWidth(right);
 	const leftWidth = Math.max(0, width - rightWidth - 1);
-	return fit(left, leftWidth) + " ".repeat(Math.max(1, width - leftWidth - rightWidth)) + fit(right, rightWidth);
+	return (
+		fitWidth(left, leftWidth) + " ".repeat(Math.max(1, width - leftWidth - rightWidth)) + fitWidth(right, rightWidth)
+	);
 }
 
 export class SubagentFleetComponent implements Component {
@@ -395,10 +397,22 @@ export class SubagentFleetComponent implements Component {
 			this.done(undefined);
 			return;
 		}
-		if (matchesKey(data, "up") || matchesKey(data, "k")) return this.moveSelection(-1);
-		if (matchesKey(data, "down") || matchesKey(data, "j")) return this.moveSelection(1);
-		if (matchesKey(data, "home")) return this.moveSelection(-this.snapshot.items.length);
-		if (matchesKey(data, "end")) return this.moveSelection(this.snapshot.items.length);
+		if (matchesKey(data, "up") || matchesKey(data, "k")) {
+			this.moveSelection(-1);
+			return;
+		}
+		if (matchesKey(data, "down") || matchesKey(data, "j")) {
+			this.moveSelection(1);
+			return;
+		}
+		if (matchesKey(data, "home")) {
+			this.moveSelection(-this.snapshot.items.length);
+			return;
+		}
+		if (matchesKey(data, "end")) {
+			this.moveSelection(this.snapshot.items.length);
+			return;
+		}
 		if (matchesKey(data, "pageUp")) {
 			this.detailAutoFollow = false;
 			this.detailScroll = Math.max(
@@ -474,7 +488,7 @@ export class SubagentFleetComponent implements Component {
 		const lines = [this.theme.fg("border", `╭${"─".repeat(innerWidth)}╮`)];
 		lines.push(
 			this.theme.fg("border", "│") +
-				fit(
+				fitWidth(
 					` ${this.theme.bold("Subagent fleet")} ${this.theme.fg("dim", "· inspection only · live refresh")}`,
 					innerWidth,
 				) +
@@ -484,9 +498,9 @@ export class SubagentFleetComponent implements Component {
 		for (let index = 0; index < this.bodyHeight; index++) {
 			lines.push(
 				this.theme.fg("border", "│") +
-					fit(roster[index] ?? "", rosterWidth) +
+					fitWidth(roster[index] ?? "", rosterWidth) +
 					this.theme.fg("border", "│") +
-					fit(visibleDetails[index] ?? "", detailWidth) +
+					fitWidth(visibleDetails[index] ?? "", detailWidth) +
 					this.theme.fg("border", "│"),
 			);
 		}
@@ -494,7 +508,9 @@ export class SubagentFleetComponent implements Component {
 		const position = this.snapshot.items.length ? `${this.selected + 1}/${this.snapshot.items.length}` : "0/0";
 		const footer = ` ↑↓/jk child · PgUp/PgDn transcript · r refresh · Esc close · ${position}`;
 		lines.push(
-			this.theme.fg("border", "│") + fit(this.theme.fg("dim", footer), innerWidth) + this.theme.fg("border", "│"),
+			this.theme.fg("border", "│") +
+				fitWidth(this.theme.fg("dim", footer), innerWidth) +
+				this.theme.fg("border", "│"),
 		);
 		lines.push(this.theme.fg("border", `╰${"─".repeat(innerWidth)}╯`));
 		return lines.map((line) => truncateToWidth(line, width));

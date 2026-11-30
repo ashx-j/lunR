@@ -294,7 +294,7 @@ export async function steerAsyncRun(input: {
 				}
 			}
 			if (lateAckRecorded) writeAtomicJson(path.join(asyncDir, "status.json"), paused);
-			let recoveryTarget;
+			let recoveryTarget: ReturnType<typeof resolveAsyncResumeTarget>;
 			try {
 				recoveryTarget = resolveAsyncResumeTarget({ id: status.runId }, { kill: input.kill });
 			} catch (error) {

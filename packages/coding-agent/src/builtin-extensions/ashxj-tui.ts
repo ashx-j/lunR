@@ -633,7 +633,7 @@ export class ChatboxEditor extends CustomEditor {
 		const border = (s: string): string => this.borderColor(s);
 
 		// Top border: ╭─…─╮
-		const top = border("\u256d" + "\u2500".repeat(width - 2) + "\u256e");
+		const top = border(`\u256d${"\u2500".repeat(width - 2)}\u256e`);
 
 		// Body: │ <padded line> │ (auto-grows with the number of wrapped lines)
 		// lunr: prefix the first body line with the theme-controlled prompt arrow.
@@ -665,8 +665,8 @@ export class ChatboxEditor extends CustomEditor {
 		const rightDashes = Math.min(dashTotal, 1);
 		const leftDashes = dashTotal - rightDashes;
 
-		const left = "\u2570" + "\u2500".repeat(leftDashes) + " ";
-		const right = " " + "\u2500".repeat(rightDashes) + "\u256f";
+		const left = `\u2570${"\u2500".repeat(leftDashes)} `;
+		const right = ` ${"\u2500".repeat(rightDashes)}\u256f`;
 		const theme = this.ctx.ui?.theme;
 		// Truncated chips may have lost the effort token — paint all white.
 		// Otherwise model/provider stay white and the effort uses the thinking token.
@@ -800,7 +800,7 @@ export function renderStatsLine(
 				reserve(WIDEST_PERCENT, pct);
 				const barColor = seg.usedPercent > 90 ? "error" : seg.usedPercent > 70 ? "warning" : "success";
 				const bar = footerToggles.planBar ? `${compactPlanBar(seg.usedPercent, theme)} ` : "";
-				parts.push(color(theme, "white", seg.label) + " " + bar + color(theme, barColor, pct));
+				parts.push(`${color(theme, "white", seg.label)} ${bar}${color(theme, barColor, pct)}`);
 			}
 		}
 	}

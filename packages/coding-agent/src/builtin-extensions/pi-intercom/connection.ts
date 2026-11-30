@@ -210,7 +210,7 @@ export async function ensureConnected(
 	if (state.disposed || state.shuttingDown) {
 		throw new Error("Intercom shutting down");
 	}
-	if (state.client && state.client.isConnected()) {
+	if (state.client?.isConnected()) {
 		return state.client;
 	}
 	const contextAtStart = getLiveContext(state);

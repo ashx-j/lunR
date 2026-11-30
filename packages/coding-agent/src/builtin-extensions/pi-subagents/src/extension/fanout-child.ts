@@ -56,7 +56,7 @@ function createChildSafeState(): SubagentState {
 }
 
 function startNestedControlInboxListener(pi: ExtensionAPI, state: SubagentState): NodeJS.Timeout | undefined {
-	let route;
+	let route: ReturnType<typeof resolveNestedRouteFromEnv>;
 	try {
 		route = resolveNestedRouteFromEnv();
 	} catch {
