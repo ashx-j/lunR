@@ -129,7 +129,7 @@ function alternation(values: Iterable<string>): RegExp | undefined {
 /**
  * Exact-value redaction for one process. The set is the values of the in-memory stores that have no
  * file, plus `auth.json` and `subscriptions.json` as last read. Every filter call compares each file's
- * mtime, ctime and size with the last good read (2 `stat` calls, about 4 µs) and rereads a changed
+ * inode, mtime, ctime and size with the last good read (2 `stat` calls, about 4 µs) and rereads a changed
  * file; a failed read keeps the last good values and is retried at the next call. The 2 patterns are
  * rebuilt only when the set of values changed.
  */
@@ -194,7 +194,7 @@ export class SavedLoginRedactor {
 	 */
 	redactSessionLine(line: string): string {
 		this.refresh();
-		return this.linePattern ? replaceAll(line, this.linePattern) : line;
+		return this.linePattern ? replaceOutsideEscapes(line, this.linePattern) : line;
 	}
 
 	private refresh(): void {
@@ -220,14 +220,17 @@ export class SavedLoginRedactor {
 		this.linePattern = alternation([...values].map(jsonEscaped));
 	}
 
-	/** Rereads each file whose mtime, ctime or size changed. True when a file's values were replaced. */
+	/**
+	 * Rereads each file whose inode, mtime, ctime or size changed (a rename onto it changes the inode).
+	 * True when a file's values were replaced.
+	 */
 	private checkFiles(): boolean {
 		let changed = false;
 		for (const file of this.files) {
 			let stamp: string;
 			try {
 				const stat = statSync(file, { throwIfNoEntry: false });
-				stamp = stat ? `${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}` : "missing";
+				stamp = stat ? `${stat.ino}:${stat.mtimeMs}:${stat.ctimeMs}:${stat.size}` : "missing";
 			} catch {
 				continue;
 			}
@@ -246,6 +249,21 @@ export class SavedLoginRedactor {
 function replaceAll(text: string, pattern: RegExp): string {
 	pattern.lastIndex = 0;
 	return pattern.test(text) ? text.replace(pattern, SAVED_LOGIN_MARKER) : text;
+}
+
+/**
+ * `replaceAll` for a serialized JSON line. A match after an odd number of backslashes starts inside an
+ * escape (`\n` followed by the rest of a value that starts with `n`), so it is not the value, and
+ * replacing it would leave a lone backslash and a line that no longer parses.
+ */
+function replaceOutsideEscapes(line: string, pattern: RegExp): string {
+	pattern.lastIndex = 0;
+	if (!pattern.test(line)) return line;
+	return line.replace(pattern, (match: string, offset: number) => {
+		let backslashes = 0;
+		while (line[offset - backslashes - 1] === "\\") backslashes++;
+		return backslashes % 2 === 0 ? SAVED_LOGIN_MARKER : match;
+	});
 }
 
 /**

@@ -81,6 +81,7 @@ Not removed:
 - keys kept only in environment variables, the values `!command` and `$VARIABLE` references resolve to, MCP tokens in `mcp-oauth/`, gateway tokens, and logins kept by other programs such as Claude Code
 - images
 - values already stored in a session written before this version, when you resume it
+- output stored before the value was saved (for example a key printed, then saved with `/login`), in that session and in its forks and resumes
 
 What lunR streams while a tool runs and when it finishes is not changed: your screen, the tool progress and tool end events that print-JSON and RPC mode send, and the tool progress and completion content ACP sends through its own protocol carry the raw text. The bash tool's full-output temp file and background job logs are raw local files; reading one with a tool returns a redacted result.
 

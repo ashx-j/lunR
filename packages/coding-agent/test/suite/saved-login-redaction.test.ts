@@ -416,6 +416,17 @@ describe("SavedLoginRedactor", () => {
 		expect(redactor.redactText(NEW_KEY)).toBe(SAVED_LOGIN_MARKER);
 	});
 
+	it("keeps a session line valid when a match starts inside a JSON escape", () => {
+		const value = "nescape-0123456789abcdef";
+		const redactor = new SavedLoginRedactor([{ savedLoginValues: () => [value] }]);
+		// A newline followed by the rest of the value serializes as `\n` + "escape-…": not the value.
+		const escaped = JSON.stringify({ text: `out\n${value.slice(1)}` });
+		expect(JSON.parse(redactor.redactSessionLine(escaped))).toEqual({ text: `out\n${value.slice(1)}` });
+		// After a real backslash (an even run in the line) the value is still replaced.
+		const real = JSON.stringify({ text: `C:\\keys\\${value}` });
+		expect(JSON.parse(redactor.redactSessionLine(real))).toEqual({ text: `C:\\keys\\${SAVED_LOGIN_MARKER}` });
+	});
+
 	it("takes keys and tokens from the credential types, not references, other fields or the marker", () => {
 		const auth = authValuesOf({
 			command: { type: "api_key", key: "!op read op://vault/key-item" },
