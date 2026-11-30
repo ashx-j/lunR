@@ -84,6 +84,7 @@ describe("buildSystemPrompt", () => {
 		const options = { cwd: process.cwd(), contextFiles: [], skills: [] };
 		const lines: Record<string, string> = {
 			read: "Use read to examine files",
+			edit: "Change files with edit and write",
 			bash: "For gateway work",
 			subagent: "Resume a subagent only",
 			intercom: "Use intercom to coordinate",
