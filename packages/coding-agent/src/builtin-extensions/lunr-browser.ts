@@ -4,7 +4,7 @@ import { toolStatusDotFromContext } from "../modes/interactive/tool-renderers/re
 import { onBrowserEnabledChange, readBrowserSettings } from "../core/browser/settings.ts";
 import { BROWSER_DESCRIPTION, type BrowserInput, BrowserParams } from "../core/browser/schema.ts";
 import type { BrowserSession } from "../core/browser/runtime.ts";
-import type { Theme } from "../modes/interactive/theme/theme.ts";
+import type { Theme } from "../core/theme/theme.ts";
 
 const BROWSER_ACTIVITY_TICK_MS = 18;
 

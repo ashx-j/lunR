@@ -10,7 +10,7 @@ import { appendDebugLog } from "../../config.ts";
 import type { AgentSession } from "../../core/agent-session.ts";
 import { SessionManager } from "../../core/session-manager.ts";
 import type { SettingsManager } from "../../core/settings-manager.ts";
-import { theme } from "./theme/theme.ts";
+import { theme } from "../../core/theme/theme.ts";
 
 /** What /name needs from InteractiveMode. InteractiveMode builds one in `createSessionCommandHost`. */
 export interface SessionNameHost {

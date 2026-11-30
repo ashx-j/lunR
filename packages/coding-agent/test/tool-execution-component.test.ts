@@ -7,6 +7,7 @@ import { renderSubagentResult } from "../src/builtin-extensions/pi-subagents/src
 import { formatSearchDetail } from "../src/builtin-extensions/pi-web-access/render-search-chrome.ts";
 import { getReadmePath } from "../src/config.ts";
 import type { ToolDefinition } from "../src/core/extensions/types.ts";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { type BashOperations, createBashToolDefinition } from "../src/core/tools/bash.ts";
 import { createEditToolDefinition } from "../src/core/tools/edit.ts";
 import { createFindToolDefinition } from "../src/core/tools/find.ts";
@@ -19,7 +20,6 @@ import {
 	applyToolRunSpacing,
 	ToolExecutionComponent,
 } from "../src/modes/interactive/components/tool-execution.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { formatGroupedCall, toolGroupTree } from "../src/modes/interactive/tool-renderers/render-utils.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 

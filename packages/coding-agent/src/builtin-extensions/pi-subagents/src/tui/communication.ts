@@ -1,6 +1,6 @@
 import { Box, Container, Text } from "@earendil-works/pi-tui";
 import type { ToolRenderContext } from "../../../../core/extensions/types.ts";
-import type { Theme } from "../../../../modes/interactive/theme/theme.ts";
+import type { Theme } from "../../../../core/theme/theme.ts";
 import { readCommunication, type SubagentCommunication } from "../intercom/communication.ts";
 
 export function renderCommunicationBody(communication: SubagentCommunication, theme: Theme): Text {

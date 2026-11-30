@@ -7,10 +7,10 @@
 import { type Container, Markdown, type MarkdownTheme, Spacer, Text, type TUI } from "@earendil-works/pi-tui";
 import type { AgentSession } from "../../core/agent-session.ts";
 import type { KeybindingsManager } from "../../core/keybindings.ts";
+import { theme } from "../../core/theme/theme.ts";
 import { DynamicBorder } from "./components/dynamic-border.ts";
 import { formatKeyText, keyDisplayText } from "./components/keybinding-hints.ts";
 import { buildHelpLines } from "./slash-guidance.ts";
-import { theme } from "./theme/theme.ts";
 
 /** What /help and /hotkeys need from InteractiveMode. InteractiveMode builds one in `createChatViewHost`. */
 export interface HelpCommandHost {

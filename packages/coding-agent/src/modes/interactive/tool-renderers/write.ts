@@ -1,8 +1,8 @@
 import { Container, Text } from "@earendil-works/pi-tui";
 import type { ToolRenderResultOptions } from "../../../core/extensions/types.ts";
+import { getLanguageFromPath, highlightCode, type Theme } from "../../../core/theme/theme.ts";
 import type { createWriteToolDefinition } from "../../../core/tools/write.ts";
 import { keyHint } from "../components/keybinding-hints.ts";
-import { getLanguageFromPath, highlightCode, type Theme } from "../theme/theme.ts";
 import {
 	GroupedCallText,
 	normalizeDisplayText,

@@ -5,7 +5,7 @@ import { readSecret } from "../cli/read-secret.ts";
 import { createStartupTui, showStartupInput, startStartupTui } from "../cli/startup-ui.ts";
 import { loadInstallFeatures, saveInstallFeatures } from "../core/install-features.ts";
 import { SettingsManager } from "../core/settings-manager.ts";
-import { getSelectListTheme, theme } from "../modes/interactive/theme/theme.ts";
+import { getSelectListTheme, theme } from "../core/theme/theme.ts";
 import { loadGatewayConfig, saveGatewayConfig } from "./config.ts";
 import { createPairingStore } from "./pairing.ts";
 import { configureStartup, loadServiceSettings, type StartupMode, startGatewayService } from "./service.ts";

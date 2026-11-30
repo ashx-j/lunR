@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { initTheme } from "../src/core/theme/theme.ts";
 import {
 	type SettingsCallbacks,
 	type SettingsConfig,
 	SettingsSelectorComponent,
 } from "../src/modes/interactive/components/settings-selector.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 const config: SettingsConfig = {
 	autoCompact: true,
