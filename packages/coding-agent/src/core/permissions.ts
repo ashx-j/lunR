@@ -522,7 +522,7 @@ function webUrl(text: string): URL | undefined {
  * file, every origin a fetch_content or browser call opens, or web_search as a whole. Empty means no
  * session answer: one subagent, browser action, MCP or cron call says nothing about the next one,
  * and a fetch_content entry that is not an http(s) URL (a local video goes to a video service) has
- * no host to approve.
+ * no host to approve, nor does a fetch_content `prompt`.
  */
 function askApprovalKeys(toolName: string, input: Record<string, unknown>, cwd: string): string[] {
 	if (toolName === "bash" && typeof input.command === "string") return [`ask:bash:${input.command.trim()}`];
@@ -531,16 +531,39 @@ function askApprovalKeys(toolName: string, input: Record<string, unknown>, cwd: 
 	}
 	if (toolName === "web_search") return ["ask:web_search"];
 	const sent = webRequest(toolName, input);
-	if (!sent) return [];
+	// A video prompt is free text sent to a video service, so an answer for the host can't cover it.
+	if (!sent || (toolName === "fetch_content" && texts(input.prompt).length > 0)) return [];
 	// `origin` is scheme, host and port, so a session answer for one port doesn't cover another.
 	const origins = sent.flatMap((text) => webUrl(text)?.origin ?? []);
 	return origins.length === sent.length ? origins.map((origin) => `ask:${toolName}:${origin}`) : [];
 }
 
-/** The full URLs or queries a web call sends, capped like other questions and saying what was cut. */
-function webQuestionDetail(sent: string[]): string {
-	const text = sent.join("\n");
-	return text.length > 2000 ? `${text.slice(0, 2000)}… (${text.length - 2000} more characters)` : text;
+/** Characters of a web question's detail shown before the count of the rest; the TUI dialog cuts at 500. */
+const WEB_DETAIL_SHOWN = 400;
+
+/**
+ * What a web call sends besides its URLs or queries: fetch_content's video `prompt` and `model`, and
+ * web_search's `domainFilter`.
+ */
+function webExtras(toolName: string, input: Record<string, unknown>): string[] {
+	if (toolName === "fetch_content") {
+		return [
+			...texts(input.prompt).map((text) => `prompt: ${text}`),
+			...texts(input.model).map((text) => `model: ${text}`),
+		];
+	}
+	const domains = toolName === "web_search" ? texts(input.domainFilter) : [];
+	return domains.length > 0 ? [`domains: ${domains.join(", ")}`] : [];
+}
+
+/**
+ * The start of what a web call sends and how many characters are not shown, short enough that the
+ * dialog keeps the title (with the hosts) and the start of the first URL or query on one screen.
+ */
+function webQuestionDetail(lines: string[]): string {
+	const text = lines.join("\n");
+	const hidden = text.length - WEB_DETAIL_SHOWN;
+	return hidden > 0 ? `${text.slice(0, WEB_DETAIL_SHOWN)}… (${hidden} more characters not shown)` : text;
 }
 
 function askQuestion(toolName: string, input: Record<string, unknown>): { title: string; detail: string } {
@@ -548,11 +571,11 @@ function askQuestion(toolName: string, input: Record<string, unknown>): { title:
 	if (sent) {
 		const hosts = [...new Set(sent.flatMap((text) => webUrl(text)?.host ?? []))];
 		const to = hosts.length > 0 ? ` to ${hosts.join(", ")}` : "";
-		const what =
+		const title =
 			toolName === "web_search"
-				? `${sent.length === 1 ? "this query" : `these ${sent.length} queries`} to the search provider`
-				: `${sent.length === 1 ? "this URL" : `these ${sent.length} URLs`}${to}`;
-		return { title: `Allow ${toolName}? It sends ${what}.`, detail: webQuestionDetail(sent) };
+				? `Allow web_search? It sends ${sent.length === 1 ? "this query" : `these ${sent.length} queries`} to the search provider. Approving for this session allows every later search.`
+				: `Allow ${toolName}? It sends ${sent.length === 1 ? "this URL" : `these ${sent.length} URLs`}${to}.`;
+		return { title, detail: webQuestionDetail([...sent, ...webExtras(toolName, input)]) };
 	}
 	if (toolName === "subagent") {
 		const launches = getRequestedChildLaunches(input);

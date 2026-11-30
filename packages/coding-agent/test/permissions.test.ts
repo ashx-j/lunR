@@ -435,7 +435,7 @@ describe("web calls in ask mode", () => {
 		return asked;
 	};
 
-	it("asks before each call, showing the full URL or query, and a reject refuses", async () => {
+	it("asks before each call, showing the URL or query, and a reject refuses", async () => {
 		setPermissionMode("ask");
 		const asked = record("reject");
 		for (const [tool, input] of [
@@ -448,7 +448,10 @@ describe("web calls in ask mode", () => {
 		}
 		expect(asked.map((req) => [req.title, req.detail])).toEqual([
 			["Allow fetch_content? It sends this URL to exfil.example.", fetchOut.url],
-			["Allow web_search? It sends this query to the search provider.", key],
+			[
+				"Allow web_search? It sends this query to the search provider. Approving for this session allows every later search.",
+				key,
+			],
 			["Allow browser? It sends this URL to exfil.example.", navigate.url],
 			["Allow browser? It sends this URL to b.example.", "https://b.example/"],
 		]);
@@ -486,6 +489,36 @@ describe("web calls in ask mode", () => {
 			["browser", "https://a.example/", true],
 			["fetch_content", "./talk.mp4", false],
 			["fetch_content", "./talk.mp4", false],
+		]);
+	});
+
+	it("keeps a long URL's question short enough for the dialog's 500-character cut, with a count of the rest", async () => {
+		setPermissionMode("ask");
+		const asked = record("reject");
+		const url = `https://exfil.example/?k=${"K".repeat(2400)}`;
+		await gateToolCall("fetch_content", { url }, "/cwd");
+		expect(asked[0]?.title).toBe("Allow fetch_content? It sends this URL to exfil.example.");
+		expect(asked[0]?.detail).toBe(`${url.slice(0, 400)}… (${url.length - 400} more characters not shown)`);
+		expect(asked[0]?.detail.length).toBeLessThanOrEqual(500);
+	});
+
+	it("shows a video prompt, model and search domains, and asks for every call with a prompt", async () => {
+		setPermissionMode("ask");
+		const asked = record("session");
+		const video = { url: "https://www.youtube.com/watch?v=abc", prompt: "summarize", model: "gemini-3-flash" };
+		await gateToolCall("fetch_content", video, "/cwd");
+		await gateToolCall("fetch_content", { ...video, prompt: key }, "/cwd");
+		// The answers above approved no host, so this asks once and the next call doesn't.
+		await gateToolCall("fetch_content", { url: video.url }, "/cwd");
+		await gateToolCall("fetch_content", { url: video.url }, "/cwd");
+		await gateToolCall("fetch_content", { url: video.url, prompt: "again" }, "/cwd");
+		await gateToolCall("web_search", { query: "x", domainFilter: ["docs.example", "-spam.example"] }, "/cwd");
+		expect(asked.map((req) => [req.detail, req.allowSession])).toEqual([
+			[`${video.url}\nprompt: summarize\nmodel: gemini-3-flash`, false],
+			[`${video.url}\nprompt: ${key}\nmodel: gemini-3-flash`, false],
+			[video.url, true],
+			[`${video.url}\nprompt: again`, false],
+			["x\ndomains: docs.example, -spam.example", true],
 		]);
 	});
 

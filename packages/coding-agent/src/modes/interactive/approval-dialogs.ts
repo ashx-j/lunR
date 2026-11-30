@@ -76,8 +76,7 @@ function askToolApproval(host: ApprovalDialogHost, req: ApprovalRequest): Promis
 					done();
 					resolve("reject");
 				},
-				// Ask mode caps its details at about 2000 characters and says what it cut, so a URL shows whole.
-				{ message: req.kind === "tool" ? req.detail : req.detail.slice(0, 500) },
+				{ message: req.detail.slice(0, 500) },
 			);
 			return { component: selector, focus: selector };
 		});

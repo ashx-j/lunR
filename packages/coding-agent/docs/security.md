@@ -51,7 +51,7 @@ The `bash` tool refuses a command that names one of the locations as a word, suc
 
 This stops an accidental read, or a web page telling the model to read the files. It is not a sandbox. Bash still reads them through:
 
-- a variable other than `$HOME` and `$PI_CODING_AGENT_DIR` (`f=auth.json; cat ~/.lunr/agent/$f`), a glob (`cat ~/.lunr/agent/a*.json`) or a script
+- a variable other than a plain `$HOME` or `$PI_CODING_AGENT_DIR` prefix (`f=auth.json; cat ~/.lunr/agent/$f`, `cat "${PI_CODING_AGENT_DIR%/}/auth.json"`), a glob (`cat ~/.lunr/agent/a*.json`) or a script
 - a symlink or hard link under another name (`cat notes.json` where `notes.json -> auth.json`)
 - a command that reads the whole profile directory, such as `grep -r`, `find -exec cat`, `tar` or `cp -r`
 - a relative name after a directory change bash can't be read from the command text, such as `cd "$D"`, `pushd` or `cd -`
@@ -61,9 +61,9 @@ The guard covers tool calls the model makes. Text you add yourself, such as `@~/
 
 ## Permission Modes and the Network
 
-Ask mode asks you before `fetch_content`, `web_search` and a browser navigation (`navigate`, or a new tab with a URL) run, because a URL or search query the model picks can carry data off the machine. The question shows each URL or query in full, up to 2000 characters with a count of the rest, and names every host. One `fetch_content` call with several URLs asks once.
+Ask mode asks you before `fetch_content`, `web_search` and a browser navigation (`navigate`, or a new tab with a URL) run, because a URL or search query the model picks can carry data off the machine. The question names every host and shows the start of what the call sends, the URLs or queries plus a video `prompt` and `model` or search `domainFilter`, with a count of the characters it doesn't show. One `fetch_content` call with several URLs asks once. A read-only subagent started from an ask-mode session launches without a question, and its web calls run unasked, as in read-only mode.
 
-Approve for this session covers the hosts the call named (scheme, host and port), for that tool only, and a later call runs without a question only when you approved all of its hosts. For `web_search` it covers every later search. Always allow saves the rule `web_search`; `fetch_content` and browser navigation have no Always allow, because an allow rule can't name a host. To stop the question for every host, add `fetch_content` or `browser` to `permissions.allow`; `browser` also allows clicking and typing on pages. Where nobody can answer (`-p`, cron, subagents, RPC or SDK sessions without an approval handler), the call is refused and the model is told which rule would allow it.
+Approve for this session covers the hosts the call named (scheme, host and port), for that tool only, and a later call runs without a question only when you approved all of its hosts. Redirects those hosts send are followed without a question. A `fetch_content` call with a `prompt` asks every time, because the prompt is free text sent to a video service. For `web_search` it covers every later search. Always allow saves the rule `web_search`; `fetch_content` and browser navigation have no Always allow, because an allow rule can't name a host. To stop the question for every host, add `fetch_content` or `browser` to `permissions.allow`; `browser` also allows clicking and typing on pages. Where nobody can answer (`-p`, cron, subagents, RPC or SDK sessions without an approval handler), the call is refused and the model is told which rule would allow it.
 
 When a page blocks bots, `fetch_content` can pass the URL on to a reader service (Jina, Parallel or Gemini), and it sends a local video file to Gemini for analysis. A local file has no host to approve, so ask mode asks each time.
 
