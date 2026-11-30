@@ -261,8 +261,9 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 
 	/**
 	 * Says whether a tool call can change state, given its validated arguments.
-	 * In parallel mode such a call waits for every earlier call in the message to finish,
-	 * and no later call starts until it is done. Other calls still run concurrently.
+	 * In parallel mode such a call waits for every earlier call in the message to finish
+	 * before `beforeToolCall` decides it, and no later call starts until it is done.
+	 * Other calls still run concurrently.
 	 * Without this hook every call is concurrent, as before.
 	 */
 	toolCallMutates?: (toolCall: AgentToolCall, args: unknown) => boolean;

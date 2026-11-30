@@ -11,7 +11,7 @@ import { getAgentDir } from "../config.ts";
 import { needsAutoReview } from "./auto-review.ts";
 import type { ExtensionRunner } from "./extensions/index.ts";
 import type { CompiledPermissionRules } from "./permission-rules.ts";
-import { gateToolCall, type PermissionMode } from "./permissions.ts";
+import { gateToolCall, MODE_SWITCHING_TOOLS, type PermissionMode } from "./permissions.ts";
 import { readOnlyModeBlockReason } from "./plan-mode.ts";
 import { rollbackSnapshotBeforeWrite } from "./rollback.ts";
 import type { SettingsManager } from "./settings-manager.ts";
@@ -58,7 +58,9 @@ export function installToolCallHooks(agent: Agent, host: ToolCallHooksHost): voi
 	// lunr: calls read-only mode knows to change state (edit, write, mutating bash, ...) run in
 	// the order the model wrote them; other calls in the same message still run concurrently.
 	// Unknown extension tools stay concurrent; they can opt out with executionMode "sequential".
-	agent.toolCallMutates = (toolCall, args) => readOnlyModeBlockReason(toolCall.name, args) !== undefined;
+	// Tools that switch the permission mode are ordered too, so later calls see the new mode.
+	agent.toolCallMutates = (toolCall, args) =>
+		MODE_SWITCHING_TOOLS.has(toolCall.name) || readOnlyModeBlockReason(toolCall.name, args) !== undefined;
 	agent.beforeToolCall = async ({ toolCall, args, assistantMessage }) => {
 		// lunr: the permission gate runs before host gates and may request approval.
 		const rules = host.permissionRules();
