@@ -1,13 +1,13 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { CuratorServerHandle } from "./curator-server.ts";
-import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { platform } from "node:os";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { CuratorServerHandle } from "./curator-server.ts";
 import { loadCuratorServer } from "./lazy.ts";
-import { normalizeProviderInput, saveConfig, type PendingCurate } from "./web-config.ts";
+import { normalizeProviderInput, type PendingCurate, saveConfig } from "./web-config.ts";
 import { extractDomain } from "./web-format.ts";
 import {
 	buildCurationCancelledReturn,
@@ -26,11 +26,12 @@ import {
 
 export async function openInBrowser(pi: ExtensionAPI, url: string): Promise<void> {
 	const plat = platform();
-	const result = plat === "darwin"
-		? await pi.exec("open", [url])
-		: plat === "win32"
-			? await pi.exec("cmd", ["/c", "start", "", url])
-			: await pi.exec("xdg-open", [url]);
+	const result =
+		plat === "darwin"
+			? await pi.exec("open", [url])
+			: plat === "win32"
+				? await pi.exec("cmd", ["/c", "start", "", url])
+				: await pi.exec("xdg-open", [url]);
 	if (result.code !== 0) {
 		throw new Error(result.stderr || `Failed to open browser (exit code ${result.code})`);
 	}
@@ -70,7 +71,9 @@ export async function getGlimpseOpen() {
 		try {
 			glimpseOpen = (await import(resolved)).open;
 			return glimpseOpen;
-		} catch {}
+		} catch {
+			// Probe: glimpse failed to load, so the caller falls back to the browser.
+		}
 	}
 	glimpseOpen = null;
 	return glimpseOpen;
@@ -113,7 +116,13 @@ export function openInGlimpse(
 }
 
 /** Starts the curator server for a pending web_search call and opens it in Glimpse or the browser. */
-export async function openCuratorBrowser(state: WebAccessState, callId: string, pc: PendingCurate, searchesComplete: boolean, ctx: ExtensionContext): Promise<void> {
+export async function openCuratorBrowser(
+	state: WebAccessState,
+	callId: string,
+	pc: PendingCurate,
+	searchesComplete: boolean,
+	ctx: ExtensionContext,
+): Promise<void> {
 	const { pi, pendingCurates, activeCurators, glimpseWins, curateKey } = state;
 	if (pendingCurates.get(callId) !== pc) return;
 	let handle: CuratorServerHandle | null = null;
@@ -136,15 +145,10 @@ export async function openCuratorBrowser(state: WebAccessState, callId: string, 
 		pc.phase = "curating";
 
 		const searchAbort = new AbortController();
-		const addSearchSignal = pc.signal
-			? AbortSignal.any([pc.signal, searchAbort.signal])
-			: searchAbort.signal;
+		const addSearchSignal = pc.signal ? AbortSignal.any([pc.signal, searchAbort.signal]) : searchAbort.signal;
 
 		const sessionToken = randomUUID();
-		const [{ startCuratorServer }] = await Promise.all([
-			loadCuratorServer(),
-			ensureSummaryReview(state),
-		]);
+		const [{ startCuratorServer }] = await Promise.all([loadCuratorServer(), ensureSummaryReview(state)]);
 		if (pendingCurates.get(callId) !== pc) return;
 		handle = await startCuratorServer(
 			{
@@ -162,7 +166,13 @@ export async function openCuratorBrowser(state: WebAccessState, callId: string, 
 					if (pendingCurates.get(callId) !== pc) throw new Error("Curator session is no longer active.");
 					pc.onUpdate?.({
 						content: [{ type: "text", text: "Generating summary draft..." }],
-						details: { phase: "generating-summary", progress: 0.9, curatorUrl: pc.curatorUrl, timeoutSeconds: pc.timeoutSeconds, shortcut: curateKey },
+						details: {
+							phase: "generating-summary",
+							progress: 0.9,
+							curatorUrl: pc.curatorUrl,
+							timeoutSeconds: pc.timeoutSeconds,
+							shortcut: curateKey,
+						},
 					});
 					const draft = await generateSummaryForSelectedIndices(
 						state,
@@ -176,19 +186,26 @@ export async function openCuratorBrowser(state: WebAccessState, callId: string, 
 					if (pendingCurates.get(callId) !== pc) throw new Error("Curator session is no longer active.");
 					pc.onUpdate?.({
 						content: [{ type: "text", text: "Summary draft ready — waiting for approval..." }],
-						details: { phase: "waiting-for-approval", progress: 1, curatorUrl: pc.curatorUrl, timeoutSeconds: pc.timeoutSeconds, shortcut: curateKey },
+						details: {
+							phase: "waiting-for-approval",
+							progress: 1,
+							curatorUrl: pc.curatorUrl,
+							timeoutSeconds: pc.timeoutSeconds,
+							shortcut: curateKey,
+						},
 					});
 					return draft;
 				},
 				onSubmit(payload) {
 					if (pendingCurates.get(callId) !== pc) return;
 					searchAbort.abort();
-					const filtered = payload.selectedQueryIndices.length > 0
-						? filterByQueryIndices(payload.selectedQueryIndices, pc.searchResults)
-						: collectAllResultsAndUrls(pc.searchResults);
-					const filteredInline = pc.allInlineContent.filter(c => filtered.urls.includes(c.url));
+					const filtered =
+						payload.selectedQueryIndices.length > 0
+							? filterByQueryIndices(payload.selectedQueryIndices, pc.searchResults)
+							: collectAllResultsAndUrls(pc.searchResults);
+					const filteredInline = pc.allInlineContent.filter((c) => filtered.urls.includes(c.url));
 					const base: SearchReturnOptions = {
-						queryList: filtered.results.map(r => r.query),
+						queryList: filtered.results.map((r) => r.query),
 						results: filtered.results,
 						urls: filtered.urls,
 						includeContent: pc.includeContent,
@@ -209,31 +226,39 @@ export async function openCuratorBrowser(state: WebAccessState, callId: string, 
 					if (pendingCurates.get(callId) !== pc) return;
 					searchAbort.abort();
 					if (reason === "timeout") {
-						const resolvedSummary = resolveSummaryForSubmit(state, { selectedQueryIndices: [], summary: undefined, summaryMeta: undefined }, pc.searchResults);
+						const resolvedSummary = resolveSummaryForSubmit(
+							state,
+							{ selectedQueryIndices: [], summary: undefined, summaryMeta: undefined },
+							pc.searchResults,
+						);
 						const all = collectAllResultsAndUrls(pc.searchResults);
-						const filteredInline = pc.allInlineContent.filter(c => all.urls.includes(c.url));
-						pc.finish(buildSearchReturn(state, {
-							queryList: all.results.map(r => r.query),
-							results: all.results,
-							urls: all.urls,
-							includeContent: pc.includeContent,
-							inlineContent: filteredInline.length > 0 ? filteredInline : undefined,
-							curated: true,
-							curatedFrom: pc.searchResults.size,
-							workflow: pc.workflow,
-							approvedSummary: resolvedSummary.approvedSummary,
-							summaryMeta: resolvedSummary.summaryMeta,
-						}));
+						const filteredInline = pc.allInlineContent.filter((c) => all.urls.includes(c.url));
+						pc.finish(
+							buildSearchReturn(state, {
+								queryList: all.results.map((r) => r.query),
+								results: all.results,
+								urls: all.urls,
+								includeContent: pc.includeContent,
+								inlineContent: filteredInline.length > 0 ? filteredInline : undefined,
+								curated: true,
+								curatedFrom: pc.searchResults.size,
+								workflow: pc.workflow,
+								approvedSummary: resolvedSummary.approvedSummary,
+								summaryMeta: resolvedSummary.summaryMeta,
+							}),
+						);
 					} else {
 						const conn = activeCurators.get(callId)?.getConnectionState();
-						pc.finish(buildCurationCancelledReturn(reason, {
-							queries: Array.from(pc.searchResults.values()),
-							queryCount: pc.queryList.length,
-							browserConnected: conn?.browserConnected,
-							lastHeartbeatAgeMs: conn?.lastHeartbeatAgeMs,
-							curatorUrl: pc.curatorUrl,
-							browserOpenError: pc.browserOpenError,
-						}));
+						pc.finish(
+							buildCurationCancelledReturn(reason, {
+								queries: Array.from(pc.searchResults.values()),
+								queryCount: pc.queryList.length,
+								browserConnected: conn?.browserConnected,
+								lastHeartbeatAgeMs: conn?.lastHeartbeatAgeMs,
+								curatorUrl: pc.curatorUrl,
+								browserOpenError: pc.browserOpenError,
+							}),
+						);
 					}
 					closeCurator(state, callId);
 				},
@@ -253,11 +278,15 @@ export async function openCuratorBrowser(state: WebAccessState, callId: string, 
 				async onAddSearch(query, queryIndex, provider) {
 					if (pendingCurates.get(callId) !== pc) throw new Error("Curator session is no longer active.");
 					const normalizedProvider = normalizeProviderInput(provider);
-					const requestedProvider = !normalizedProvider || normalizedProvider === "auto"
-						? pc.searchProvider
-						: normalizedProvider;
+					const requestedProvider =
+						!normalizedProvider || normalizedProvider === "auto" ? pc.searchProvider : normalizedProvider;
 					try {
-						const { answer, results, inlineContent, provider: actualProvider } = await runSearch(state, query, {
+						const {
+							answer,
+							results,
+							inlineContent,
+							provider: actualProvider,
+						} = await runSearch(state, query, {
 							provider: requestedProvider,
 							numResults: pc.numResults,
 							recencyFilter: pc.recencyFilter,
@@ -271,13 +300,19 @@ export async function openCuratorBrowser(state: WebAccessState, callId: string, 
 						if (inlineContent) pc.allInlineContent.push(...inlineContent);
 						return {
 							answer,
-							results: results.map(r => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
+							results: results.map((r) => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
 							provider: actualProvider,
 						};
 					} catch (err) {
 						const message = err instanceof Error ? err.message : String(err);
 						if (pendingCurates.get(callId) === pc) {
-							pc.searchResults.set(queryIndex, { query, answer: "", results: [], error: message, provider: requestedProvider });
+							pc.searchResults.set(queryIndex, {
+								query,
+								answer: "",
+								results: [],
+								error: message,
+								provider: requestedProvider,
+							});
 						}
 						throw err;
 					}
@@ -303,7 +338,7 @@ export async function openCuratorBrowser(state: WebAccessState, callId: string, 
 			} else {
 				handle.pushResult(qi, {
 					answer: data.answer,
-					results: data.results.map(r => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
+					results: data.results.map((r) => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
 					provider: data.provider || pc.defaultProvider,
 				});
 			}
@@ -311,7 +346,14 @@ export async function openCuratorBrowser(state: WebAccessState, callId: string, 
 		if (searchesComplete) handle.searchesDone();
 
 		pc.onUpdate?.({
-			content: [{ type: "text", text: searchesComplete ? "Waiting for summary approval in browser..." : "Searches streaming to browser..." }],
+			content: [
+				{
+					type: "text",
+					text: searchesComplete
+						? "Waiting for summary approval in browser..."
+						: "Searches streaming to browser...",
+				},
+			],
 			details: {
 				phase: "curating",
 				progress: searchesComplete ? 1 : 0.5,

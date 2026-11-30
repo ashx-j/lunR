@@ -2,14 +2,14 @@
 // empty-output checks, structured output, the completion guard, the output file and the final update.
 // Also builds the late result of a child that exited after it detached for intercom.
 import { existsSync } from "node:fs";
-import { buildControlEvent } from "../shared/subagent-control.ts";
-import { getFinalOutput, detectSubagentError } from "../../shared/utils.ts";
 import { writeArtifact } from "../../shared/artifacts.ts";
 import type { SingleResult } from "../../shared/types.ts";
-import { evaluateCompletionMutationGuard } from "../shared/completion-guard.ts";
-import { readStructuredOutput } from "../shared/structured-output.ts";
-import { formatSavedOutputReference, resolveSingleOutput } from "../shared/single-output.ts";
+import { detectSubagentError, getFinalOutput } from "../../shared/utils.ts";
 import { stripAcceptanceReport } from "../shared/acceptance.ts";
+import { evaluateCompletionMutationGuard } from "../shared/completion-guard.ts";
+import { formatSavedOutputReference, resolveSingleOutput } from "../shared/single-output.ts";
+import { readStructuredOutput } from "../shared/structured-output.ts";
+import { buildControlEvent } from "../shared/subagent-control.ts";
 import { formatTurnBudgetOutput, turnBudgetExceededMessage, turnBudgetSoftNote } from "../shared/turn-budget.ts";
 import {
 	type AttemptState,
@@ -36,13 +36,18 @@ export function recoverDetachedResult(attempt: AttemptState, finalCode: number, 
 		tokens: recoveredProgress.tokens,
 		durationMs: recoveredProgress.durationMs,
 	};
-	const acceptanceOutput = getFinalOutput(recoveredResult.messages ?? []).trim()
-		|| recoveredResult.error
-		|| recoveredResult.finalOutput
-		|| "Detached child exited without final output.";
+	const acceptanceOutput =
+		getFinalOutput(recoveredResult.messages ?? []).trim() ||
+		recoveredResult.error ||
+		recoveredResult.finalOutput ||
+		"Detached child exited without final output.";
 	acceptanceOutputByResult.set(recoveredResult, acceptanceOutput);
 	let fullOutput = stripAcceptanceReport(acceptanceOutput);
-	fullOutput = fullOutput.trim() || recoveredResult.error || recoveredResult.finalOutput || "Detached child exited without final output.";
+	fullOutput =
+		fullOutput.trim() ||
+		recoveredResult.error ||
+		recoveredResult.finalOutput ||
+		"Detached child exited without final output.";
 	recoveredResult.outputMode = options.outputMode ?? "inline";
 	if (options.outputPath && recoveredResult.exitCode === 0) {
 		const resolvedOutput = resolveSingleOutput(options.outputPath, fullOutput, shared.outputSnapshot, runtimeCwd);
@@ -58,10 +63,15 @@ export function recoverDetachedResult(attempt: AttemptState, finalCode: number, 
 			recoveredProgress.error = recoveredResult.error;
 		}
 	}
-	recoveredResult.finalOutput = options.outputMode === "file-only" && recoveredResult.savedOutputPath && recoveredResult.outputReference
-		? recoveredResult.outputReference.message
-		: fullOutput;
-	if (recoveredResult.artifactPaths && options.artifactConfig?.enabled !== false && options.artifactConfig?.includeOutput !== false) {
+	recoveredResult.finalOutput =
+		options.outputMode === "file-only" && recoveredResult.savedOutputPath && recoveredResult.outputReference
+			? recoveredResult.outputReference.message
+			: fullOutput;
+	if (
+		recoveredResult.artifactPaths &&
+		options.artifactConfig?.enabled !== false &&
+		options.artifactConfig?.includeOutput !== false
+	) {
 		try {
 			writeArtifact(recoveredResult.artifactPaths.outputPath, fullOutput);
 		} catch {
@@ -95,7 +105,8 @@ export function finalizeAttempt(attempt: AttemptState, exitCode: number): Single
 		result.finalOutput = "Detached for intercom coordination before task completion.";
 		result.outputMode = options.outputMode ?? "inline";
 		if (options.outputPath) {
-			result.outputSaveError = "Output file was not finalized because the subagent detached for intercom coordination.";
+			result.outputSaveError =
+				"Output file was not finalized because the subagent detached for intercom coordination.";
 		}
 		return result;
 	}
@@ -161,50 +172,62 @@ export function finalizeAttempt(attempt: AttemptState, exitCode: number): Single
 			? `${timeoutMessage}\n\nPartial output before timeout:\n${fullOutput}`
 			: timeoutMessage;
 	} else if (result.turnBudgetExceeded && result.turnBudget) {
-		fullOutput = formatTurnBudgetOutput(turnBudgetExceededMessage(result.turnBudget, result.turnBudget.turnCount), fullOutput);
+		fullOutput = formatTurnBudgetOutput(
+			turnBudgetExceededMessage(result.turnBudget, result.turnBudget.turnCount),
+			fullOutput,
+		);
 	} else if (result.wrapUpRequested && result.turnBudget?.outcome === "wrap-up-requested") {
-		const note = turnBudgetSoftNote(result.turnBudget, result.turnBudget.wrapUpRequestedAtTurn ?? result.turnBudget.turnCount);
+		const note = turnBudgetSoftNote(
+			result.turnBudget,
+			result.turnBudget.wrapUpRequestedAtTurn ?? result.turnBudget.turnCount,
+		);
 		fullOutput = fullOutput.trim() ? `${note}\n\n${fullOutput}` : note;
 	}
-	const completionGuard = result.exitCode === 0 && !result.error
-		? evaluateCompletionMutationGuard({
-			permissions: spec.effectivePermissions,
-			task: shared.originalTask ?? task,
-			messages: result.messages,
-			tools: spec.effectivePermissions === "read-only" ? ["read", "grep", "find", "ls", "bash"] : undefined,
-		})
-		: undefined;
+	const completionGuard =
+		result.exitCode === 0 && !result.error
+			? evaluateCompletionMutationGuard({
+					permissions: spec.effectivePermissions,
+					task: shared.originalTask ?? task,
+					messages: result.messages,
+					tools: spec.effectivePermissions === "read-only" ? ["read", "grep", "find", "ls", "bash"] : undefined,
+				})
+			: undefined;
 	if (completionGuard?.triggered && !attempt.observedMutationAttempt) {
 		result.exitCode = 1;
-		result.error = "Subagent completed without making edits for an implementation task.\nIt appears to have returned planning or scratchpad output instead of applying changes.";
+		result.error =
+			"Subagent completed without making edits for an implementation task.\nIt appears to have returned planning or scratchpad output instead of applying changes.";
 		progress.status = "failed";
 		progress.error = result.error;
-		emitControlEvent(attempt, buildControlEvent({
-			from: progress.activityState,
-			to: "needs_attention",
-			runId: options.runId ?? spec.childId,
-			agent: spec.description,
-			index: options.index,
-			ts: Date.now(),
-			message: `${spec.description} completed without making edits for an implementation task`,
-			reason: "completion_guard",
-		}));
+		emitControlEvent(
+			attempt,
+			buildControlEvent({
+				from: progress.activityState,
+				to: "needs_attention",
+				runId: options.runId ?? spec.childId,
+				agent: spec.description,
+				index: options.index,
+				ts: Date.now(),
+				message: `${spec.description} completed without making edits for an implementation task`,
+				reason: "completion_guard",
+			}),
+		);
 	}
-		if (options.outputPath && result.exitCode === 0) {
-			const resolvedOutput = resolveSingleOutput(options.outputPath, fullOutput, shared.outputSnapshot, runtimeCwd);
-			fullOutput = stripAcceptanceReport(resolvedOutput.fullOutput);
-			result.savedOutputPath = resolvedOutput.savedPath;
-			result.outputSaveError = resolvedOutput.saveError;
-			if (resolvedOutput.savedPath) {
-				result.outputReference = formatSavedOutputReference(resolvedOutput.savedPath, fullOutput);
-			}
+	if (options.outputPath && result.exitCode === 0) {
+		const resolvedOutput = resolveSingleOutput(options.outputPath, fullOutput, shared.outputSnapshot, runtimeCwd);
+		fullOutput = stripAcceptanceReport(resolvedOutput.fullOutput);
+		result.savedOutputPath = resolvedOutput.savedPath;
+		result.outputSaveError = resolvedOutput.saveError;
+		if (resolvedOutput.savedPath) {
+			result.outputReference = formatSavedOutputReference(resolvedOutput.savedPath, fullOutput);
+		}
 	}
-		artifactOutputByResult.set(result, fullOutput);
-		acceptanceOutputByResult.set(result, acceptanceOutput);
+	artifactOutputByResult.set(result, fullOutput);
+	acceptanceOutputByResult.set(result, acceptanceOutput);
 	result.outputMode = options.outputMode ?? "inline";
-	result.finalOutput = options.outputMode === "file-only" && result.savedOutputPath && result.outputReference
-		? result.outputReference.message
-		: fullOutput;
+	result.finalOutput =
+		options.outputMode === "file-only" && result.savedOutputPath && result.outputReference
+			? result.outputReference.message
+			: fullOutput;
 	result.controlEvents = allControlEvents.length ? allControlEvents : undefined;
 	if (options.onUpdate) {
 		const finalText = result.finalOutput || result.error || "(no output)";

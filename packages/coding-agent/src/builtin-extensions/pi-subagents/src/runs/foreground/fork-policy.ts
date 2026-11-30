@@ -1,11 +1,24 @@
 // Decides which children fork the parent session, and wraps their tasks, session files and thinking notes.
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
-import { type MaterializedChainStep, isParallelStep, isDynamicParallelStep, type MaterializedSequentialStep } from "../../shared/settings.ts";
 import { lunrContextPolicy } from "../../shared/lunr-child-context.ts";
-import { type Details, type ChildRuntimeConfig, wrapForkTask } from "../../shared/types.ts";
-import type { SubagentParamsLike, AgentDefaultContextPolicy, ForkSessionFileForTask, ForkThinkingOverrideForTask, MaterializedParams } from "./executor-types.ts";
+import {
+	isDynamicParallelStep,
+	isParallelStep,
+	type MaterializedChainStep,
+	type MaterializedSequentialStep,
+} from "../../shared/settings.ts";
+import { type ChildRuntimeConfig, type Details, wrapForkTask } from "../../shared/types.ts";
+import type {
+	AgentDefaultContextPolicy,
+	ForkSessionFileForTask,
+	ForkThinkingOverrideForTask,
+	MaterializedParams,
+	SubagentParamsLike,
+} from "./executor-types.ts";
 
-export function resolveAgentDefaultContextPolicy<P extends SubagentParamsLike>(params: P): AgentDefaultContextPolicy<P> {
+export function resolveAgentDefaultContextPolicy<P extends SubagentParamsLike>(
+	params: P,
+): AgentDefaultContextPolicy<P> {
 	// lunr: hide fork from the model; force every child to fresh. Fork internals stay.
 	return lunrContextPolicy(params);
 }
@@ -106,16 +119,17 @@ export function collectChainThinkingOverrides(
 	return thinkingOverrides;
 }
 
-export function wrapChainTasksForFork(chain: MaterializedChainStep[], contextPolicy: AgentDefaultContextPolicy): MaterializedChainStep[] {
+export function wrapChainTasksForFork(
+	chain: MaterializedChainStep[],
+	contextPolicy: AgentDefaultContextPolicy,
+): MaterializedChainStep[] {
 	return chain.map((step, stepIndex) => {
 		if (isParallelStep(step)) {
 			return {
 				...step,
 				parallel: step.parallel.map((task) => ({
 					...task,
-					task: shouldForkAgent(contextPolicy, task.agent)
-						? wrapForkTask(task.task ?? "{previous}")
-						: task.task,
+					task: shouldForkAgent(contextPolicy, task.agent) ? wrapForkTask(task.task ?? "{previous}") : task.task,
 				})),
 			};
 		}
@@ -170,13 +184,15 @@ export function preflightForkSessionsForStaticTasks(
 		if (isDynamicParallelStep(step)) {
 			const maxItems = step.expand.maxItems ?? dynamicFanoutMaxItems ?? 0;
 			if (shouldForkAgent(contextPolicy, step.parallel.agent)) {
-				for (let itemIndex = 0; itemIndex < maxItems; itemIndex++) sessionFileForTask(step.parallel.agent, flatIndex + itemIndex, step.parallel.model);
+				for (let itemIndex = 0; itemIndex < maxItems; itemIndex++)
+					sessionFileForTask(step.parallel.agent, flatIndex + itemIndex, step.parallel.model);
 			}
 			flatIndex += maxItems;
 			continue;
 		}
 		const sequential = step as MaterializedSequentialStep;
-		if (shouldForkAgent(contextPolicy, sequential.agent)) sessionFileForTask(sequential.agent, flatIndex, sequential.model);
+		if (shouldForkAgent(contextPolicy, sequential.agent))
+			sessionFileForTask(sequential.agent, flatIndex, sequential.model);
 		flatIndex++;
 	}
 }

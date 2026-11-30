@@ -63,10 +63,7 @@ export function createResultStore() {
 		const now = Date.now();
 
 		for (const entry of ctx.sessionManager.getBranch()) {
-			if (
-				entry.type === "custom" &&
-				entry.customType === "web-search-results"
-			) {
+			if (entry.type === "custom" && entry.customType === "web-search-results") {
 				const data = entry.data;
 				if (isValidStoredData(data) && now - data.timestamp < CACHE_TTL_MS) {
 					storedResults.set(data.id, data);

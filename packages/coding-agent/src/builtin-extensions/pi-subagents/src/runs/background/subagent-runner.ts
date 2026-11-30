@@ -2,14 +2,19 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeAtomicJson } from "../../shared/atomic-json.ts";
-import { type BuiltRunnerSubagentStep as SubagentStep, isDynamicRunnerGroup, isParallelGroup } from "../shared/parallel-utils.ts";
+import {
+	isDynamicRunnerGroup,
+	isParallelGroup,
+	type BuiltRunnerSubagentStep as SubagentStep,
+} from "../shared/parallel-utils.ts";
 import { acquireSessionLease } from "../shared/session-lease.ts";
-import { type SubagentRunConfig, consumePendingAppendRequests, createRunState } from "./runner-state.ts";
 import { startRunControl } from "./runner-control.ts";
 import { runDynamicGroupStep } from "./runner-dynamic-step.ts";
+import { finalizeRun } from "./runner-finalize.ts";
 import { runParallelGroupStep } from "./runner-parallel-step.ts";
 import { runSequentialStep } from "./runner-sequential-step.ts";
-import { finalizeRun } from "./runner-finalize.ts";
+import { consumePendingAppendRequests, createRunState, type SubagentRunConfig } from "./runner-state.ts";
+
 export { runSingleStep } from "./runner-single-step.ts";
 
 /** Runs one background run: setup, then each step in order (appended chain steps included), then finalization. */
@@ -50,11 +55,15 @@ async function waitForStartupControl(
 			try {
 				payload = JSON.parse(fs.readFileSync(controlPath, "utf-8")) as { action?: unknown; token?: unknown };
 			} catch (error) {
-				throw new Error(`Failed to read runner startup control '${controlPath}': ${error instanceof Error ? error.message : String(error)}`);
+				throw new Error(
+					`Failed to read runner startup control '${controlPath}': ${error instanceof Error ? error.message : String(error)}`,
+				);
 			}
-			if (payload.token !== token) throw new Error("Runner startup control token does not match the acquired session lease.");
+			if (payload.token !== token)
+				throw new Error("Runner startup control token does not match the acquired session lease.");
 			if (payload.action === action) return;
-			if (payload.action !== "ack" && payload.action !== "proceed") throw new Error("Runner startup control action is invalid.");
+			if (payload.action !== "ack" && payload.action !== "proceed")
+				throw new Error("Runner startup control action is invalid.");
 		}
 		await new Promise((resolve) => setTimeout(resolve, 20));
 	}
@@ -78,7 +87,12 @@ async function runConfiguredSubagent(config: SubagentRunConfig): Promise<void> {
 	try {
 		if (config.revivalLease) {
 			lease = acquireSessionLease(config.revivalLease);
-			writeAtomicJson(startupPath, { state: "ready", token: lease.owner.token, pid: process.pid, owner: lease.owner });
+			writeAtomicJson(startupPath, {
+				state: "ready",
+				token: lease.owner.token,
+				pid: process.pid,
+				owner: lease.owner,
+			});
 			await waitForStartupControl(startupAckPath, lease.owner.token, "ack");
 			writeAtomicJson(startupPath, { state: "acknowledged", token: lease.owner.token, pid: process.pid });
 			await waitForStartupControl(startupProceedPath, lease.owner.token, "proceed");
@@ -95,7 +109,11 @@ async function runConfiguredSubagent(config: SubagentRunConfig): Promise<void> {
 	} catch (error) {
 		if (config.revivalLease && !startupCommitted) {
 			try {
-				writeAtomicJson(startupPath, { state: "error", pid: process.pid, error: error instanceof Error ? error.message : String(error) });
+				writeAtomicJson(startupPath, {
+					state: "error",
+					pid: process.pid,
+					error: error instanceof Error ? error.message : String(error),
+				});
 			} catch {
 				// The parent will time out and terminate this runner if the handshake cannot be written.
 			}

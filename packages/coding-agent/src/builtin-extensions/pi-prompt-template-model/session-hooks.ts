@@ -1,5 +1,10 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { consumePendingSkillMessage, getCurrentModel, restoreSessionState, type PromptModelState } from "./extension-state.ts";
+import {
+	consumePendingSkillMessage,
+	getCurrentModel,
+	type PromptModelState,
+	restoreSessionState,
+} from "./extension-state.ts";
 import { generateBoomerangSummary, generateIterationSummary } from "./loop-utils.ts";
 import { refreshPrompts } from "./prompt-commands.ts";
 import type { createToolManager } from "./tool-manager.ts";
@@ -72,7 +77,14 @@ export function registerSessionHooks(state: PromptModelState, toolManager: ToolM
 
 		const restoreFn = async () => {
 			if (restoreModel || restoreThinking !== undefined) {
-				await restoreSessionState(state, ctx, restoreModel, restoreThinking, getCurrentModel(state, ctx), pi.getThinkingLevel());
+				await restoreSessionState(
+					state,
+					ctx,
+					restoreModel,
+					restoreThinking,
+					getCurrentModel(state, ctx),
+					pi.getThinkingLevel(),
+				);
 			}
 		};
 		const processed = await toolManager.processQueue(ctx, restoreFn);

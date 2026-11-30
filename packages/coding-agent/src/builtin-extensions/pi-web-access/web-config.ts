@@ -1,11 +1,8 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { AgentToolResult, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { KeyId } from "@earendil-works/pi-tui";
 import type { ExtractedContent } from "./extract.ts";
-import type { SearchProvider, ResolvedSearchProvider } from "./gemini-search.ts";
-import { getWebSearchConfigDir, getWebSearchConfigPath } from "./utils.ts";
-import type { QueryResultData } from "./storage.ts";
-import type { SummaryGenerationContext } from "./summary-review.ts";
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import type { ResolvedSearchProvider, SearchProvider } from "./gemini-search.ts";
 import {
 	loadBrave,
 	loadExa,
@@ -16,6 +13,9 @@ import {
 	loadTavily,
 } from "./lazy.ts";
 import { collectSearchQueries } from "./render-search-chrome.ts";
+import type { QueryResultData } from "./storage.ts";
+import type { SummaryGenerationContext } from "./summary-review.ts";
+import { getWebSearchConfigDir, getWebSearchConfigPath } from "./utils.ts";
 
 const WEB_SEARCH_CONFIG_PATH = getWebSearchConfigPath();
 
@@ -83,10 +83,13 @@ export function saveConfig(updates: Partial<WebSearchConfig>): void {
 	Object.assign(config, updates);
 	const dir = getWebSearchConfigDir();
 	if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-	writeFileSync(WEB_SEARCH_CONFIG_PATH, JSON.stringify(config, null, 2) + "\n");
+	writeFileSync(WEB_SEARCH_CONFIG_PATH, `${JSON.stringify(config, null, 2)}\n`);
 }
 
-export const DEFAULT_SHORTCUTS: { curate: KeyId; activity: KeyId } = { curate: "ctrl+shift+s", activity: "ctrl+shift+w" };
+export const DEFAULT_SHORTCUTS: { curate: KeyId; activity: KeyId } = {
+	curate: "ctrl+shift+s",
+	activity: "ctrl+shift+w",
+};
 const DEFAULT_CURATOR_TIMEOUT_SECONDS = 20;
 const MAX_CURATOR_TIMEOUT_SECONDS = 600;
 
@@ -105,7 +108,7 @@ export function normalizeProviderInput(value: unknown): SearchProvider | undefin
 	if (typeof value !== "string") return "auto";
 	const normalized = value.trim().toLowerCase();
 	const valid: SearchProvider[] = ["auto", "openai", "brave", "parallel", "tavily", "exa", "perplexity", "gemini"];
-	return valid.includes(normalized as SearchProvider) ? normalized as SearchProvider : "auto";
+	return valid.includes(normalized as SearchProvider) ? (normalized as SearchProvider) : "auto";
 }
 
 function normalizeCuratorTimeoutSeconds(value: unknown): number | undefined {
@@ -133,15 +136,7 @@ function getCuratorTimeoutSeconds(): number {
 }
 
 async function getProviderAvailability(ctx: ExtensionContext): Promise<ProviderAvailability> {
-	const [
-		openaiMod,
-		braveMod,
-		parallelMod,
-		tavilyMod,
-		perplexityMod,
-		exaMod,
-		geminiApiMod,
-	] = await Promise.all([
+	const [openaiMod, braveMod, parallelMod, tavilyMod, perplexityMod, exaMod, geminiApiMod] = await Promise.all([
 		loadOpenAISearch(),
 		loadBrave(),
 		loadParallel(),
@@ -165,7 +160,11 @@ async function getProviderAvailability(ctx: ExtensionContext): Promise<ProviderA
 function shouldPreferOpenAI(options?: Pick<PendingCurate, "numResults" | "recencyFilter">): boolean {
 	if (!options) return true;
 	if (options.recencyFilter) return false;
-	if (typeof options.numResults === "number" && Number.isFinite(options.numResults) && Math.floor(options.numResults) !== 5) {
+	if (
+		typeof options.numResults === "number" &&
+		Number.isFinite(options.numResults) &&
+		Math.floor(options.numResults) !== 5
+	) {
 		return false;
 	}
 	return true;
@@ -184,7 +183,11 @@ export async function loadCuratorBootstrap(
 	};
 }
 
-function firstAvailableProvider(available: ProviderAvailability, preferOpenAI: boolean, fallback: ResolvedSearchProvider): ResolvedSearchProvider {
+function firstAvailableProvider(
+	available: ProviderAvailability,
+	preferOpenAI: boolean,
+	fallback: ResolvedSearchProvider,
+): ResolvedSearchProvider {
 	if (preferOpenAI && available.openai) return "openai";
 	if (available.exa) return "exa";
 	if (available.brave) return "brave";
@@ -248,7 +251,9 @@ export interface PendingCurate {
 	defaultSummaryModel: string | null;
 	timeoutSeconds: number;
 	curatorUrl?: string;
-	onUpdate: ((update: { content: Array<{ type: string; text: string }>; details?: Record<string, unknown> }) => void) | undefined;
+	onUpdate:
+		| ((update: { content: Array<{ type: string; text: string }>; details?: Record<string, unknown> }) => void)
+		| undefined;
 	signal: AbortSignal | undefined;
 	abortSearches: () => void;
 	finish: (value: AgentToolResult<unknown>) => void;

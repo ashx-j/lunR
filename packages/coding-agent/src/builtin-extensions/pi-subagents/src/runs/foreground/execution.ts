@@ -5,40 +5,53 @@ import { parseSessionRequests, parseSessionUsage, sessionUsageDelta } from "../.
 
 import { existsSync } from "node:fs";
 import type { Message } from "@earendil-works/pi-ai";
+import {
+	READ_ONLY_WRITE_SPAWN_ERROR,
+	resolveChildPermissions,
+	snapshotParentPermissionMode,
+} from "../../../../../core/subagent-permission-inherit.ts";
+import { buildSkillInjection, normalizeSkillInput, resolveSkillsWithFallback } from "../../agents/skills.ts";
+import { ensureArtifactsDir, getArtifactPaths, writeArtifact, writeMetadata } from "../../shared/artifacts.ts";
+import { type ChildTranscriptWriter, createChildTranscriptWriter } from "../../shared/child-transcript.ts";
 import type { ChildSpec } from "../../shared/types.ts";
-import { childRowLabel } from "../../shared/types.ts";
 import {
-	ensureArtifactsDir,
-	getArtifactPaths,
-	writeArtifact,
-	writeMetadata,
-} from "../../shared/artifacts.ts";
-import { createChildTranscriptWriter, type ChildTranscriptWriter } from "../../shared/child-transcript.ts";
-import {
+	type AcceptanceLedger,
 	type ArtifactPaths,
+	childRowLabel,
+	DEFAULT_MAX_OUTPUT,
 	type ModelAttempt,
+	type ResolvedAcceptanceConfig,
 	type RunSyncOptions,
 	type SingleResult,
-	type Usage,
-	DEFAULT_MAX_OUTPUT,
-	type AcceptanceLedger,
-	type ResolvedAcceptanceConfig,
 	truncateOutput,
+	type Usage,
 } from "../../shared/types.ts";
-import { buildSkillInjection, resolveSkillsWithFallback } from "../../agents/skills.ts";
-import { normalizeSkillInput } from "../../agents/skills.ts";
-import { cleanupTempDir } from "../shared/pi-args.ts";
-import { READ_ONLY_WRITE_SPAWN_ERROR, resolveChildPermissions, snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { captureSingleOutputSnapshot, extractChildWrittenOutput, injectOutputPathSystemPrompt, outputTargetError, validateFileOnlyOutputMode } from "../shared/single-output.ts";
 import {
-	buildModelCandidates,
-	formatModelAttemptNote,
-	isRetryableModelFailure,
-} from "../shared/model-fallback.ts";
-import { acceptanceFailureMessage, buildSkippedAcceptanceLedger, evaluateAcceptance, formatAcceptancePrompt, resolveEffectiveAcceptance, stripAcceptanceReport } from "../shared/acceptance.ts";
-import { type AttemptShared, acceptanceOutputByResult, artifactOutputByResult, createAttemptState, emptyUsage } from "./attempt-state.ts";
-import { runChildProcess } from "./attempt-process.ts";
+	acceptanceFailureMessage,
+	buildSkippedAcceptanceLedger,
+	evaluateAcceptance,
+	formatAcceptancePrompt,
+	resolveEffectiveAcceptance,
+	stripAcceptanceReport,
+} from "../shared/acceptance.ts";
+import { buildModelCandidates, formatModelAttemptNote, isRetryableModelFailure } from "../shared/model-fallback.ts";
+import { cleanupTempDir } from "../shared/pi-args.ts";
+import {
+	captureSingleOutputSnapshot,
+	extractChildWrittenOutput,
+	injectOutputPathSystemPrompt,
+	outputTargetError,
+	validateFileOnlyOutputMode,
+} from "../shared/single-output.ts";
 import { finalizeAttempt } from "./attempt-finalize.ts";
+import { runChildProcess } from "./attempt-process.ts";
+import {
+	type AttemptShared,
+	acceptanceOutputByResult,
+	artifactOutputByResult,
+	createAttemptState,
+	emptyUsage,
+} from "./attempt-state.ts";
 
 function sumUsage(target: Required<Usage>, source: Usage): void {
 	target.input += source.input;
@@ -111,11 +124,7 @@ async function runSingleAttempt(
 /**
  * Run a subagent synchronously (blocking until complete)
  */
-export async function runSync(
-	runtimeCwd: string,
-	spec: ChildSpec,
-	options: RunSyncOptions,
-): Promise<SingleResult> {
+export async function runSync(runtimeCwd: string, spec: ChildSpec, options: RunSyncOptions): Promise<SingleResult> {
 	const task = spec.task;
 	const label = childRowLabel(spec);
 	const parentMode = snapshotParentPermissionMode(options.parentSessionId);
@@ -134,7 +143,9 @@ export async function runSync(
 			error,
 		};
 	}
-	const outputModeValidationError = validateFileOnlyOutputMode(options.outputMode, options.outputPath, `Single run (${label})`) ?? outputTargetError(options.outputPath, runtimeCwd);
+	const outputModeValidationError =
+		validateFileOnlyOutputMode(options.outputMode, options.outputPath, `Single run (${label})`) ??
+		outputTargetError(options.outputPath, runtimeCwd);
 	if (outputModeValidationError) {
 		return {
 			childId: spec.childId,
@@ -162,7 +173,7 @@ export async function runSync(
 	const acceptancePrompt = formatAcceptancePrompt(effectiveAcceptance);
 	const taskWithAcceptance = acceptancePrompt ? `${task}\n${acceptancePrompt}` : task;
 	const sessionEnabled = Boolean(options.sessionFile || options.sessionDir);
-	const skillNames = options.skills ?? (spec.skill === false ? [] : (normalizeSkillInput(spec.skill) || []));
+	const skillNames = options.skills ?? (spec.skill === false ? [] : normalizeSkillInput(spec.skill) || []);
 	const skillCwd = options.cwd ?? spec.cwd ?? runtimeCwd;
 	const { resolved: resolvedSkills, missing: missingSkills } = resolveSkillsWithFallback(
 		skillNames,
@@ -213,7 +224,7 @@ export async function runSync(
 		artifactPathsResult = getArtifactPaths(options.artifactsDir, options.runId, spec.childId, options.index);
 		ensureArtifactsDir(options.artifactsDir);
 		if (options.artifactConfig?.includeInput !== false) {
-				writeArtifact(artifactPathsResult.inputPath, `# Task for ${label}\n\n${taskWithAcceptance}`);
+			writeArtifact(artifactPathsResult.inputPath, `# Task for ${label}\n\n${taskWithAcceptance}`);
 		}
 		if (options.artifactConfig?.includeJsonl !== false) {
 			jsonlPath = artifactPathsResult.jsonlPath;
@@ -232,7 +243,12 @@ export async function runSync(
 	}
 
 	const persistResultMetadata = (target: SingleResult): void => {
-		if (!artifactPathsResult || options.artifactConfig?.enabled === false || options.artifactConfig?.includeMetadata === false) return;
+		if (
+			!artifactPathsResult ||
+			options.artifactConfig?.enabled === false ||
+			options.artifactConfig?.includeMetadata === false
+		)
+			return;
 		writeMetadata(artifactPathsResult.metadataPath, {
 			runId: options.runId,
 			childId: spec.childId,
@@ -258,43 +274,58 @@ export async function runSync(
 
 	const detachedAwareOptions: RunSyncOptions = options.onDetachedExit
 		? {
-			...options,
-			onDetachedExit: (recoveredResult) => {
-				void (async () => {
-					const childWrittenOutput = options.outputPath
-						? extractChildWrittenOutput(recoveredResult.messages, options.outputPath, options.cwd ?? runtimeCwd)
-						: undefined;
-					recoveredResult.acceptance = await evaluateAcceptance({
-						acceptance: effectiveAcceptance,
-						output: acceptanceOutputByResult.get(recoveredResult) ?? recoveredResult.finalOutput ?? "",
-						fileOutput: childWrittenOutput !== undefined && options.outputPath
-							? { content: childWrittenOutput, path: options.outputPath, authoritative: options.outputMode === "file-only" }
-							: undefined,
-						cwd: options.cwd ?? runtimeCwd,
-					});
-					const acceptanceFailure = acceptanceFailureMessage(recoveredResult.acceptance);
-					stripAcceptanceReportsFromMessages(recoveredResult.messages);
-					if (acceptanceFailure && recoveredResult.acceptance.explicit && recoveredResult.exitCode === 0) {
-						recoveredResult.exitCode = 1;
-						recoveredResult.error = recoveredResult.error ? `${recoveredResult.error}\n${acceptanceFailure}` : acceptanceFailure;
-						if (recoveredResult.progress) {
-							recoveredResult.progress.status = "failed";
-							recoveredResult.progress.error = recoveredResult.error;
+				...options,
+				onDetachedExit: (recoveredResult) => {
+					void (async () => {
+						const childWrittenOutput = options.outputPath
+							? extractChildWrittenOutput(
+									recoveredResult.messages,
+									options.outputPath,
+									options.cwd ?? runtimeCwd,
+								)
+							: undefined;
+						recoveredResult.acceptance = await evaluateAcceptance({
+							acceptance: effectiveAcceptance,
+							output: acceptanceOutputByResult.get(recoveredResult) ?? recoveredResult.finalOutput ?? "",
+							fileOutput:
+								childWrittenOutput !== undefined && options.outputPath
+									? {
+											content: childWrittenOutput,
+											path: options.outputPath,
+											authoritative: options.outputMode === "file-only",
+										}
+									: undefined,
+							cwd: options.cwd ?? runtimeCwd,
+						});
+						const acceptanceFailure = acceptanceFailureMessage(recoveredResult.acceptance);
+						stripAcceptanceReportsFromMessages(recoveredResult.messages);
+						if (acceptanceFailure && recoveredResult.acceptance.explicit && recoveredResult.exitCode === 0) {
+							recoveredResult.exitCode = 1;
+							recoveredResult.error = recoveredResult.error
+								? `${recoveredResult.error}\n${acceptanceFailure}`
+								: acceptanceFailure;
+							if (recoveredResult.progress) {
+								recoveredResult.progress.status = "failed";
+								recoveredResult.progress.error = recoveredResult.error;
+							}
 						}
-					}
-					persistResultMetadata(recoveredResult);
-					options.onDetachedExit?.(recoveredResult);
-				})().catch((error) => {
-					const message = error instanceof Error ? error.message : String(error);
-					recoveredResult.exitCode = 1;
-					recoveredResult.error = recoveredResult.error ? `${recoveredResult.error}\nAcceptance evaluation failed: ${message}` : `Acceptance evaluation failed: ${message}`;
-					options.onDetachedExit?.(recoveredResult);
-				});
-			},
-		}
+						persistResultMetadata(recoveredResult);
+						options.onDetachedExit?.(recoveredResult);
+					})().catch((error) => {
+						const message = error instanceof Error ? error.message : String(error);
+						recoveredResult.exitCode = 1;
+						recoveredResult.error = recoveredResult.error
+							? `${recoveredResult.error}\nAcceptance evaluation failed: ${message}`
+							: `Acceptance evaluation failed: ${message}`;
+						options.onDetachedExit?.(recoveredResult);
+					});
+				},
+			}
 		: options;
 
-	const priorRequestIds = new Set(parseSessionRequests(options.sessionFile ?? options.sessionDir).map((request) => request.id));
+	const priorRequestIds = new Set(
+		parseSessionRequests(options.sessionFile ?? options.sessionDir).map((request) => request.id),
+	);
 	let lastResult: SingleResult | undefined;
 	const modelsToTry = candidates.length > 0 ? candidates : [undefined];
 	for (let i = 0; i < modelsToTry.length; i++) {
@@ -342,22 +373,25 @@ export async function runSync(
 		attemptNotes.push(formatModelAttemptNote(attempt, modelsToTry[i + 1]));
 	}
 
-	const result = lastResult ?? {
-		childId: spec.childId,
-		description: spec.description,
-		permissions: spec.effectivePermissions,
-		agent: spec.description,
-		task,
-		exitCode: 1,
-		messages: [],
-		usage: emptyUsage(),
-		error: "Subagent did not produce a result.",
-	} satisfies SingleResult;
+	const result =
+		lastResult ??
+		({
+			childId: spec.childId,
+			description: spec.description,
+			permissions: spec.effectivePermissions,
+			agent: spec.description,
+			task,
+			exitCode: 1,
+			messages: [],
+			usage: emptyUsage(),
+			error: "Subagent did not produce a result.",
+		} satisfies SingleResult);
 
 	const cumulativeResumeUsage = options.sessionFile ? parseSessionUsage(options.sessionFile) : null;
 	result.usage = cumulativeResumeUsage ?? aggregateUsage;
-	result.usageRequests = parseSessionRequests(options.sessionFile ?? options.sessionDir ?? result.sessionFile)
-		.filter((request) => Boolean(options.sessionFile) || !priorRequestIds.has(request.id));
+	result.usageRequests = parseSessionRequests(options.sessionFile ?? options.sessionDir ?? result.sessionFile).filter(
+		(request) => Boolean(options.sessionFile) || !priorRequestIds.has(request.id),
+	);
 	if (result.usageRequests.length === 0) result.usageRequests = undefined;
 	result.attemptedModels = attemptedModels.length > 0 ? attemptedModels : undefined;
 	result.modelAttempts = modelAttempts.length > 0 ? modelAttempts : undefined;
@@ -402,24 +436,45 @@ export async function runSync(
 	if (result.detached) {
 		result.acceptance = buildPendingAcceptanceLedger(effectiveAcceptance);
 	} else if (result.stopped) {
-		result.acceptance = buildSkippedAcceptanceLedger(effectiveAcceptance, { id: "stopped", message: "Acceptance was not evaluated because the subagent was stopped." });
+		result.acceptance = buildSkippedAcceptanceLedger(effectiveAcceptance, {
+			id: "stopped",
+			message: "Acceptance was not evaluated because the subagent was stopped.",
+		});
 	} else if (result.timedOut) {
-		result.acceptance = buildSkippedAcceptanceLedger(effectiveAcceptance, { id: "timeout", message: "Acceptance was not evaluated because the subagent timed out." });
+		result.acceptance = buildSkippedAcceptanceLedger(effectiveAcceptance, {
+			id: "timeout",
+			message: "Acceptance was not evaluated because the subagent timed out.",
+		});
 	} else if (result.turnBudgetExceeded) {
-		result.acceptance = buildSkippedAcceptanceLedger(effectiveAcceptance, { id: "turn-budget", message: "Acceptance was not evaluated because the subagent exceeded its turn budget." });
+		result.acceptance = buildSkippedAcceptanceLedger(effectiveAcceptance, {
+			id: "turn-budget",
+			message: "Acceptance was not evaluated because the subagent exceeded its turn budget.",
+		});
 	} else {
 		result.acceptance = await evaluateAcceptance({
 			acceptance: effectiveAcceptance,
 			output: acceptanceOutputByResult.get(result) ?? result.finalOutput ?? "",
-			fileOutput: childWrittenOutput !== undefined && options.outputPath
-				? { content: childWrittenOutput, path: options.outputPath, authoritative: options.outputMode === "file-only" }
-				: undefined,
+			fileOutput:
+				childWrittenOutput !== undefined && options.outputPath
+					? {
+							content: childWrittenOutput,
+							path: options.outputPath,
+							authoritative: options.outputMode === "file-only",
+						}
+					: undefined,
 			cwd: options.cwd ?? runtimeCwd,
 		});
 	}
 	const acceptanceFailure = acceptanceFailureMessage(result.acceptance);
 	stripAcceptanceReportsFromMessages(result.messages);
-	if (acceptanceFailure && result.acceptance.explicit && result.exitCode === 0 && !result.detached && !result.interrupted && !result.timedOut) {
+	if (
+		acceptanceFailure &&
+		result.acceptance.explicit &&
+		result.exitCode === 0 &&
+		!result.detached &&
+		!result.interrupted &&
+		!result.timedOut
+	) {
 		result.exitCode = 1;
 		result.error = result.error ? `${result.error}\n${acceptanceFailure}` : acceptanceFailure;
 		if (result.progress) {

@@ -4,27 +4,83 @@ import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { resolveChildCwd, mapConcurrent, compactForegroundDetails, sumResultsUsage, sumResultsCost, getSingleResultOutput } from "../../shared/utils.ts";
+import { discoverAvailableSkills, normalizeSkillInput } from "../../agents/skills.ts";
+import { INTERCOM_BRIDGE_MARKER, resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
 import { normalizeChildSpec } from "../../shared/child-spec.ts";
-import { type ChainClarifyResult, ChainClarifyComponent } from "./chain-clarify.ts";
 import { type ModelInfo, toModelInfo } from "../../shared/model-info.ts";
-import { runSync } from "./execution.ts";
+import {
+	buildChainInstructions,
+	type Materialized,
+	type ResolvedStepBehavior,
+	resolveStepBehavior,
+	type StepOverrides,
+	suppressProgressForReadOnlyTask,
+	taskDisallowsFileUpdates,
+	writeInitialProgressFile,
+} from "../../shared/settings.ts";
+import {
+	type AgentProgress,
+	type ArtifactConfig,
+	type ArtifactPaths,
+	type ChildRuntimeConfig,
+	type ControlEvent,
+	type Details,
+	type ExtensionConfig,
+	type IntercomEventBus,
+	type MaxOutputConfig,
+	type ResolvedControlConfig,
+	type ResolvedToolBudget,
+	type ResolvedTurnBudget,
+	resolveChildMaxSubagentDepth,
+	resolveCurrentMaxSubagentDepth,
+	resolveTopLevelParallelConcurrency,
+	resolveTopLevelParallelMaxTasks,
+	type SingleResult,
+	type SubagentState,
+	wrapForkTask,
+} from "../../shared/types.ts";
+import {
+	compactForegroundDetails,
+	getSingleResultOutput,
+	mapConcurrent,
+	resolveChildCwd,
+	sumResultsCost,
+	sumResultsUsage,
+} from "../../shared/utils.ts";
+import { executeAsyncChain, isAsyncAvailable } from "../background/async-execution.ts";
 import { captureModelSelection, resolveExecutableChildModel } from "../shared/model-fallback.ts";
 import type { ModelScopeConfig } from "../shared/model-scope.ts";
-import { Semaphore, DEFAULT_GLOBAL_CONCURRENCY_LIMIT, aggregateParallelOutputs } from "../shared/parallel-utils.ts";
+import { attachRootChildrenToSteps, updateForegroundNestedProjection } from "../shared/nested-events.ts";
+import { aggregateParallelOutputs, DEFAULT_GLOBAL_CONCURRENCY_LIMIT, Semaphore } from "../shared/parallel-utils.ts";
 import { recordRun } from "../shared/run-history.ts";
-import { type Materialized, resolveStepBehavior, type ResolvedStepBehavior, buildChainInstructions, type StepOverrides, taskDisallowsFileUpdates, suppressProgressForReadOnlyTask, writeInitialProgressFile } from "../../shared/settings.ts";
-import { normalizeSkillInput, discoverAvailableSkills } from "../../agents/skills.ts";
-import { isAsyncAvailable, executeAsyncChain } from "../background/async-execution.ts";
-import { INTERCOM_BRIDGE_MARKER, resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
-import { resolveSingleOutputPath, injectSingleOutputInstruction, validateFileOnlyOutputMode, outputTargetError, readOnlyOutputError } from "../shared/single-output.ts";
-import { updateForegroundNestedProjection, attachRootChildrenToSteps } from "../shared/nested-events.ts";
-import { type WorktreeSetup, createWorktrees, findWorktreeTaskCwdConflict, formatWorktreeTaskCwdConflict, diffWorktrees, formatWorktreeDiffSummary, cleanupWorktrees } from "../shared/worktree.ts";
-import { type ChildRuntimeConfig, type SubagentState, type IntercomEventBus, type ArtifactConfig, type MaxOutputConfig, type ResolvedControlConfig, type ControlEvent, type SingleResult, type AgentProgress, type Details, type ResolvedTurnBudget, type ResolvedToolBudget, type ExtensionConfig, type ArtifactPaths, resolveTopLevelParallelMaxTasks, resolveTopLevelParallelConcurrency, resolveCurrentMaxSubagentDepth, resolveChildMaxSubagentDepth, wrapForkTask } from "../../shared/types.ts";
+import {
+	injectSingleOutputInstruction,
+	outputTargetError,
+	readOnlyOutputError,
+	resolveSingleOutputPath,
+	validateFileOnlyOutputMode,
+} from "../shared/single-output.ts";
+import {
+	cleanupWorktrees,
+	createWorktrees,
+	diffWorktrees,
+	findWorktreeTaskCwdConflict,
+	formatWorktreeDiffSummary,
+	formatWorktreeTaskCwdConflict,
+	type WorktreeSetup,
+} from "../shared/worktree.ts";
+import { ChainClarifyComponent, type ChainClarifyResult } from "./chain-clarify.ts";
+import { runSync } from "./execution.ts";
 import { resolveEffectiveToolBudget } from "./execution-input.ts";
-import type { TaskParam, ForkSessionFileForTask, ForkThinkingOverrideForTask, ExecutionContextData, ExecutorDeps } from "./executor-types.ts";
+import type {
+	ExecutionContextData,
+	ExecutorDeps,
+	ForkSessionFileForTask,
+	ForkThinkingOverrideForTask,
+	TaskParam,
+} from "./executor-types.ts";
 import { createForegroundControlNotifier, maybeBuildForegroundIntercomReceipt } from "./foreground-notifications.ts";
-import { updateRememberedForegroundChild, rememberForegroundRun } from "./foreground-run-registry.ts";
+import { rememberForegroundRun, updateRememberedForegroundChild } from "./foreground-run-registry.ts";
 import { shouldForkAgent } from "./fork-policy.ts";
 
 interface ForegroundParallelRunInput {
@@ -95,9 +151,7 @@ function createParallelWorktreeSetup(
 		return {
 			setup: createWorktrees(cwd, runId, tasks.length, {
 				agents: tasks.map((task) => task.agent),
-				setupHook: setupHook
-					? { hookPath: setupHook, timeoutMs: setupHookTimeoutMs }
-					: undefined,
+				setupHook: setupHook ? { hookPath: setupHook, timeoutMs: setupHookTimeoutMs } : undefined,
 				baseDir,
 			}),
 		};
@@ -133,7 +187,11 @@ function buildParallelWorktreeSuffix(
 ): string {
 	if (!worktreeSetup) return "";
 	const diffsDir = path.join(artifactsDir, "worktree-diffs");
-	const diffs = diffWorktrees(worktreeSetup, tasks.map((task) => task.agent), diffsDir);
+	const diffs = diffWorktrees(
+		worktreeSetup,
+		tasks.map((task) => task.agent),
+		diffsDir,
+	);
 	return formatWorktreeDiffSummary(diffs);
 }
 
@@ -168,142 +226,183 @@ async function runForegroundParallelTasks(input: ForegroundParallelRunInput): Pr
 	for (let i = 0; i < input.tasks.length; i++) {
 		input.sessionFileForTask(input.tasks[i]!.agent, i, input.modelOverrides[i]);
 	}
-	return mapConcurrent(input.tasks, input.concurrencyLimit, async (task, index) => {
-		const behavior = input.behaviors[index];
-		const effectiveSkills = behavior?.skills;
-		const taskCwd = resolveParallelTaskCwd(task, input.paramsCwd, input.worktreeSetup, index);
-		const readInstructions = behavior
-			? buildChainInstructions({ ...behavior, output: false, progress: false }, taskCwd, false)
-			: { prefix: "", suffix: "" };
-		const progressInstructions = behavior
-			? buildChainInstructions({ ...behavior, output: false, reads: false }, input.progressDir, index === input.firstProgressIndex)
-			: { prefix: "", suffix: "" };
-		const outputPath = resolveSingleOutputPath(behavior?.output, input.ctx.cwd, taskCwd, input.outputBaseDir);
-		const agentConfig = input.agents.find((agent) => agent.name === task.agent);
-		const taskText = injectSingleOutputInstruction(
-			`${readInstructions.prefix}${input.taskTexts[index]!}${progressInstructions.suffix}`,
-			outputPath,
-			agentConfig,
-		);
-		const interruptController = new AbortController();
-		if (input.foregroundControl) {
-			input.foregroundControl.currentAgent = task.description || task.agent;
-			input.foregroundControl.currentChildId = task.agent;
-			input.foregroundControl.currentIndex = index;
-			input.foregroundControl.currentActivityState = undefined;
-			input.foregroundControl.updatedAt = Date.now();
-			input.foregroundControl.interrupt = () => {
-				if (interruptController.signal.aborted) return false;
-				interruptController.abort();
-				input.foregroundControl!.currentActivityState = undefined;
-				input.foregroundControl!.updatedAt = Date.now();
-				return true;
-			};
-		}
-		const modelSelection = input.modelSelections[index] ?? captureModelSelection({ model: task.model, tier: task.tier });
-		return runSync(input.ctx.cwd, normalizeChildSpec({
-			task: taskText,
-			description: task.description,
-			permissions: task.permissions,
-			model: task.model,
-			tier: task.tier,
-			thinking: task.thinking,
-			modelSelection,
-			skill: task.skill,
-			cwd: taskCwd,
-			output: task.output,
-			outputMode: task.outputMode,
-			acceptance: task.acceptance,
-			toolBudget: task.toolBudget,
-		}, { parentMode: snapshotParentPermissionMode(input.ctx.sessionManager.getSessionId() ?? undefined), runId: input.runId, index }), {
-			parentSessionId: input.ctx.sessionManager.getSessionId() ?? undefined,
-			cwd: taskCwd,
-			signal: input.signal,
-			interruptSignal: interruptController.signal,
-			allowIntercomDetach: agentConfig?.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
-			intercomEvents: input.intercomEvents,
-			runId: input.runId,
-			index,
-			sessionDir: input.sessionDirForIndex(index),
-			sessionFile: input.sessionFileForTask(task.agent, index, input.modelOverrides[index]),
-			artifactsDir: input.artifactConfig.enabled ? input.artifactsDir : undefined,
-			artifactConfig: input.artifactConfig,
-			maxOutput: input.maxOutput,
-			outputPath,
-			outputMode: behavior?.outputMode,
-			maxSubagentDepth: input.maxSubagentDepths[index],
-			waitToolEnabled: input.waitToolEnabled,
-			controlConfig: input.controlConfig,
-			onControlEvent: input.onControlEvent,
-			onDetachedExit: (result) => updateRememberedForegroundChild(input.state, { runId: input.runId, mode: "parallel", cwd: taskCwd, sessionId: input.parentSessionId, index, result, events: input.intercomEvents }),
-			intercomSessionName: input.childIntercomTarget?.(task.agent, index),
-			orchestratorIntercomTarget: input.orchestratorIntercomTarget,
-			communicationEnabled: input.communicationEnabled,
-			nestedRoute: input.foregroundControl?.nestedRoute,
-			modelOverride: input.modelOverrides[index],
-			thinkingOverride: input.thinkingOverrideForTask(task.agent, index, input.modelOverrides[index]),
-			availableModels: input.availableModels,
-			preferredModelProvider: input.ctx.model?.provider,
-			modelScope: input.modelScope,
-			skills: effectiveSkills === false ? [] : effectiveSkills,
-			acceptance: task.acceptance,
-			acceptanceContext: { mode: "parallel" },
-			timeoutMs: input.timeoutMs,
-			deadlineAt: input.deadlineAt,
-			turnBudget: input.turnBudget,
-			toolBudget: input.toolBudgets[index],
-			onUpdate: input.onUpdate
-				? (progressUpdate) => {
-					const stepResults = progressUpdate.details?.results || [];
-					const stepProgress = progressUpdate.details?.progress || [];
-					if (input.foregroundControl && stepProgress.length > 0) {
-						const current = stepProgress[0];
-						input.foregroundControl.currentAgent = task.description || task.agent;
-						input.foregroundControl.currentChildId = task.agent;
-						input.foregroundControl.currentIndex = index;
-						input.foregroundControl.currentActivityState = current?.activityState;
-						input.foregroundControl.lastActivityAt = current?.lastActivityAt;
-						input.foregroundControl.currentTool = current?.currentTool;
-						input.foregroundControl.currentToolStartedAt = current?.currentToolStartedAt;
-						input.foregroundControl.currentPath = current?.currentPath;
-						input.foregroundControl.turnCount = current?.turnCount;
-						input.foregroundControl.tokens = current?.tokens;
-						input.foregroundControl.toolCount = current?.toolCount;
-						input.foregroundControl.updatedAt = Date.now();
-					}
-					if (stepResults.length > 0) input.liveResults[index] = stepResults[0];
-					if (stepProgress.length > 0) input.liveProgress[index] = stepProgress[0];
-					const mergedResults = input.liveResults.filter((result): result is SingleResult => result !== undefined);
-					const mergedProgress = input.liveProgress.filter((progress): progress is AgentProgress => progress !== undefined);
-					input.onUpdate?.({
-						content: progressUpdate.content,
-						details: {
-							mode: "parallel",
-							results: mergedResults,
-							progress: mergedProgress,
-							controlEvents: progressUpdate.details?.controlEvents,
-							totalSteps: input.tasks.length,
-						},
-					});
-				}
-				: undefined,
-		}).finally(() => {
-			if (input.foregroundControl?.currentIndex === index) {
-				input.foregroundControl.interrupt = undefined;
+	return mapConcurrent(
+		input.tasks,
+		input.concurrencyLimit,
+		async (task, index) => {
+			const behavior = input.behaviors[index];
+			const effectiveSkills = behavior?.skills;
+			const taskCwd = resolveParallelTaskCwd(task, input.paramsCwd, input.worktreeSetup, index);
+			const readInstructions = behavior
+				? buildChainInstructions({ ...behavior, output: false, progress: false }, taskCwd, false)
+				: { prefix: "", suffix: "" };
+			const progressInstructions = behavior
+				? buildChainInstructions(
+						{ ...behavior, output: false, reads: false },
+						input.progressDir,
+						index === input.firstProgressIndex,
+					)
+				: { prefix: "", suffix: "" };
+			const outputPath = resolveSingleOutputPath(behavior?.output, input.ctx.cwd, taskCwd, input.outputBaseDir);
+			const agentConfig = input.agents.find((agent) => agent.name === task.agent);
+			const taskText = injectSingleOutputInstruction(
+				`${readInstructions.prefix}${input.taskTexts[index]!}${progressInstructions.suffix}`,
+				outputPath,
+				agentConfig,
+			);
+			const interruptController = new AbortController();
+			if (input.foregroundControl) {
+				input.foregroundControl.currentAgent = task.description || task.agent;
+				input.foregroundControl.currentChildId = task.agent;
+				input.foregroundControl.currentIndex = index;
+				input.foregroundControl.currentActivityState = undefined;
 				input.foregroundControl.updatedAt = Date.now();
+				input.foregroundControl.interrupt = () => {
+					if (interruptController.signal.aborted) return false;
+					interruptController.abort();
+					input.foregroundControl!.currentActivityState = undefined;
+					input.foregroundControl!.updatedAt = Date.now();
+					return true;
+				};
 			}
-		});
-	}, input.globalSemaphore, {
-		signal: input.signal,
-		onAbort: (task) => ({
-			agent: task.agent, task: task.task ?? "", exitCode: 1, messages: [],
-			usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0 },
-			error: "Subagent launch cancelled.",
-		}),
-	});
+			const modelSelection =
+				input.modelSelections[index] ?? captureModelSelection({ model: task.model, tier: task.tier });
+			return runSync(
+				input.ctx.cwd,
+				normalizeChildSpec(
+					{
+						task: taskText,
+						description: task.description,
+						permissions: task.permissions,
+						model: task.model,
+						tier: task.tier,
+						thinking: task.thinking,
+						modelSelection,
+						skill: task.skill,
+						cwd: taskCwd,
+						output: task.output,
+						outputMode: task.outputMode,
+						acceptance: task.acceptance,
+						toolBudget: task.toolBudget,
+					},
+					{
+						parentMode: snapshotParentPermissionMode(input.ctx.sessionManager.getSessionId() ?? undefined),
+						runId: input.runId,
+						index,
+					},
+				),
+				{
+					parentSessionId: input.ctx.sessionManager.getSessionId() ?? undefined,
+					cwd: taskCwd,
+					signal: input.signal,
+					interruptSignal: interruptController.signal,
+					allowIntercomDetach: agentConfig?.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
+					intercomEvents: input.intercomEvents,
+					runId: input.runId,
+					index,
+					sessionDir: input.sessionDirForIndex(index),
+					sessionFile: input.sessionFileForTask(task.agent, index, input.modelOverrides[index]),
+					artifactsDir: input.artifactConfig.enabled ? input.artifactsDir : undefined,
+					artifactConfig: input.artifactConfig,
+					maxOutput: input.maxOutput,
+					outputPath,
+					outputMode: behavior?.outputMode,
+					maxSubagentDepth: input.maxSubagentDepths[index],
+					waitToolEnabled: input.waitToolEnabled,
+					controlConfig: input.controlConfig,
+					onControlEvent: input.onControlEvent,
+					onDetachedExit: (result) =>
+						updateRememberedForegroundChild(input.state, {
+							runId: input.runId,
+							mode: "parallel",
+							cwd: taskCwd,
+							sessionId: input.parentSessionId,
+							index,
+							result,
+							events: input.intercomEvents,
+						}),
+					intercomSessionName: input.childIntercomTarget?.(task.agent, index),
+					orchestratorIntercomTarget: input.orchestratorIntercomTarget,
+					communicationEnabled: input.communicationEnabled,
+					nestedRoute: input.foregroundControl?.nestedRoute,
+					modelOverride: input.modelOverrides[index],
+					thinkingOverride: input.thinkingOverrideForTask(task.agent, index, input.modelOverrides[index]),
+					availableModels: input.availableModels,
+					preferredModelProvider: input.ctx.model?.provider,
+					modelScope: input.modelScope,
+					skills: effectiveSkills === false ? [] : effectiveSkills,
+					acceptance: task.acceptance,
+					acceptanceContext: { mode: "parallel" },
+					timeoutMs: input.timeoutMs,
+					deadlineAt: input.deadlineAt,
+					turnBudget: input.turnBudget,
+					toolBudget: input.toolBudgets[index],
+					onUpdate: input.onUpdate
+						? (progressUpdate) => {
+								const stepResults = progressUpdate.details?.results || [];
+								const stepProgress = progressUpdate.details?.progress || [];
+								if (input.foregroundControl && stepProgress.length > 0) {
+									const current = stepProgress[0];
+									input.foregroundControl.currentAgent = task.description || task.agent;
+									input.foregroundControl.currentChildId = task.agent;
+									input.foregroundControl.currentIndex = index;
+									input.foregroundControl.currentActivityState = current?.activityState;
+									input.foregroundControl.lastActivityAt = current?.lastActivityAt;
+									input.foregroundControl.currentTool = current?.currentTool;
+									input.foregroundControl.currentToolStartedAt = current?.currentToolStartedAt;
+									input.foregroundControl.currentPath = current?.currentPath;
+									input.foregroundControl.turnCount = current?.turnCount;
+									input.foregroundControl.tokens = current?.tokens;
+									input.foregroundControl.toolCount = current?.toolCount;
+									input.foregroundControl.updatedAt = Date.now();
+								}
+								if (stepResults.length > 0) input.liveResults[index] = stepResults[0];
+								if (stepProgress.length > 0) input.liveProgress[index] = stepProgress[0];
+								const mergedResults = input.liveResults.filter(
+									(result): result is SingleResult => result !== undefined,
+								);
+								const mergedProgress = input.liveProgress.filter(
+									(progress): progress is AgentProgress => progress !== undefined,
+								);
+								input.onUpdate?.({
+									content: progressUpdate.content,
+									details: {
+										mode: "parallel",
+										results: mergedResults,
+										progress: mergedProgress,
+										controlEvents: progressUpdate.details?.controlEvents,
+										totalSteps: input.tasks.length,
+									},
+								});
+							}
+						: undefined,
+				},
+			).finally(() => {
+				if (input.foregroundControl?.currentIndex === index) {
+					input.foregroundControl.interrupt = undefined;
+					input.foregroundControl.updatedAt = Date.now();
+				}
+			});
+		},
+		input.globalSemaphore,
+		{
+			signal: input.signal,
+			onAbort: (task) => ({
+				agent: task.agent,
+				task: task.task ?? "",
+				exitCode: 1,
+				messages: [],
+				usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0 },
+				error: "Subagent launch cancelled.",
+			}),
+		},
+	);
 }
 
-export async function runParallelPath(data: ExecutionContextData, deps: ExecutorDeps): Promise<AgentToolResult<Details>> {
+export async function runParallelPath(
+	data: ExecutionContextData,
+	deps: ExecutorDeps,
+): Promise<AgentToolResult<Details>> {
 	const {
 		params,
 		effectiveCwd,
@@ -329,7 +428,10 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 	const allArtifactPaths: ArtifactPaths[] = [];
 	const tasks = params.tasks!;
 	const maxParallelTasks = resolveTopLevelParallelMaxTasks(deps.config.parallel?.maxTasks);
-	const parallelConcurrency = resolveTopLevelParallelConcurrency(params.concurrency, deps.config.parallel?.concurrency);
+	const parallelConcurrency = resolveTopLevelParallelConcurrency(
+		params.concurrency,
+		deps.config.parallel?.concurrency,
+	);
 
 	if (tasks.length > maxParallelTasks)
 		return {
@@ -357,7 +459,12 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 	);
 	const toolBudgets: (ResolvedToolBudget | undefined)[] = [];
 	for (let index = 0; index < tasks.length; index++) {
-		const resolved = resolveEffectiveToolBudget({ stepBudget: tasks[index]?.toolBudget, runBudget: data.toolBudget, agentBudget: agentConfigs[index]?.toolBudget, configBudget: data.configToolBudget });
+		const resolved = resolveEffectiveToolBudget({
+			stepBudget: tasks[index]?.toolBudget,
+			runBudget: data.toolBudget,
+			agentBudget: agentConfigs[index]?.toolBudget,
+			configBudget: data.configToolBudget,
+		});
 		if (resolved.error) return buildParallelModeError(resolved.error);
 		toolBudgets.push(resolved.toolBudget);
 	}
@@ -370,9 +477,7 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 	const currentProvider = ctx.model?.provider;
 	const availableModels: ModelInfo[] = ctx.modelRegistry.getAvailable().map(toModelInfo);
 	let taskTexts = tasks.map((t) => t.task);
-	const skillOverrides: (string[] | false | undefined)[] = tasks.map((t) =>
-		normalizeSkillInput(t.skill),
-	);
+	const skillOverrides: (string[] | false | undefined)[] = tasks.map((t) => normalizeSkillInput(t.skill));
 	const behaviorOverrides: StepOverrides[] = tasks.map((task, index) => ({
 		...(task.output !== undefined && task.output !== true ? { output: task.output } : {}),
 		...(task.outputMode !== undefined ? { outputMode: task.outputMode } : {}),
@@ -393,15 +498,14 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 	);
 
 	if (params.clarify === true && ctx.hasUI) {
-		const behaviors = agentConfigs.map((_c, i) =>
-			resolveStepBehavior(behaviorOverrides[i]!),
-		);
+		const behaviors = agentConfigs.map((_c, i) => resolveStepBehavior(behaviorOverrides[i]!));
 		const availableSkills = discoverAvailableSkills(effectiveCwd);
 
 		const result = await ctx.ui.custom<ChainClarifyResult>(
 			(tui, theme, _kb, done) =>
 				new ChainClarifyComponent(
-					tui, theme,
+					tui,
+					theme,
 					agentConfigs,
 					taskTexts,
 					"",
@@ -435,7 +539,12 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 		if (result.runInBackground) {
 			if (!isAsyncAvailable()) {
 				return {
-					content: [{ type: "text", text: "Background mode requires upstream jiti for TypeScript execution but it could not be found. Ensure the pi-subagents package dependencies are installed." }],
+					content: [
+						{
+							type: "text",
+							text: "Background mode requires upstream jiti for TypeScript execution but it could not be found. Ensure the pi-subagents package dependencies are installed.",
+						},
+					],
 					isError: true,
 					details: { mode: "parallel" as const, results: [] },
 				};
@@ -464,7 +573,9 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 					thinking: t.thinking,
 					...(skillOverrides[i] !== undefined ? { skill: skillOverrides[i] } : {}),
 					...(behaviorOverrides[i]?.output !== undefined ? { output: behaviorOverrides[i]!.output } : {}),
-					...(behaviorOverrides[i]?.outputMode !== undefined ? { outputMode: behaviorOverrides[i]!.outputMode } : {}),
+					...(behaviorOverrides[i]?.outputMode !== undefined
+						? { outputMode: behaviorOverrides[i]!.outputMode }
+						: {}),
 					...(behaviorOverrides[i]?.reads !== undefined ? { reads: behaviorOverrides[i]!.reads } : {}),
 					...(progress !== undefined ? { progress } : {}),
 					...(t.toolBudget !== undefined ? { toolBudget: t.toolBudget } : {}),
@@ -484,8 +595,12 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 				artifactConfig,
 				sessionRoot,
 				chainSkills: [],
-				sessionFilesByFlatIndex: tasks.map((task, index) => sessionFileForTask(task.agent, index, modelOverrides[index])),
-				thinkingOverridesByFlatIndex: tasks.map((task, index) => thinkingOverrideForTask(task.agent, index, modelOverrides[index])),
+				sessionFilesByFlatIndex: tasks.map((task, index) =>
+					sessionFileForTask(task.agent, index, modelOverrides[index]),
+				),
+				thinkingOverridesByFlatIndex: tasks.map((task, index) =>
+					thinkingOverrideForTask(task.agent, index, modelOverrides[index]),
+				),
 				maxSubagentDepth: currentMaxSubagentDepth,
 				waitToolEnabled: deps.waitToolEnabled,
 				worktreeSetupHook: deps.config.worktreeSetupHook,
@@ -493,7 +608,9 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 				worktreeBaseDir: deps.config.worktreeBaseDir,
 				controlConfig,
 				controlIntercomTarget: data.intercomBridge.active ? data.intercomBridge.orchestratorTarget : undefined,
-				childIntercomTarget: data.intercomBridge.active ? (agent, index) => resolveSubagentIntercomTarget(id, agent, index) : undefined,
+				childIntercomTarget: data.intercomBridge.active
+					? (agent, index) => resolveSubagentIntercomTarget(id, agent, index)
+					: undefined,
 				timeoutMs: data.timeoutMs,
 				turnBudget: data.turnBudget,
 				globalConcurrencyLimit: deps.config.globalConcurrencyLimit,
@@ -501,7 +618,9 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 		}
 	}
 
-	const behaviors = agentConfigs.map((_config, index) => suppressProgressForReadOnlyTask(resolveStepBehavior(behaviorOverrides[index]!), taskTexts[index]));
+	const behaviors = agentConfigs.map((_config, index) =>
+		suppressProgressForReadOnlyTask(resolveStepBehavior(behaviorOverrides[index]!), taskTexts[index]),
+	);
 	const firstProgressIndex = behaviors.findIndex((behavior) => behavior.progress);
 	const liveResults: (SingleResult | undefined)[] = new Array(tasks.length).fill(undefined);
 	const liveProgress: (AgentProgress | undefined)[] = new Array(tasks.length).fill(undefined);
@@ -531,7 +650,14 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 		for (let index = 0; index < tasks.length; index++) {
 			const taskCwd = resolveParallelTaskCwd(tasks[index]!, effectiveCwd, worktreeSetup, index);
 			const outputPath = resolveSingleOutputPath(behaviors[index]?.output, ctx.cwd, taskCwd, outputBaseDir);
-			const validationError = validateFileOnlyOutputMode(behaviors[index]?.outputMode, outputPath, `Parallel task ${index + 1} (${tasks[index]!.agent})`) ?? outputTargetError(outputPath, ctx.cwd) ?? readOnlyOutputError(outputPath, outputBaseDir, ctx.sessionManager.getSessionId() ?? undefined);
+			const validationError =
+				validateFileOnlyOutputMode(
+					behaviors[index]?.outputMode,
+					outputPath,
+					`Parallel task ${index + 1} (${tasks[index]!.agent})`,
+				) ??
+				outputTargetError(outputPath, ctx.cwd) ??
+				readOnlyOutputError(outputPath, outputBaseDir, ctx.sessionManager.getSessionId() ?? undefined);
 			if (validationError) return buildParallelModeError(validationError);
 		}
 
@@ -572,7 +698,9 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 			firstProgressIndex: parallelProgressPrecreated ? -1 : firstProgressIndex,
 			controlConfig,
 			onControlEvent,
-			childIntercomTarget: childIntercomTarget ? (agent, index) => childIntercomTarget(runId, agent, index) : undefined,
+			childIntercomTarget: childIntercomTarget
+				? (agent, index) => childIntercomTarget(runId, agent, index)
+				: undefined,
 			orchestratorIntercomTarget: data.intercomBridge.active ? data.intercomBridge.orchestratorTarget : undefined,
 			communicationEnabled: data.intercomBridge.communicationEnabled,
 			foregroundControl,
@@ -613,10 +741,21 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 			totalChildUsage: sumResultsUsage(results),
 			totalCost: sumResultsCost(results),
 		});
-		rememberForegroundRun(deps.state, { runId, mode: "parallel", cwd: effectiveCwd, sessionId: data.parentSessionId, results: details.results });
+		rememberForegroundRun(deps.state, {
+			runId,
+			mode: "parallel",
+			cwd: effectiveCwd,
+			sessionId: data.parentSessionId,
+			results: details.results,
+		});
 		if (interrupted) {
 			return {
-				content: [{ type: "text", text: `Parallel run paused after interrupt (${interrupted.agent}). Waiting for explicit next action.` }],
+				content: [
+					{
+						type: "text",
+						text: `Parallel run paused after interrupt (${interrupted.agent}). Waiting for explicit next action.`,
+					},
+				],
 				details,
 			};
 		}
@@ -624,7 +763,12 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 		const detached = detachedIndex >= 0 ? results[detachedIndex] : undefined;
 		if (detached) {
 			return {
-				content: [{ type: "text", text: `Parallel run detached for intercom coordination (${detached.agent}). Reply to the supervisor request first, then wait with subagent_wait({ id: "${runId}" }). Use subagent({ action: "status", id: "${runId}" }) to recover the result; do not resume or launch a replacement while it remains detached.` }],
+				content: [
+					{
+						type: "text",
+						text: `Parallel run detached for intercom coordination (${detached.agent}). Reply to the supervisor request first, then wait with subagent_wait({ id: "${runId}" }). Use subagent({ action: "status", id: "${runId}" }) to recover the result; do not resume or launch a replacement while it remains detached.`,
+					},
+				],
 				details,
 			};
 		}
@@ -647,7 +791,9 @@ export async function runParallelPath(data: ExecutionContextData, deps: Executor
 
 		const worktreeSuffix = buildParallelWorktreeSuffix(worktreeSetup, artifactsDir, tasks);
 		const ok = results.filter((result) => result.exitCode === 0).length;
-		const downgradeNote = backgroundRequestedWhileClarifying ? " (background requested, but clarify kept this run foreground)" : "";
+		const downgradeNote = backgroundRequestedWhileClarifying
+			? " (background requested, but clarify kept this run foreground)"
+			: "";
 		const aggregatedOutput = aggregateParallelOutputs(
 			results.map((result) => ({
 				agent: result.agent,

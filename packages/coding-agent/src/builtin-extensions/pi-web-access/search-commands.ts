@@ -1,12 +1,12 @@
-import type { RegisteredCommand } from "@earendil-works/pi-coding-agent";
-import type { SearchProvider } from "./gemini-search.ts";
-import type { QueryResultData } from "./storage.ts";
-import type { CuratorServerHandle } from "./curator-server.ts";
-import type { SummaryGenerationContext } from "./summary-review.ts";
 import { randomUUID } from "node:crypto";
 import { platform } from "node:os";
-import { loadCuratorServer } from "./lazy.ts";
+import type { RegisteredCommand } from "@earendil-works/pi-coding-agent";
 import { getGlimpseOpen, openInBrowser, openInGlimpse } from "./curator-browser.ts";
+import type { CuratorServerHandle } from "./curator-server.ts";
+import type { SearchProvider } from "./gemini-search.ts";
+import { loadCuratorServer } from "./lazy.ts";
+import type { QueryResultData } from "./storage.ts";
+import type { SummaryGenerationContext } from "./summary-review.ts";
 import {
 	type CuratorBootstrap,
 	loadConfig,
@@ -49,9 +49,7 @@ export function registerSearchCommands(state: WebAccessState) {
 			closeCurator(state, commandCallId);
 
 			const raw = args.trim();
-			const queries = raw.length > 0
-				? normalizeQueryList(raw.split(","))
-				: [];
+			const queries = raw.length > 0 ? normalizeQueryList(raw.split(",")) : [];
 
 			let bootstrap: CuratorBootstrap;
 			try {
@@ -66,7 +64,6 @@ export function registerSearchCommands(state: WebAccessState) {
 			const availableProviders = bootstrap.availableProviders;
 			const initialProvider = bootstrap.defaultProvider;
 			const curatorTimeoutSeconds = bootstrap.timeoutSeconds;
-			let currentProvider = initialProvider;
 			const rawSearchProvider = normalizeProviderInput(loadConfig().provider ?? "auto") ?? "auto";
 			let currentSearchProvider: SearchProvider = rawSearchProvider === "auto" ? "auto" : initialProvider;
 			const summaryContext: SummaryGenerationContext = {
@@ -85,22 +82,24 @@ export function registerSearchCommands(state: WebAccessState) {
 			const searchSignal = AbortSignal.any([searchAbort.signal, sessionSignal]);
 			let aborted = false;
 			let commandHandle: CuratorServerHandle | null = null;
-			const isCommandActive = () => generation === state.sessionGeneration && (commandHandle === null || activeCurators.get(commandCallId) === commandHandle);
+			const isCommandActive = () =>
+				generation === state.sessionGeneration &&
+				(commandHandle === null || activeCurators.get(commandCallId) === commandHandle);
 
 			function sendFollowUpFromReturn(payload: ReturnType<typeof buildSearchReturn>) {
-				pi.sendMessage({
-					customType: "web-search-results",
-					content: payload.content,
-					display: true,
-					details: payload.details,
-				}, { triggerTurn: true, deliverAs: "followUp" });
+				pi.sendMessage(
+					{
+						customType: "web-search-results",
+						content: payload.content,
+						display: true,
+						details: payload.details,
+					},
+					{ triggerTurn: true, deliverAs: "followUp" },
+				);
 			}
 
 			try {
-				const [{ startCuratorServer }] = await Promise.all([
-					loadCuratorServer(),
-					ensureSummaryReview(state),
-				]);
+				const [{ startCuratorServer }] = await Promise.all([loadCuratorServer(), ensureSummaryReview(state)]);
 				if (!isCommandActive()) return;
 				const handle = await startCuratorServer(
 					{
@@ -132,11 +131,12 @@ export function registerSearchCommands(state: WebAccessState) {
 							if (!isCommandActive()) return;
 							aborted = true;
 							searchAbort.abort();
-							const filtered = payload.selectedQueryIndices.length > 0
-								? filterByQueryIndices(payload.selectedQueryIndices, collected)
-								: collectAllResultsAndUrls(collected);
+							const filtered =
+								payload.selectedQueryIndices.length > 0
+									? filterByQueryIndices(payload.selectedQueryIndices, collected)
+									: collectAllResultsAndUrls(collected);
 							const base: SearchReturnOptions = {
-								queryList: filtered.results.map(r => r.query),
+								queryList: filtered.results.map((r) => r.query),
 								results: filtered.results,
 								urls: filtered.urls,
 								includeContent: false,
@@ -158,18 +158,24 @@ export function registerSearchCommands(state: WebAccessState) {
 							searchAbort.abort();
 							if (reason === "timeout") {
 								const all = collectAllResultsAndUrls(collected);
-								const resolvedSummary = resolveSummaryForSubmit(state, { selectedQueryIndices: [], summary: undefined, summaryMeta: undefined }, collected);
-								sendFollowUpFromReturn(buildSearchReturn(state, {
-									queryList: all.results.map(r => r.query),
-									results: all.results,
-									urls: all.urls,
-									includeContent: false,
-									curated: true,
-									curatedFrom: collected.size,
-									workflow: "summary-review",
-									approvedSummary: resolvedSummary.approvedSummary,
-									summaryMeta: resolvedSummary.summaryMeta,
-								}));
+								const resolvedSummary = resolveSummaryForSubmit(
+									state,
+									{ selectedQueryIndices: [], summary: undefined, summaryMeta: undefined },
+									collected,
+								);
+								sendFollowUpFromReturn(
+									buildSearchReturn(state, {
+										queryList: all.results.map((r) => r.query),
+										results: all.results,
+										urls: all.urls,
+										includeContent: false,
+										curated: true,
+										curatedFrom: collected.size,
+										workflow: "summary-review",
+										approvedSummary: resolvedSummary.approvedSummary,
+										summaryMeta: resolvedSummary.summaryMeta,
+									}),
+								);
 							}
 							closeCurator(state, commandCallId);
 						},
@@ -177,7 +183,6 @@ export function registerSearchCommands(state: WebAccessState) {
 							if (!isCommandActive()) return;
 							const normalized = normalizeProviderInput(provider);
 							if (!normalized || normalized === "auto") return;
-							currentProvider = normalized;
 							currentSearchProvider = normalized;
 							try {
 								saveConfig({ provider: normalized });
@@ -191,11 +196,16 @@ export function registerSearchCommands(state: WebAccessState) {
 								throw new Error("Curator session is no longer active.");
 							}
 							const normalizedProvider = normalizeProviderInput(provider);
-							const requestedProvider = !normalizedProvider || normalizedProvider === "auto"
-								? currentSearchProvider
-								: normalizedProvider;
+							const requestedProvider =
+								!normalizedProvider || normalizedProvider === "auto"
+									? currentSearchProvider
+									: normalizedProvider;
 							try {
-								const { answer, results, provider: actualProvider } = await runSearch(state, query, {
+								const {
+									answer,
+									results,
+									provider: actualProvider,
+								} = await runSearch(state, query, {
 									provider: requestedProvider,
 									signal: searchSignal,
 									extensionContext: ctx,
@@ -206,13 +216,19 @@ export function registerSearchCommands(state: WebAccessState) {
 								collected.set(queryIndex, { query, answer, results, error: null, provider: actualProvider });
 								return {
 									answer,
-									results: results.map(r => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
+									results: results.map((r) => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
 									provider: actualProvider,
 								};
 							} catch (err) {
 								const message = err instanceof Error ? err.message : String(err);
 								if (isCommandActive()) {
-									collected.set(queryIndex, { query, answer: "", results: [], error: message, provider: requestedProvider });
+									collected.set(queryIndex, {
+										query,
+										answer: "",
+										results: [],
+										error: message,
+										provider: requestedProvider,
+									});
 								}
 								throw err;
 							}
@@ -226,7 +242,10 @@ export function registerSearchCommands(state: WebAccessState) {
 					},
 				);
 
-				if (!isCommandActive()) { handle.close(); return; }
+				if (!isCommandActive()) {
+					handle.close();
+					return;
+				}
 				commandHandle = handle;
 				activeCurators.set(commandCallId, handle);
 				const open = platform() === "darwin" ? await getGlimpseOpen() : null;
@@ -262,7 +281,10 @@ export function registerSearchCommands(state: WebAccessState) {
 				if (!isCommandActive()) return;
 				if (browserOpenError) {
 					console.error(`Failed to open curator UI: ${browserOpenError}`);
-					ctx.ui.notify(`Search curator is running, but the browser did not open automatically. Open manually: ${handle.url}`, "info");
+					ctx.ui.notify(
+						`Search curator is running, but the browser did not open automatically. Open manually: ${handle.url}`,
+						"info",
+					);
 				}
 
 				if (queries.length > 0) {
@@ -279,7 +301,7 @@ export function registerSearchCommands(state: WebAccessState) {
 								if (aborted || !isCommandActive()) break;
 								handle.pushResult(qi, {
 									answer,
-									results: results.map(r => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
+									results: results.map((r) => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
 									provider,
 								});
 								collected.set(qi, { query: queries[qi], answer, results, error: null, provider });
@@ -287,7 +309,13 @@ export function registerSearchCommands(state: WebAccessState) {
 								if (aborted || !isCommandActive()) break;
 								const message = err instanceof Error ? err.message : String(err);
 								handle.pushError(qi, message, requestedProvider);
-								collected.set(qi, { query: queries[qi], answer: "", results: [], error: message, provider: requestedProvider });
+								collected.set(qi, {
+									query: queries[qi],
+									answer: "",
+									results: [],
+									error: message,
+									provider: requestedProvider,
+								});
 							}
 						}
 						if (!aborted && isCommandActive()) handle.searchesDone();
@@ -333,17 +361,21 @@ export function registerSearchCommands(state: WebAccessState) {
 				return;
 			}
 
-			const label = newWorkflow === "none"
-				? "Curator disabled — web_search will return raw results"
-				: newWorkflow === "auto-summary"
-					? "Auto-summary enabled — web_search will generate a summary without opening the curator"
-					: "Curator enabled — web_search will open curator and auto-generate a summary draft";
-			pi.sendMessage({
-				customType: "curator-config",
-				content: [{ type: "text", text: label }],
-				display: true,
-				details: { workflow: newWorkflow },
-			}, { triggerTurn: false, deliverAs: "followUp" });
+			const label =
+				newWorkflow === "none"
+					? "Curator disabled — web_search will return raw results"
+					: newWorkflow === "auto-summary"
+						? "Auto-summary enabled — web_search will generate a summary without opening the curator"
+						: "Curator enabled — web_search will open curator and auto-generate a summary draft";
+			pi.sendMessage(
+				{
+					customType: "curator-config",
+					content: [{ type: "text", text: label }],
+					display: true,
+					details: { workflow: newWorkflow },
+				},
+				{ triggerTurn: false, deliverAs: "followUp" },
+			);
 		},
 	});
 
@@ -407,7 +439,7 @@ export function registerSearchCommands(state: WebAccessState) {
 					info += "URLs:\n";
 					const urls = selected.urls.slice(0, 10);
 					for (const u of urls) {
-						const urlDisplay = u.url.length > 50 ? u.url.slice(0, 47) + "..." : u.url;
+						const urlDisplay = u.url.length > 50 ? `${u.url.slice(0, 47)}...` : u.url;
 						info += `- ${urlDisplay} (${u.error || `${u.content.length} chars`})\n`;
 					}
 					if (selected.urls.length > 10) {

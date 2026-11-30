@@ -108,8 +108,8 @@ export async function queryGeminiApiWithVideo(
 	if (!apiKey && !isGatewayConfigured()) {
 		throw new Error(
 			"Gemini API not configured. Either:\n" +
-			`  1. Set GEMINI_API_KEY in ${CONFIG_PATH}\n` +
-			"  2. Set GOOGLE_GEMINI_BASE_URL + CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing"
+				`  1. Set GEMINI_API_KEY in ${CONFIG_PATH}\n` +
+				"  2. Set GOOGLE_GEMINI_BASE_URL + CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing",
 		);
 	}
 
@@ -124,10 +124,7 @@ export async function queryGeminiApiWithVideo(
 		contents: [
 			{
 				role: "user",
-				parts: [
-					{ fileData },
-					{ text: prompt },
-				],
+				parts: [{ fileData }, { text: prompt }],
 			},
 		],
 	};

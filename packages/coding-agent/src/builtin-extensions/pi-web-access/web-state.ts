@@ -1,18 +1,21 @@
+import { type Api, complete, type Model } from "@earendil-works/pi-ai/compat";
 import type { ExtensionAPI, ExtensionContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { type KeyId, Text } from "@earendil-works/pi-tui";
 import type { TSchema } from "typebox";
-import { complete, type Api, type Model } from "@earendil-works/pi-ai/compat";
-import type { ExtractedContent } from "./extract.ts";
-import { type createResultStore, generateId, type QueryResultData, type StoredSearchData } from "./storage.ts";
-import type { CuratorServerHandle } from "./curator-server.ts";
-import type {
-	SummaryGenerationContext,
-	SummaryMeta,
-} from "./summary-review.ts";
-import { loadExtract, loadGeminiSearch, loadSummaryReview } from "./lazy.ts";
-import { createWebSession, getWebSession, runWithWebSession, runSessionCleanups, type WebSession } from "./session-cleanup.ts";
-import { loadEnabledModelPatterns, modelMatchesEnabledPatterns } from "./summary-model-scope.ts";
 import type { GlimpseWindow } from "./curator-browser.ts";
+import type { CuratorServerHandle } from "./curator-server.ts";
+import type { ExtractedContent } from "./extract.ts";
+import { loadExtract, loadGeminiSearch, loadSummaryReview } from "./lazy.ts";
+import {
+	createWebSession,
+	getWebSession,
+	runSessionCleanups,
+	runWithWebSession,
+	type WebSession,
+} from "./session-cleanup.ts";
+import { type createResultStore, generateId, type QueryResultData, type StoredSearchData } from "./storage.ts";
+import { loadEnabledModelPatterns, modelMatchesEnabledPatterns } from "./summary-model-scope.ts";
+import type { SummaryGenerationContext, SummaryMeta } from "./summary-review.ts";
 import { loadConfig, type PendingCurate, type SummaryWorkflow } from "./web-config.ts";
 import {
 	duplicateQuerySet,
@@ -45,8 +48,14 @@ export interface WebAccessState extends ReturnType<typeof createResultStore> {
 }
 
 // Details stay unknown: each renderer reads them through its own shape, also from restored sessions.
-export function registerWebTool<TParams extends TSchema, TState>(state: WebAccessState, tool: ToolDefinition<TParams, unknown, TState>): void {
-	state.pi.registerTool({ ...tool, execute: (...args) => runWithWebSession(state.webSession, () => tool.execute(...args)) });
+export function registerWebTool<TParams extends TSchema, TState>(
+	state: WebAccessState,
+	tool: ToolDefinition<TParams, unknown, TState>,
+): void {
+	state.pi.registerTool({
+		...tool,
+		execute: (...args) => runWithWebSession(state.webSession, () => tool.execute(...args)),
+	});
 }
 
 export function abortPendingFetches(state: WebAccessState): void {
@@ -58,25 +67,45 @@ export function closeCurator(state: WebAccessState, callId?: string): void {
 	if (callId !== undefined) {
 		const win = state.glimpseWins.get(callId);
 		state.glimpseWins.delete(callId);
-		try { win?.close(); } catch {}
+		try {
+			win?.close();
+		} catch {
+			// Best-effort close: the window may already be closed.
+		}
 		state.pendingCurates.get(callId)?.cancel("stale");
 		state.pendingCurates.delete(callId);
 		const curator = state.activeCurators.get(callId);
 		state.activeCurators.delete(callId);
-		try { curator?.close(); } catch {}
+		try {
+			curator?.close();
+		} catch {
+			// Best-effort close: the curator may already be closed.
+		}
 		return;
 	}
 
 	for (const win of state.glimpseWins.values()) {
-		try { win.close(); } catch {}
+		try {
+			win.close();
+		} catch {
+			// Best-effort close: the window may already be closed.
+		}
 	}
 	state.glimpseWins.clear();
 	for (const pending of state.pendingCurates.values()) {
-		try { pending.cancel("stale"); } catch {}
+		try {
+			pending.cancel("stale");
+		} catch {
+			// Best-effort cancel during cleanup.
+		}
 	}
 	state.pendingCurates.clear();
 	for (const curator of state.activeCurators.values()) {
-		try { curator.close(); } catch {}
+		try {
+			curator.close();
+		} catch {
+			// Best-effort close: the curator may already be closed.
+		}
 	}
 	state.activeCurators.clear();
 }
@@ -85,12 +114,12 @@ export function updateWidget(state: WebAccessState, ctx: ExtensionContext): void
 	const theme = ctx.ui.theme;
 	const entries = state.webSession.activity.getEntries();
 	const lines: string[] = [];
-	lines.push(theme.fg("accent", "─── Web Search Activity " + "─".repeat(36)));
+	lines.push(theme.fg("accent", `─── Web Search Activity ${"─".repeat(36)}`));
 
 	if (entries.length === 0) {
 		lines.push(theme.fg("muted", "  No activity yet"));
 	} else {
-		for (const entry of entries) lines.push("  " + formatEntryLine(entry, theme));
+		for (const entry of entries) lines.push(`  ${formatEntryLine(entry, theme)}`);
 	}
 
 	lines.push(theme.fg("accent", "─".repeat(60)));
@@ -135,7 +164,9 @@ export async function startSession(state: WebAccessState, ctx: ExtensionContext)
 	await handleSessionChange(state, ctx);
 }
 
-export async function ensureSummaryReview(state: WebAccessState): Promise<Awaited<ReturnType<typeof loadSummaryReview>>> {
+export async function ensureSummaryReview(
+	state: WebAccessState,
+): Promise<Awaited<ReturnType<typeof loadSummaryReview>>> {
 	if (!state.warmSummaryReview) state.warmSummaryReview = await loadSummaryReview();
 	return state.warmSummaryReview;
 }
@@ -169,7 +200,7 @@ export function startBackgroundFetch(state: WebAccessState, urls: string[]): str
 			};
 			state.storeResult(fetchId, data);
 			state.pi.appendEntry("web-search-results", data);
-			const ok = fetched.filter(f => !f.error).length;
+			const ok = fetched.filter((f) => !f.error).length;
 			state.pi.sendMessage(
 				{
 					customType: "web-search-content-ready",
@@ -202,7 +233,10 @@ export function startBackgroundFetch(state: WebAccessState, urls: string[]): str
 export function storeAndPublishSearch(state: WebAccessState, results: QueryResultData[]): string {
 	const id = generateId();
 	const data: StoredSearchData = {
-		id, type: "search", timestamp: Date.now(), queries: results,
+		id,
+		type: "search",
+		timestamp: Date.now(),
+		queries: results,
 	};
 	state.storeResult(id, data);
 	state.pi.appendEntry("web-search-results", data);
@@ -237,9 +271,12 @@ export function normalizeSummaryMeta(meta: SummaryMeta | undefined, summaryText:
 	return {
 		model: meta.model,
 		durationMs: Number.isFinite(meta.durationMs) && meta.durationMs >= 0 ? meta.durationMs : 0,
-		tokenEstimate: Number.isFinite(meta.tokenEstimate) && meta.tokenEstimate >= 0
-			? meta.tokenEstimate
-			: (normalizedText.length > 0 ? Math.max(1, Math.ceil(normalizedText.length / 4)) : 0),
+		tokenEstimate:
+			Number.isFinite(meta.tokenEstimate) && meta.tokenEstimate >= 0
+				? meta.tokenEstimate
+				: normalizedText.length > 0
+					? Math.max(1, Math.ceil(normalizedText.length / 4))
+					: 0,
 		fallbackUsed: meta.fallbackUsed === true,
 		fallbackReason: meta.fallbackReason,
 		edited: meta.edited === true,
@@ -259,12 +296,12 @@ export function buildCurationCancelledReturn(
 ) {
 	const message = `Search curation cancelled (${reason}).`;
 	const cancelledQueries = partial?.queries?.length
-		? partial.queries.map(q => ({
-			query: q.query,
-			provider: q.provider ?? null,
-			error: q.error,
-			resultCount: q.results?.length ?? 0,
-		}))
+		? partial.queries.map((q) => ({
+				query: q.query,
+				provider: q.provider ?? null,
+				error: q.error,
+				resultCount: q.results?.length ?? 0,
+			}))
 		: undefined;
 	const extraLines: string[] = [];
 	if (partial?.curatorUrl) extraLines.push(`curator: ${partial.curatorUrl}`);
@@ -295,10 +332,14 @@ export async function resolveFirstAvailableModel(
 		const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
 		if (auth.ok && auth.apiKey) return { model, apiKey: auth.apiKey, headers: auth.headers };
 	}
-	throw new Error(`No enabled model available: ${candidates.map(c => `${c.provider}/${c.id}`).join(", ")}`);
+	throw new Error(`No enabled model available: ${candidates.map((c) => `${c.provider}/${c.id}`).join(", ")}`);
 }
 
-export async function rewriteSearchQuery(query: string, ctx: SummaryGenerationContext, signal: AbortSignal): Promise<string> {
+export async function rewriteSearchQuery(
+	query: string,
+	ctx: SummaryGenerationContext,
+	signal: AbortSignal,
+): Promise<string> {
 	const { model, apiKey, headers } = await resolveFirstAvailableModel(ctx, [
 		{ provider: "anthropic", id: "claude-haiku-4-5" },
 		{ provider: "google", id: "gemini-2.5-flash" },
@@ -307,18 +348,25 @@ export async function rewriteSearchQuery(query: string, ctx: SummaryGenerationCo
 	const response = await complete(
 		model,
 		{
-			messages: [{
-				role: "user",
-				content: [{ type: "text", text: `Rewrite this web search query to get better, more specific results. Add relevant year qualifiers, precise technical terms, and specificity. Return ONLY the improved query text, nothing else.\n\nQuery: ${query}` }],
-				timestamp: Date.now(),
-			}],
+			messages: [
+				{
+					role: "user",
+					content: [
+						{
+							type: "text",
+							text: `Rewrite this web search query to get better, more specific results. Add relevant year qualifiers, precise technical terms, and specificity. Return ONLY the improved query text, nothing else.\n\nQuery: ${query}`,
+						},
+					],
+					timestamp: Date.now(),
+				},
+			],
 		},
 		{ apiKey, headers, signal },
 	);
 	if (response.stopReason === "aborted") throw new Error("Aborted");
 	const contentParts = Array.isArray(response.content) ? response.content : [];
 	const text = contentParts
-		.map(p => {
+		.map((p) => {
 			if (!p || typeof p !== "object") return "";
 			const part: { type: string; text?: unknown } = p;
 			return typeof part.text === "string" ? part.text : "";
@@ -397,16 +445,19 @@ export async function loadSummaryModelChoices(
 	const currentModelValue = summaryContext.model
 		? `${summaryContext.model.provider}/${summaryContext.model.id}`
 		: null;
-	if (scopeLoaded && summaryContext.model && currentModelValue && !seen.has(currentModelValue) && modelMatchesEnabledPatterns(summaryContext.model, enabledModelPatterns)) {
+	if (
+		scopeLoaded &&
+		summaryContext.model &&
+		currentModelValue &&
+		!seen.has(currentModelValue) &&
+		modelMatchesEnabledPatterns(summaryContext.model, enabledModelPatterns)
+	) {
 		addModel(summaryContext.model.provider, summaryContext.model.id);
 	}
 
 	const config = loadConfig();
 	const configuredSummaryModel = typeof config.summaryModel === "string" ? config.summaryModel.trim() : "";
-	const preferredDefaults = [
-		"anthropic/claude-haiku-4-5",
-		"openai-codex/gpt-5.3-codex-spark",
-	];
+	const preferredDefaults = ["anthropic/claude-haiku-4-5", "openai-codex/gpt-5.3-codex-spark"];
 
 	let defaultSummaryModel: string | null = null;
 	if (configuredSummaryModel.length > 0 && availableValues.has(configuredSummaryModel)) {
@@ -450,7 +501,7 @@ export function resolveSummaryForSubmit(
 }
 
 export function buildSearchReturn(state: WebAccessState, opts: SearchReturnOptions) {
-	const sc = opts.results.filter(r => !r.error).length;
+	const sc = opts.results.filter((r) => !r.error).length;
 	const tr = opts.results.reduce((sum, r) => sum + r.results.length, 0);
 
 	const hasApprovedSummary = typeof opts.approvedSummary === "string" && opts.approvedSummary.trim().length > 0;
@@ -459,18 +510,17 @@ export function buildSearchReturn(state: WebAccessState, opts: SearchReturnOptio
 		output = opts.approvedSummary!.trim();
 	} else {
 		if (opts.curated) {
-			output += "[These results were manually curated by the user in the browser. Use them as-is — do not re-search or discard.]\n\n";
+			output +=
+				"[These results were manually curated by the user in the browser. Use them as-is — do not re-search or discard.]\n\n";
 		}
 		const duplicateQueries = opts.curated ? duplicateQuerySet(opts.results) : new Set<string>();
 		for (const { query, answer, results, error, provider } of opts.results) {
 			if (opts.queryList.length > 1) {
-				output += opts.curated
-					? formatQueryHeader(query, provider, duplicateQueries)
-					: `## Query: "${query}"\n\n`;
+				output += opts.curated ? formatQueryHeader(query, provider, duplicateQueries) : `## Query: "${query}"\n\n`;
 			}
 			if (error) output += `Error: ${error}\n\n`;
 			else if (results.length === 0) output += "No results found.\n\n";
-			else output += formatSearchSummary(results, answer) + "\n\n";
+			else output += `${formatSearchSummary(results, answer)}\n\n`;
 		}
 	}
 
@@ -510,30 +560,32 @@ export function buildSearchReturn(state: WebAccessState, opts: SearchReturnOptio
 			fetchId,
 			fetchUrls: isBackgroundFetch ? opts.urls : undefined,
 			searchId,
-			...(opts.curated ? {
-				curated: true,
-				curatedFrom: opts.curatedFrom,
-				curatedQueries: opts.results.map(r => ({
-					query: r.query,
-					provider: r.provider || null,
-					answer: r.answer || null,
-					sources: r.results.map(s => ({ title: s.title, url: s.url })),
-					error: r.error,
-				})),
-			} : {}),
-			...((opts.workflow && hasApprovedSummary)
+			...(opts.curated
 				? {
-					summary: {
-						text: opts.approvedSummary!.trim(),
-						workflow: opts.workflow,
-						model: opts.summaryMeta?.model ?? null,
-						durationMs: opts.summaryMeta?.durationMs ?? 0,
-						tokenEstimate: opts.summaryMeta?.tokenEstimate ?? 0,
-						fallbackUsed: opts.summaryMeta?.fallbackUsed === true,
-						fallbackReason: opts.summaryMeta?.fallbackReason,
-						edited: opts.summaryMeta?.edited === true,
-					},
-				}
+						curated: true,
+						curatedFrom: opts.curatedFrom,
+						curatedQueries: opts.results.map((r) => ({
+							query: r.query,
+							provider: r.provider || null,
+							answer: r.answer || null,
+							sources: r.results.map((s) => ({ title: s.title, url: s.url })),
+							error: r.error,
+						})),
+					}
+				: {}),
+			...(opts.workflow && hasApprovedSummary
+				? {
+						summary: {
+							text: opts.approvedSummary!.trim(),
+							workflow: opts.workflow,
+							model: opts.summaryMeta?.model ?? null,
+							durationMs: opts.summaryMeta?.durationMs ?? 0,
+							tokenEstimate: opts.summaryMeta?.tokenEstimate ?? 0,
+							fallbackUsed: opts.summaryMeta?.fallbackUsed === true,
+							fallbackReason: opts.summaryMeta?.fallbackReason,
+							edited: opts.summaryMeta?.edited === true,
+						},
+					}
 				: {}),
 		},
 	};

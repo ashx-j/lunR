@@ -1,15 +1,15 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { isAsyncAvailable } from "../runs/background/async-execution.ts";
-import { diagnoseIntercomBridge, type IntercomBridgeDiagnostic } from "../intercom/intercom-bridge.ts";
 import { discoverAvailableSkills, type SkillSource } from "../agents/skills.ts";
+import { diagnoseIntercomBridge, type IntercomBridgeDiagnostic } from "../intercom/intercom-bridge.ts";
+import { isAsyncAvailable } from "../runs/background/async-execution.ts";
 import {
 	ASYNC_DIR,
 	CHAIN_RUNS_DIR,
-	RESULTS_DIR,
-	TEMP_ROOT_DIR,
 	type ExtensionConfig,
+	RESULTS_DIR,
 	type SubagentState,
+	TEMP_ROOT_DIR,
 } from "../shared/types.ts";
 
 interface DoctorPaths {
@@ -91,9 +91,7 @@ function formatSkillSourceCounts(skills: Array<{ source: SkillSource }>): string
 		"builtin",
 		"unknown",
 	];
-	const parts = ordered
-		.map((source) => `${source} ${counts.get(source) ?? 0}`)
-		.filter((part) => !part.endsWith(" 0"));
+	const parts = ordered.map((source) => `${source} ${counts.get(source) ?? 0}`).filter((part) => !part.endsWith(" 0"));
 	return parts.length > 0 ? parts.join(", ") : "none";
 }
 
@@ -128,7 +126,10 @@ function formatDiscovery(input: DoctorReportInput, deps: DoctorDeps): string[] {
 	];
 }
 
-function formatIntercomDiagnostic(diagnostic: IntercomBridgeDiagnostic, context: "fresh" | "fork" | undefined): string[] {
+function formatIntercomDiagnostic(
+	diagnostic: IntercomBridgeDiagnostic,
+	context: "fresh" | "fork" | undefined,
+): string[] {
 	const lines = [
 		`- bridge: ${diagnostic.active ? "active" : "inactive"}${diagnostic.reason ? ` (${diagnostic.reason})` : ""}`,
 		`- mode: ${diagnostic.mode}; context: ${context ?? "unspecified"}`,
@@ -140,14 +141,14 @@ function formatIntercomDiagnostic(diagnostic: IntercomBridgeDiagnostic, context:
 
 function formatPermissionSystemSection(): string[] {
 	const lines: string[] = [];
-	const parentSession = process.env["PI_SUBAGENT_PARENT_SESSION"] ?? "";
+	const parentSession = process.env.PI_SUBAGENT_PARENT_SESSION ?? "";
 	const trimmed = parentSession.trim();
 	if (trimmed) {
 		lines.push(`- parent session: set (${trimmed})`);
 	} else {
 		lines.push("- parent session: not set — ask forwarding from subprocess children will not reach a parent UI");
 	}
-	const isChild = process.env["PI_SUBAGENT_CHILD"] === "1";
+	const isChild = process.env.PI_SUBAGENT_CHILD === "1";
 	lines.push(`- subagent process: ${isChild ? "yes (PI_SUBAGENT_CHILD=1)" : "no"}`);
 	// Whether pi-permission-system is installed and where it stores config is
 	// outside pi-subagents' control, so we only report the forwarding signal we
@@ -179,12 +180,17 @@ export function buildDoctorReport(input: DoctorReportInput): string {
 		...formatPermissionSystemSection(),
 		"",
 		"Intercom bridge",
-		...lineFromCheck("intercom bridge", () => formatIntercomDiagnostic(deps.diagnoseIntercomBridge({
-			config: input.config.intercomBridge,
-			context: input.context,
-			orchestratorTarget: input.orchestratorTarget,
-			cwd: input.cwd,
-		}), input.context).join("\n")).split("\n"),
+		...lineFromCheck("intercom bridge", () =>
+			formatIntercomDiagnostic(
+				deps.diagnoseIntercomBridge({
+					config: input.config.intercomBridge,
+					context: input.context,
+					orchestratorTarget: input.orchestratorTarget,
+					cwd: input.cwd,
+				}),
+				input.context,
+			).join("\n"),
+		).split("\n"),
 	];
 	return lines.join("\n");
 }

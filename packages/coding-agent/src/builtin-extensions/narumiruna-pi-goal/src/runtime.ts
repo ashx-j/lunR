@@ -1,10 +1,7 @@
 import { randomUUID } from "node:crypto";
-import {
-	isContextOverflow,
-	type AssistantMessage as PiAssistantMessage,
-	type Usage,
-} from "@earendil-works/pi-ai";
+import { isContextOverflow, type AssistantMessage as PiAssistantMessage, type Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { enterGoalAuto, leaveGoalAuto } from "../../../core/permission-mode-control.js";
 import {
 	assistantUsageTokens,
 	checkpointGoalActiveTime,
@@ -21,7 +18,6 @@ import {
 } from "./persistence.js";
 import { buildContinuePrompt, type GoalStatus } from "./prompts.js";
 import { DEFAULT_GOAL_SETTINGS, type GoalSettings } from "./settings.js";
-import { enterGoalAuto, leaveGoalAuto } from "../../../core/permission-mode-control.js";
 
 export type AgentStopReason = "stop" | "length" | "toolUse" | "error" | "aborted";
 
@@ -99,8 +95,7 @@ const USAGE_LIMIT_GOAL_ERROR_PATTERNS = [
 	/insufficient[_\s-]*(?:quota|credits?)|out of credits|out of budget|available balance|payment required/i,
 	/(?:credit|balance).{0,32}(?:low|exhausted|depleted)|billing/i,
 ] as const;
-const NON_RETRYABLE_GOAL_ERROR_RE =
-	/multi-auth rotation failed|credentials tried|unauthori[sz]ed|invalid api key/i;
+const NON_RETRYABLE_GOAL_ERROR_RE = /multi-auth rotation failed|credentials tried|unauthori[sz]ed|invalid api key/i;
 // Pi 0.79 does not export its assistant-error retry classifier. Keep this
 // compatibility mirror aligned with Pi's public retry utility in newer versions.
 const RETRYABLE_GOAL_ERROR_PATTERNS = [
@@ -146,10 +141,7 @@ export class GoalRuntime {
 	canRecordGoalUsage() {
 		return (
 			this.agentRunGoalId !== null &&
-			!(
-				this.pendingQueueAction?.kind === "prioritize" &&
-				this.pendingQueueAction.displacedUsageFinalized === true
-			)
+			!(this.pendingQueueAction?.kind === "prioritize" && this.pendingQueueAction.displacedUsageFinalized === true)
 		);
 	}
 
@@ -165,11 +157,7 @@ export class GoalRuntime {
 		return Boolean(this.activeGoal && this.goalRecovery?.goalId === this.activeGoal.id);
 	}
 
-	recordGoalUsage(
-		goal: ActiveGoal,
-		ctx: StatusContext,
-		checkpointActiveTime = goal.status === "active",
-	) {
+	recordGoalUsage(goal: ActiveGoal, ctx: StatusContext, checkpointActiveTime = goal.status === "active") {
 		if (!this.canRecordGoalUsage()) return false;
 		updateGoalUsage(goal, ctx, checkpointActiveTime);
 		return true;
@@ -194,11 +182,7 @@ export class GoalRuntime {
 			this.pauseGoalForUnavailableTools(ctx);
 			return false;
 		}
-		if (
-			!this.activeGoal ||
-			this.activeGoal.id !== intent.goalId ||
-			this.activeGoal.status !== "active"
-		) {
+		if (!this.activeGoal || this.activeGoal.id !== intent.goalId || this.activeGoal.status !== "active") {
 			this.continuationIntent = undefined;
 			return false;
 		}
@@ -222,9 +206,7 @@ export class GoalRuntime {
 	}
 
 	hasContinuationWorkForGoal(goalId: string) {
-		return (
-			this.continuationIntent?.goalId === goalId || this.continuationDelivery?.goalId === goalId
-		);
+		return this.continuationIntent?.goalId === goalId || this.continuationDelivery?.goalId === goalId;
 	}
 
 	syncGoalPermissionMode(goal?: ActiveGoal) {
@@ -325,11 +307,7 @@ export class GoalRuntime {
 
 	limitActiveGoalForBudget(ctx: StatusContext, sendWrapUp: boolean) {
 		const goal = this.activeGoal;
-		if (
-			goal?.status !== "active" ||
-			goal.tokenBudget === undefined ||
-			goal.tokensUsed < goal.tokenBudget
-		) {
+		if (goal?.status !== "active" || goal.tokenBudget === undefined || goal.tokensUsed < goal.tokenBudget) {
 			return false;
 		}
 
@@ -419,10 +397,7 @@ export class GoalRuntime {
 	}
 
 	persistGoal(goal: ActiveGoal) {
-		this.pi.appendEntry(
-			GOAL_STATE_ENTRY_TYPE,
-			serializeGoalState(goal, this.queuedGoals, this.pendingQueueAction),
-		);
+		this.pi.appendEntry(GOAL_STATE_ENTRY_TYPE, serializeGoalState(goal, this.queuedGoals, this.pendingQueueAction));
 	}
 
 	clearPersistedGoal(cwd: string) {
@@ -528,10 +503,7 @@ export class GoalRuntime {
 	reactivateGoalForResume(ctx: StatusContext): ActiveGoal | undefined {
 		if (!this.activeGoal) return undefined;
 		if (!isResumableGoalStatus(this.activeGoal.status)) return undefined;
-		if (
-			this.activeGoal.tokenBudget !== undefined &&
-			this.activeGoal.tokensUsed >= this.activeGoal.tokenBudget
-		) {
+		if (this.activeGoal.tokenBudget !== undefined && this.activeGoal.tokensUsed >= this.activeGoal.tokenBudget) {
 			return undefined;
 		}
 		try {
@@ -641,11 +613,7 @@ export class GoalRuntime {
 	}
 }
 
-export function createGoal(
-	text: string,
-	tokenBudget: number | undefined,
-	baselineTokens: number,
-): ActiveGoal {
+export function createGoal(text: string, tokenBudget: number | undefined, baselineTokens: number): ActiveGoal {
 	const now = Date.now();
 	return {
 		id: randomUUID(),
@@ -665,9 +633,7 @@ export function createGoal(
 export function transitionGoal(goal: ActiveGoal, requestedStatus: GoalStatus): ActiveGoal {
 	const now = Date.now();
 	const status =
-		requestedStatus === "active" &&
-		goal.tokenBudget !== undefined &&
-		goal.tokensUsed >= goal.tokenBudget
+		requestedStatus === "active" && goal.tokenBudget !== undefined && goal.tokensUsed >= goal.tokenBudget
 			? "budget_limited"
 			: requestedStatus;
 	const next = { ...goal, status, updatedAt: now };
@@ -809,10 +775,7 @@ export function isUsageLimitedGoalInterruption(assistant: AssistantMessageLike) 
 export function isRetryableGoalInterruption(assistant: AssistantMessageLike) {
 	if (assistant.stopReason !== "error") return false;
 	if (!assistant.errorMessage) return false;
-	if (
-		isUsageLimitedGoalInterruption(assistant) ||
-		NON_RETRYABLE_GOAL_ERROR_RE.test(assistant.errorMessage)
-	) {
+	if (isUsageLimitedGoalInterruption(assistant) || NON_RETRYABLE_GOAL_ERROR_RE.test(assistant.errorMessage)) {
 		return false;
 	}
 	return (
@@ -852,7 +815,9 @@ export function parseUsageResetTimeMs(errorMessage: string | undefined): number 
 		return now + value * unit;
 	}
 	// ISO-8601 timestamp fallback (e.g. "reset at 2026-08-01T09:00:00Z").
-	const isoMatch = errorMessage.match(/(?:reset|available).{0,12}(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)/i);
+	const isoMatch = errorMessage.match(
+		/(?:reset|available).{0,12}(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)/i,
+	);
 	if (isoMatch?.[1]) {
 		const parsed = Date.parse(isoMatch[1]);
 		if (Number.isFinite(parsed) && parsed > now) return parsed;

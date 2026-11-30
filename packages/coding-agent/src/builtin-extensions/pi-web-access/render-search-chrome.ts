@@ -111,7 +111,10 @@ export function formatFetchDetail(urls: string[], details: FetchStatusDetails | 
 	return status ? `${rest} · ${status}` : rest;
 }
 
-export function formatSearchChrome(options: { queries: string[]; expanded?: boolean; details?: SearchStatusDetails }): { call: string; result: string[] } {
+export function formatSearchChrome(options: { queries: string[]; expanded?: boolean; details?: SearchStatusDetails }): {
+	call: string;
+	result: string[];
+} {
 	const call = formatSearchCallTitle(options.queries);
 	if (options.expanded) {
 		return { call: call.title, result: options.queries.slice() };
@@ -120,7 +123,10 @@ export function formatSearchChrome(options: { queries: string[]; expanded?: bool
 	return { call: status ? `${call.title} · ${status}` : call.title, result: [] };
 }
 
-export function formatFetchChrome(options: { urls: string[]; expanded?: boolean; details?: FetchStatusDetails }): { call: string; result: string[] } {
+export function formatFetchChrome(options: { urls: string[]; expanded?: boolean; details?: FetchStatusDetails }): {
+	call: string;
+	result: string[];
+} {
 	const call = formatFetchCallTitle(options.urls);
 	if (options.expanded) {
 		return { call: call.title, result: options.urls.slice() };

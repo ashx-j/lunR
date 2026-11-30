@@ -2,19 +2,19 @@ import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import type { SubagentOverride } from "./args.ts";
 import {
+	buildDeterministicPreamble,
 	PROMPT_TEMPLATE_DETERMINISTIC_COMPLETION_MESSAGE_TYPE,
 	PROMPT_TEMPLATE_DETERMINISTIC_MESSAGE_TYPE,
-	buildDeterministicPreamble,
 	runDeterministicStep,
 	shouldHandoffToLlm,
 } from "./deterministic-step.ts";
 import {
 	getCurrentModel,
+	type PromptModelState,
+	type PromptTurnRestore,
 	sameModel,
 	shouldDelegatePrompt,
 	waitForTurnStart,
-	type PromptModelState,
-	type PromptTurnRestore,
 } from "./extension-state.ts";
 import { didIterationMakeChanges, getIterationEntries, wasIterationAborted } from "./loop-utils.ts";
 import { notify } from "./notifications.ts";
@@ -84,31 +84,31 @@ export async function executePromptStep(
 			const delegated =
 				prompt.parallel && prompt.parallel > 1
 					? await executeSubagentPromptStep({
-						pi,
-						ctx,
-						currentModel,
-						override,
-						signal: ctx.signal,
-						inheritedModel,
-						taskPreamble: combinedTaskPreamble || undefined,
-						parallel: Array.from({ length: prompt.parallel }, (_, index) => ({
+							pi,
+							ctx,
+							currentModel,
+							override,
+							signal: ctx.signal,
+							inheritedModel,
+							taskPreamble: combinedTaskPreamble || undefined,
+							parallel: Array.from({ length: prompt.parallel }, (_, index) => ({
+								prompt,
+								args,
+								taskPrefix: `[Parallel subagent ${index + 1}/${prompt.parallel}]`,
+							})),
+							worktree: prompt.worktree === true,
+						})
+					: await executeSubagentPromptStep({
+							pi,
 							prompt,
 							args,
-							taskPrefix: `[Parallel subagent ${index + 1}/${prompt.parallel}]`,
-						})),
-						worktree: prompt.worktree === true,
-					})
-					: await executeSubagentPromptStep({
-						pi,
-						prompt,
-						args,
-						ctx,
-						currentModel,
-						override,
-						signal: ctx.signal,
-						inheritedModel,
-						taskPreamble: combinedTaskPreamble || undefined,
-					});
+							ctx,
+							currentModel,
+							override,
+							signal: ctx.signal,
+							inheritedModel,
+							taskPreamble: combinedTaskPreamble || undefined,
+						});
 			if (!delegated) {
 				notify(ctx, `Prompt \`${prompt.name}\` is not configured for delegated execution.`, "error");
 				return "aborted";
@@ -146,7 +146,11 @@ export async function executePromptStep(
 	if (!prepared.selectedModel.alreadyActive) {
 		const switched = await pi.setModel(prepared.selectedModel.model);
 		if (!switched) {
-			notify(ctx, `Failed to switch to model ${prepared.selectedModel.model.provider}/${prepared.selectedModel.model.id}`, "error");
+			notify(
+				ctx,
+				`Failed to switch to model ${prepared.selectedModel.model.provider}/${prepared.selectedModel.model.id}`,
+				"error",
+			);
 			return "aborted";
 		}
 		state.runtimeModel = prepared.selectedModel.model;
@@ -159,19 +163,25 @@ export async function executePromptStep(
 
 	if (promptTurnRestore) {
 		const currentModel = getCurrentModel(state, ctx);
-		if (promptTurnRestore.originalModel && currentModel && !sameModel(promptTurnRestore.originalModel, currentModel)) {
+		if (
+			promptTurnRestore.originalModel &&
+			currentModel &&
+			!sameModel(promptTurnRestore.originalModel, currentModel)
+		) {
 			state.previousModel = promptTurnRestore.originalModel;
 			state.previousThinking = promptTurnRestore.originalThinking;
 		}
-		if (prompt.thinking && state.previousThinking === undefined && prompt.thinking !== promptTurnRestore.originalThinking) {
+		if (
+			prompt.thinking &&
+			state.previousThinking === undefined &&
+			prompt.thinking !== promptTurnRestore.originalThinking
+		) {
 			state.previousThinking = promptTurnRestore.originalThinking;
 		}
 	}
 
 	const startId = ctx.sessionManager.getLeafId();
-	const effectiveContent = combinedTaskPreamble
-		? `${combinedTaskPreamble}\n\n${prepared.content}`
-		: prepared.content;
+	const effectiveContent = combinedTaskPreamble ? `${combinedTaskPreamble}\n\n${prepared.content}` : prepared.content;
 	const content = loopContext ? `[${loopContext}]\n\n${effectiveContent}` : effectiveContent;
 	pi.sendUserMessage(content);
 	await waitForTurnStart(ctx);

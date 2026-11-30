@@ -207,9 +207,7 @@ interface AssistantMessageLike {
 }
 
 /** Trimmed view of a session entry — only what we iterate over. */
-type SessionEntry =
-	| { type: "message"; message: AssistantMessageLike }
-	| { type: string; message?: unknown };
+type SessionEntry = { type: "message"; message: AssistantMessageLike } | { type: string; message?: unknown };
 
 /** Trimmed view of a `ReadonlySessionManager`. */
 interface ReadonlySessionManagerLike {
@@ -254,11 +252,7 @@ interface ExtensionAPI {
 }
 
 /** `setEditorComponent` factory shape. */
-type EditorFactoryLike = (
-	tui: TUIHandle,
-	theme: EditorThemeLike,
-	keybindings: KeybindingsLike,
-) => EditorComponentLike;
+type EditorFactoryLike = (tui: TUIHandle, theme: EditorThemeLike, keybindings: KeybindingsLike) => EditorComponentLike;
 
 interface EditorComponentLike {
 	render(width: number): string[];
@@ -269,11 +263,7 @@ interface EditorComponentLike {
 }
 
 /** `setFooter` factory shape. */
-type FooterFactoryLike = (
-	tui: TUIHandle,
-	theme: Theme,
-	footerData: ReadonlyFooterDataProvider,
-) => FooterComponentLike;
+type FooterFactoryLike = (tui: TUIHandle, theme: Theme, footerData: ReadonlyFooterDataProvider) => FooterComponentLike;
 
 interface FooterComponentLike {
 	render(width: number): string[];
@@ -512,10 +502,7 @@ function formatProviderLabel(provider: string | undefined): string {
 		"openai-codex": "OpenAI",
 		mistral: "Mistral",
 	};
-	return (
-		known[provider] ??
-		provider.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
-	);
+	return known[provider] ?? provider.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 // ---------------------------------------------------------------------------
@@ -536,7 +523,10 @@ function hasNoModel(model: ModelLike | undefined): boolean {
 	return !model || (model.provider === "unknown" && model.id === "unknown");
 }
 
-function buildChip(ctx: ExtensionContextLike, pi: ExtensionAPI): { left: string; effort: string; level: ThinkingLevel } {
+function buildChip(
+	ctx: ExtensionContextLike,
+	pi: ExtensionAPI,
+): { left: string; effort: string; level: ThinkingLevel } {
 	const level = pi.getThinkingLevel();
 	if (hasNoModel(ctx.model)) return { left: "no model", effort: "", level };
 	const modelId = ctx.model?.id ?? "no-model";
@@ -643,7 +633,7 @@ export class ChatboxEditor extends CustomEditor {
 		const border = (s: string): string => this.borderColor(s);
 
 		// Top border: ╭─…─╮
-		const top = border("\u256d" + "\u2500".repeat(width - 2) + "\u256e");
+		const top = border(`\u256d${"\u2500".repeat(width - 2)}\u256e`);
 
 		// Body: │ <padded line> │ (auto-grows with the number of wrapped lines)
 		// lunr: prefix the first body line with the theme-controlled prompt arrow.
@@ -675,8 +665,8 @@ export class ChatboxEditor extends CustomEditor {
 		const rightDashes = Math.min(dashTotal, 1);
 		const leftDashes = dashTotal - rightDashes;
 
-		const left = "\u2570" + "\u2500".repeat(leftDashes) + " ";
-		const right = " " + "\u2500".repeat(rightDashes) + "\u256f";
+		const left = `\u2570${"\u2500".repeat(leftDashes)} `;
+		const right = ` ${"\u2500".repeat(rightDashes)}\u256f`;
 		const theme = this.ctx.ui?.theme;
 		// Truncated chips may have lost the effort token — paint all white.
 		// Otherwise model/provider stay white and the effort uses the thinking token.
@@ -791,8 +781,7 @@ export function renderStatsLine(
 			let diffText = "";
 			if (diff && (diff.added !== 0 || diff.removed !== 0)) {
 				diffText = ` +${diff.added} -${diff.removed}`;
-				gitSeg +=
-					` ${color(theme, "success", `+${diff.added}`)} ${color(theme, "error", `-${diff.removed}`)}`;
+				gitSeg += ` ${color(theme, "success", `+${diff.added}`)} ${color(theme, "error", `-${diff.removed}`)}`;
 			}
 			reserve(WIDEST_DIFFSTAT, diffText);
 			parts.push(gitSeg);
@@ -811,7 +800,7 @@ export function renderStatsLine(
 				reserve(WIDEST_PERCENT, pct);
 				const barColor = seg.usedPercent > 90 ? "error" : seg.usedPercent > 70 ? "warning" : "success";
 				const bar = footerToggles.planBar ? `${compactPlanBar(seg.usedPercent, theme)} ` : "";
-				parts.push(color(theme, "white", seg.label) + " " + bar + color(theme, barColor, pct));
+				parts.push(`${color(theme, "white", seg.label)} ${bar}${color(theme, barColor, pct)}`);
 			}
 		}
 	}
@@ -915,10 +904,7 @@ function installEditor(
 	return () => editor?.unbind();
 }
 
-function installFooter(
-	ctx: ExtensionContextLike,
-	setRequestor: (r: () => void) => void,
-): void {
+function installFooter(ctx: ExtensionContextLike, setRequestor: (r: () => void) => void): void {
 	if (typeof ctx.ui.setFooter !== "function") return;
 	let disposed = false;
 	const factory: FooterFactoryLike = (tui, _theme, _footerData) => {
@@ -951,7 +937,7 @@ function installFooter(
 
 export default function (pi: ExtensionAPI): void {
 	let unbindEditor: (() => void) | undefined;
-	let renderRequestor: (() => void) | undefined = undefined;
+	let renderRequestor: (() => void) | undefined;
 	const requestRender = (): void => {
 		try {
 			renderRequestor?.();

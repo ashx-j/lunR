@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { getAgentDir } from "../../config.ts";
 import { Type } from "typebox";
+import { getAgentDir } from "../../config.ts";
 import { notify } from "./notifications.ts";
 
 export interface ToolManagerDeps {
@@ -67,7 +67,8 @@ export function createToolManager(pi: ExtensionAPI, deps: ToolManagerDeps) {
 				"Use this to run slash/prompt templates by name with args (including --loop/--fresh and chain-prompts flows) when the user asks to execute a prompt template.",
 			parameters: Type.Object({
 				command: Type.String({
-					description: "Template name and arguments (e.g. 'deslop --loop 5 --fresh', 'deslop --subagent:worker', 'deslop --subagent', 'chain-prompts analyze -> fix --chain-context', 'chain-prompts analyze -> fix --loop=3')",
+					description:
+						"Template name and arguments (e.g. 'deslop --loop 5 --fresh', 'deslop --subagent:worker', 'deslop --subagent', 'chain-prompts analyze -> fix --chain-context', 'chain-prompts analyze -> fix --loop=3')",
 				}),
 			}),
 			execute: async (_id, params) => {
@@ -92,7 +93,9 @@ export function createToolManager(pi: ExtensionAPI, deps: ToolManagerDeps) {
 
 				toolQueuedCommand = command;
 				return {
-					content: [{ type: "text", text: `Prompt command queued: "${command}". Will execute when this turn ends.` }],
+					content: [
+						{ type: "text", text: `Prompt command queued: "${command}". Will execute when this turn ends.` },
+					],
 					details: {},
 				};
 			},

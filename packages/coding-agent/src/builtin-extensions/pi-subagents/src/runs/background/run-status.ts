@@ -1,18 +1,42 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
-import { formatAsyncRunList, formatAsyncRunOutputPath, formatAsyncRunProgressLabel, listAsyncRuns } from "./async-status.ts";
-import { formatAsyncResultTranscript, formatAsyncRunTranscript, formatNestedRunTranscript, inspectSubagentFleet } from "./fleet-view.ts";
-import { formatNestedRunStatusLines } from "../shared/nested-render.ts";
+import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
 import { formatModelSelection } from "../../shared/formatters.ts";
 import { formatActivityLabel } from "../../shared/status-format.ts";
-import { ASYNC_DIR, RESULTS_DIR, type AsyncStatus, type Details, type ForegroundResumeRun, type NestedRunSummary, type SteeringStatus, type SubagentState } from "../../shared/types.ts";
-import { resolveSubagentIntercomTarget } from "../../intercom/intercom-bridge.ts";
+import {
+	ASYNC_DIR,
+	type AsyncStatus,
+	type Details,
+	type ForegroundResumeRun,
+	type NestedRunSummary,
+	RESULTS_DIR,
+	type SteeringStatus,
+	type SubagentState,
+} from "../../shared/types.ts";
+import {
+	attachRootChildrenToSteps,
+	findNestedRouteForRootId,
+	type NestedRunResolutionScope,
+	projectNestedRegistryForRoot,
+} from "../shared/nested-events.ts";
+import { formatNestedRunStatusLines } from "../shared/nested-render.ts";
 import { resolveAsyncRunLocation } from "./async-resume.ts";
-import { resolveSubagentRunId } from "./run-id-resolver.ts";
+import {
+	formatAsyncRunList,
+	formatAsyncRunOutputPath,
+	formatAsyncRunProgressLabel,
+	listAsyncRuns,
+} from "./async-status.ts";
+import {
+	formatAsyncResultTranscript,
+	formatAsyncRunTranscript,
+	formatNestedRunTranscript,
+	inspectSubagentFleet,
+} from "./fleet-view.ts";
 import { flatToLogicalStepIndex, normalizeParallelGroups } from "./parallel-groups.ts";
+import { resolveSubagentRunId } from "./run-id-resolver.ts";
 import { reconcileAsyncRun, reconcileNestedAsyncDescendants } from "./stale-run-reconciler.ts";
-import { attachRootChildrenToSteps, findNestedRouteForRootId, projectNestedRegistryForRoot, type NestedRunResolutionScope } from "../shared/nested-events.ts";
 
 interface RunStatusParams {
 	// The caller passes its whole params object; this file never reads action.
@@ -39,7 +63,12 @@ function hasExistingSessionFile(value: unknown): value is string {
 	return typeof value === "string" && fs.existsSync(value);
 }
 
-function formatResumeGuidance(runId: string | undefined, children: Array<{ agent?: unknown; sessionFile?: unknown }>, fallbackSessionFile?: unknown, options: { stopped?: boolean } = {}): string {
+function formatResumeGuidance(
+	runId: string | undefined,
+	children: Array<{ agent?: unknown; sessionFile?: unknown }>,
+	fallbackSessionFile?: unknown,
+	options: { stopped?: boolean } = {},
+): string {
 	if (options.stopped) return "Resume: unavailable; stopped runs are not resumable. Start a new run instead.";
 	const knownChildren = children
 		.map((child, index) => ({ child, index }))
@@ -78,7 +107,10 @@ function nestedRunDisplayName(run: NestedRunSummary): string {
 function formatSteeringSummary(input: { steering?: SteeringStatus }): string | undefined {
 	const steering = input.steering;
 	if (!steering || steering.requested === 0) return undefined;
-	const lateAcknowledgments = steering.recent.reduce((count, request) => count + request.targets.filter((target) => target.lateDeliveredAt !== undefined).length, 0);
+	const lateAcknowledgments = steering.recent.reduce(
+		(count, request) => count + request.targets.filter((target) => target.lateDeliveredAt !== undefined).length,
+		0,
+	);
 	return `${steering.requested} requested, ${steering.scheduled} scheduled, ${steering.pending} pending, ${steering.delivered} delivered, ${steering.failed} failed, ${steering.recovered} recovered${lateAcknowledgments ? `, ${lateAcknowledgments} late acknowledged` : ""}`;
 }
 
@@ -104,7 +136,10 @@ function formatRememberedForegroundStatus(run: ForegroundResumeRun): string {
 		`Cwd: ${run.cwd}`,
 	];
 	for (const child of run.children) {
-		const output = rememberedForegroundChildOutput(child).trim().split(/\r?\n/).find((line) => line.trim());
+		const output = rememberedForegroundChildOutput(child)
+			.trim()
+			.split(/\r?\n/)
+			.find((line) => line.trim());
 		const parts = [
 			`${child.index + 1}. ${child.agent} ${child.status}`,
 			child.exitCode !== undefined ? `exit ${child.exitCode}` : undefined,
@@ -117,36 +152,50 @@ function formatRememberedForegroundStatus(run: ForegroundResumeRun): string {
 		if (child.sessionFile) lines.push(`  Session: ${child.sessionFile}`);
 		if (child.transcriptPath) lines.push(`  Transcript: ${child.transcriptPath}`);
 		if (child.artifactPaths?.outputPath) lines.push(`  Output: ${child.artifactPaths.outputPath}`);
-		if (child.savedOutputPath && child.savedOutputPath !== child.artifactPaths?.outputPath) lines.push(`  Saved output: ${child.savedOutputPath}`);
+		if (child.savedOutputPath && child.savedOutputPath !== child.artifactPaths?.outputPath)
+			lines.push(`  Saved output: ${child.savedOutputPath}`);
 		if (child.outputSaveError) lines.push(`  Output warning: ${child.outputSaveError}`);
 		if (child.transcriptError) lines.push(`  Transcript warning: ${child.transcriptError}`);
 	}
 	lines.push("", `Status: subagent({ action: "status", id: "${run.runId}" })`);
-	if (run.children.length === 1) lines.push(`Transcript: subagent({ action: "status", id: "${run.runId}", view: "transcript" })`);
+	if (run.children.length === 1)
+		lines.push(`Transcript: subagent({ action: "status", id: "${run.runId}", view: "transcript" })`);
 	else lines.push(`Transcript: subagent({ action: "status", id: "${run.runId}", index: 0, view: "transcript" })`);
 	const detached = run.children.some((child) => child.status === "detached");
 	const resumable = run.children.find((child) => hasExistingSessionFile(child.sessionFile));
 	if (detached) {
-		lines.push(`Recovery: reply to the supervisor request first, then wait with subagent_wait({ id: "${run.runId}" }); do not resume or launch a replacement while any child remains detached.`);
+		lines.push(
+			`Recovery: reply to the supervisor request first, then wait with subagent_wait({ id: "${run.runId}" }); do not resume or launch a replacement while any child remains detached.`,
+		);
 	} else if (resumable) {
-		lines.push(run.children.length === 1
-			? `Revive: subagent({ action: "resume", id: "${run.runId}", message: "..." })`
-			: `Revive child: subagent({ action: "resume", id: "${run.runId}", index: ${resumable.index}, message: "..." })`);
+		lines.push(
+			run.children.length === 1
+				? `Revive: subagent({ action: "resume", id: "${run.runId}", message: "..." })`
+				: `Revive child: subagent({ action: "resume", id: "${run.runId}", index: ${resumable.index}, message: "..." })`,
+		);
 	} else {
 		lines.push("Resume: unavailable; no child session file was persisted.");
 	}
 	return lines.join("\n");
 }
 
-function formatRememberedForegroundTranscript(run: ForegroundResumeRun, options: { index?: number; lines?: number }): string {
+function formatRememberedForegroundTranscript(
+	run: ForegroundResumeRun,
+	options: { index?: number; lines?: number },
+): string {
 	let index = options.index;
 	if (index !== undefined && !Number.isInteger(index)) throw new Error("Transcript index must be an integer.");
 	if (index === undefined && run.children.length === 1) index = 0;
-	if (index === undefined) return `Transcript view requires index for foreground run '${run.runId}' with ${run.children.length} children.`;
-	if (index < 0 || index >= run.children.length) throw new Error(`Transcript index ${index} is out of range for ${run.children.length} foreground children.`);
+	if (index === undefined)
+		return `Transcript view requires index for foreground run '${run.runId}' with ${run.children.length} children.`;
+	if (index < 0 || index >= run.children.length)
+		throw new Error(`Transcript index ${index} is out of range for ${run.children.length} foreground children.`);
 	const child = run.children[index]!;
 	const lineLimit = Math.max(1, Math.min(options.lines ?? 80, 1000));
-	const outputLines = rememberedForegroundChildOutput(child).split(/\r?\n/).filter((line) => line.trim()).slice(-lineLimit);
+	const outputLines = rememberedForegroundChildOutput(child)
+		.split(/\r?\n/)
+		.filter((line) => line.trim())
+		.slice(-lineLimit);
 	const lines = [
 		`Run: ${run.runId}`,
 		`State: ${child.status}`,
@@ -154,7 +203,9 @@ function formatRememberedForegroundTranscript(run: ForegroundResumeRun, options:
 		child.sessionFile ? `Session: ${child.sessionFile}` : undefined,
 		child.transcriptPath ? `Transcript: ${child.transcriptPath}` : undefined,
 		child.artifactPaths?.outputPath ? `Output: ${child.artifactPaths.outputPath}` : undefined,
-		child.savedOutputPath && child.savedOutputPath !== child.artifactPaths?.outputPath ? `Saved output: ${child.savedOutputPath}` : undefined,
+		child.savedOutputPath && child.savedOutputPath !== child.artifactPaths?.outputPath
+			? `Saved output: ${child.savedOutputPath}`
+			: undefined,
 		child.outputSaveError ? `Output warning: ${child.outputSaveError}` : undefined,
 	].filter((line): line is string => Boolean(line));
 	lines.push("Result transcript tail:");
@@ -169,29 +220,49 @@ function formatNestedExactStatus(rootRunId: string, run: NestedRunSummary): stri
 		`Root: ${rootRunId}`,
 		`Parent: ${run.parentRunId}${run.parentStepIndex !== undefined ? ` step ${run.parentStepIndex + 1}` : ""}`,
 		`State: ${run.state}`,
-		run.activityState || run.lastActivityAt ? `Activity: ${formatActivityLabel(run.lastActivityAt, run.activityState)}` : undefined,
+		run.activityState || run.lastActivityAt
+			? `Activity: ${formatActivityLabel(run.lastActivityAt, run.activityState)}`
+			: undefined,
 		run.mode ? `Mode: ${run.mode}` : undefined,
 		`Agent: ${nestedRunDisplayName(run)}`,
-		run.currentStep !== undefined ? `Progress: step ${run.currentStep + 1}/${run.chainStepCount ?? run.steps?.length ?? 1}` : undefined,
-		run.turnBudget ? `Turn budget: ${run.turnBudget.turnCount}/${run.turnBudget.maxTurns}+${run.turnBudget.graceTurns} (${run.turnBudget.outcome})` : undefined,
+		run.currentStep !== undefined
+			? `Progress: step ${run.currentStep + 1}/${run.chainStepCount ?? run.steps?.length ?? 1}`
+			: undefined,
+		run.turnBudget
+			? `Turn budget: ${run.turnBudget.turnCount}/${run.turnBudget.maxTurns}+${run.turnBudget.graceTurns} (${run.turnBudget.outcome})`
+			: undefined,
 		run.asyncDir ? `Dir: ${run.asyncDir}` : undefined,
 		run.sessionFile ? `Session: ${run.sessionFile}` : undefined,
 		run.error ? `Error: ${run.error}` : undefined,
 	].filter((line): line is string => Boolean(line));
 	if (run.path.length) {
-		lines.push(`Path: ${run.path.map((part) => `${part.runId}${part.stepIndex !== undefined ? `:${part.stepIndex + 1}` : ""}${part.agent ? `:${part.agent}` : ""}`).join(" > ")} > ${run.id}`);
+		lines.push(
+			`Path: ${run.path.map((part) => `${part.runId}${part.stepIndex !== undefined ? `:${part.stepIndex + 1}` : ""}${part.agent ? `:${part.agent}` : ""}`).join(" > ")} > ${run.id}`,
+		);
 	}
 	if (run.steps?.length) {
 		lines.push("Steps:");
 		for (const [index, step] of run.steps.entries()) {
-			const activity = step.status === "running" ? formatActivityLabel(step.lastActivityAt, step.activityState) : undefined;
-			const budget = step.turnBudget ? `, turn budget: ${step.turnBudget.turnCount}/${step.turnBudget.maxTurns}+${step.turnBudget.graceTurns} (${step.turnBudget.outcome})` : "";
-			lines.push(`  ${index + 1}. ${step.agent} ${step.status}${activity ? `, ${activity}` : ""}${budget}${step.error ? `, error: ${step.error}` : ""}`);
+			const activity =
+				step.status === "running" ? formatActivityLabel(step.lastActivityAt, step.activityState) : undefined;
+			const budget = step.turnBudget
+				? `, turn budget: ${step.turnBudget.turnCount}/${step.turnBudget.maxTurns}+${step.turnBudget.graceTurns} (${step.turnBudget.outcome})`
+				: "";
+			lines.push(
+				`  ${index + 1}. ${step.agent} ${step.status}${activity ? `, ${activity}` : ""}${budget}${step.error ? `, error: ${step.error}` : ""}`,
+			);
 			lines.push(...formatNestedRunStatusLines(step.children, { indent: "    ", commandHints: true }));
 		}
 	}
 	lines.push(...formatNestedRunStatusLines(run.children, { indent: "  ", commandHints: true }));
-	lines.push("Commands:", `  Status: subagent({ action: "status", id: "${run.id}" })`, `  Interrupt: subagent({ action: "interrupt", id: "${run.id}" })`, `  Resume: subagent({ action: "resume", id: "${run.id}", message: "..." })`, `  Steer: subagent({ action: "steer", id: "${run.id}", message: "..." })`, `  Root status: subagent({ action: "status", id: "${rootRunId}" })`);
+	lines.push(
+		"Commands:",
+		`  Status: subagent({ action: "status", id: "${run.id}" })`,
+		`  Interrupt: subagent({ action: "interrupt", id: "${run.id}" })`,
+		`  Resume: subagent({ action: "resume", id: "${run.id}", message: "..." })`,
+		`  Steer: subagent({ action: "steer", id: "${run.id}", message: "..." })`,
+		`  Root status: subagent({ action: "status", id: "${rootRunId}" })`,
+	);
 	return lines.join("\n");
 }
 
@@ -207,22 +278,45 @@ export function inspectSubagentStatus(params: RunStatusParams, deps: RunStatusDe
 		};
 	}
 	if (params.view === "fleet") {
-		return inspectSubagentFleet(params, { asyncDirRoot, resultsDir, kill: deps.kill, now: deps.now, state: deps.state, childSafe: Boolean(deps.nested) });
+		return inspectSubagentFleet(params, {
+			asyncDirRoot,
+			resultsDir,
+			kill: deps.kill,
+			now: deps.now,
+			state: deps.state,
+			childSafe: Boolean(deps.nested),
+		});
 	}
 	if (!params.id && !params.runId && !params.dir) {
 		if (deps.nested) {
 			return {
-				content: [{ type: "text", text: "Child-safe subagent status requires an id when no foreground run is active." }],
+				content: [
+					{ type: "text", text: "Child-safe subagent status requires an id when no foreground run is active." },
+				],
 				isError: true,
 				details: { mode: "single", results: [] },
 			};
 		}
 		try {
-			const runs = listAsyncRuns(asyncDirRoot, { states: ["queued", "running"], sessionId: currentSessionId, resultsDir, kill: deps.kill, now: deps.now });
+			const runs = listAsyncRuns(asyncDirRoot, {
+				states: ["queued", "running"],
+				sessionId: currentSessionId,
+				resultsDir,
+				kill: deps.kill,
+				now: deps.now,
+			});
 			if (params.view === "transcript") {
 				if (runs.length === 1) return inspectSubagentStatus({ ...params, id: runs[0]!.id }, deps);
 				return {
-					content: [{ type: "text", text: runs.length === 0 ? "No active async run transcript is available." : `Transcript view requires an id when ${runs.length} active async runs exist. Use subagent({ action: "status", view: "fleet" }) to choose one.` }],
+					content: [
+						{
+							type: "text",
+							text:
+								runs.length === 0
+									? "No active async run transcript is available."
+									: `Transcript view requires an id when ${runs.length} active async runs exist. Use subagent({ action: "status", view: "fleet" }) to choose one.`,
+						},
+					],
 					isError: true,
 					details: { mode: "single", results: [] },
 				};
@@ -241,38 +335,82 @@ export function inspectSubagentStatus(params: RunStatusParams, deps: RunStatusDe
 		}
 	}
 
-	let location;
+	let location: ReturnType<typeof resolveAsyncRunLocation>;
 	try {
 		const requestedId = params.id ?? params.runId;
 		if (!params.dir && requestedId) {
-			const resolved = resolveSubagentRunId(requestedId, { asyncDirRoot, resultsDir, state: deps.state, nested: deps.nested });
+			const resolved = resolveSubagentRunId(requestedId, {
+				asyncDirRoot,
+				resultsDir,
+				state: deps.state,
+				nested: deps.nested,
+			});
 			if (resolved?.kind === "foreground") {
 				const run = deps.state?.foregroundRuns?.get(resolved.id);
 				if (run) {
 					try {
 						return {
-							content: [{ type: "text", text: params.view === "transcript" ? formatRememberedForegroundTranscript(run, { index: params.index, lines: params.lines }) : formatRememberedForegroundStatus(run) }],
+							content: [
+								{
+									type: "text",
+									text:
+										params.view === "transcript"
+											? formatRememberedForegroundTranscript(run, {
+													index: params.index,
+													lines: params.lines,
+												})
+											: formatRememberedForegroundStatus(run),
+								},
+							],
 							details: { mode: "single", results: [] },
 						};
 					} catch (error) {
 						const message = error instanceof Error ? error.message : String(error);
-						return { content: [{ type: "text", text: message }], isError: true, details: { mode: "single", results: [] } };
+						return {
+							content: [{ type: "text", text: message }],
+							isError: true,
+							details: { mode: "single", results: [] },
+						};
 					}
 				}
 			}
 			if (resolved?.kind === "nested") {
 				reconcileNestedAsyncDescendants(resolved.match.route, { resultsDir, kill: deps.kill, now: deps.now });
-				const refreshed = resolveSubagentRunId(requestedId, { asyncDirRoot, resultsDir, state: deps.state, nested: deps.nested });
+				const refreshed = resolveSubagentRunId(requestedId, {
+					asyncDirRoot,
+					resultsDir,
+					state: deps.state,
+					nested: deps.nested,
+				});
 				const nested = refreshed?.kind === "nested" ? refreshed : resolved;
 				if (params.view === "transcript") {
 					try {
-						return { content: [{ type: "text", text: formatNestedRunTranscript(nested.match.run, { index: params.index, lines: params.lines, sessionRoots: deps.sessionRoots }) }], details: { mode: "single", results: [] } };
+						return {
+							content: [
+								{
+									type: "text",
+									text: formatNestedRunTranscript(nested.match.run, {
+										index: params.index,
+										lines: params.lines,
+										sessionRoots: deps.sessionRoots,
+									}),
+								},
+							],
+							details: { mode: "single", results: [] },
+						};
 					} catch (error) {
 						const message = error instanceof Error ? error.message : String(error);
-						return { content: [{ type: "text", text: message }], isError: true, details: { mode: "single", results: [] } };
+						return {
+							content: [{ type: "text", text: message }],
+							isError: true,
+							details: { mode: "single", results: [] },
+						};
 					}
 				}
-				return { content: [{ type: "text", text: formatNestedExactStatus(nested.match.rootRunId, nested.match.run) }], details: { mode: "single", results: [] } };
+				return {
+					content: [{ type: "text", text: formatNestedExactStatus(nested.match.rootRunId, nested.match.run) }],
+					details: { mode: "single", results: [] },
+				};
 			}
 			if (resolved?.kind === "async") location = resolved.location;
 			else location = { asyncDir: null, resultPath: null, resolvedId: requestedId };
@@ -298,7 +436,7 @@ export function inspectSubagentStatus(params: RunStatusParams, deps: RunStatusDe
 	}
 
 	if (asyncDir) {
-		let reconciliation;
+		let reconciliation: ReturnType<typeof reconcileAsyncRun>;
 		try {
 			reconciliation = reconcileAsyncRun(asyncDir, { resultsDir, kill: deps.kill, now: deps.now });
 		} catch (error) {
@@ -317,23 +455,45 @@ export function inspectSubagentStatus(params: RunStatusParams, deps: RunStatusDe
 			if (params.view === "transcript") {
 				if (currentSessionId && status.sessionId !== currentSessionId) {
 					return {
-						content: [{ type: "text", text: "Transcript view is only available for async runs owned by the current session." }],
+						content: [
+							{
+								type: "text",
+								text: "Transcript view is only available for async runs owned by the current session.",
+							},
+						],
 						isError: true,
 						details: { mode: "single", results: [] },
 					};
 				}
 				try {
-					return { content: [{ type: "text", text: formatAsyncRunTranscript(status, asyncDir, { index: params.index, lines: params.lines, sessionRoots: deps.sessionRoots }) }], details: { mode: "single", results: [] } };
+					return {
+						content: [
+							{
+								type: "text",
+								text: formatAsyncRunTranscript(status, asyncDir, {
+									index: params.index,
+									lines: params.lines,
+									sessionRoots: deps.sessionRoots,
+								}),
+							},
+						],
+						details: { mode: "single", results: [] },
+					};
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
-					return { content: [{ type: "text", text: message }], isError: true, details: { mode: "single", results: [] } };
+					return {
+						content: [{ type: "text", text: message }],
+						isError: true,
+						details: { mode: "single", results: [] },
+					};
 				}
 			}
 			let nestedChildren: NestedRunSummary[] = [];
 			let nestedWarning: string | undefined;
 			try {
 				const nestedRoute = findNestedRouteForRootId(status.runId);
-				if (nestedRoute) reconcileNestedAsyncDescendants(nestedRoute, { resultsDir, kill: deps.kill, now: deps.now });
+				if (nestedRoute)
+					reconcileNestedAsyncDescendants(nestedRoute, { resultsDir, kill: deps.kill, now: deps.now });
 				nestedChildren = projectNestedRegistryForRoot(status.runId)?.children ?? [];
 				attachRootChildrenToSteps(status.runId, status.steps, nestedChildren);
 			} catch (error) {
@@ -350,7 +510,8 @@ export function inspectSubagentStatus(params: RunStatusParams, deps: RunStatusDe
 			});
 			const started = new Date(status.startedAt).toISOString();
 			const updated = status.lastUpdate ? new Date(status.lastUpdate).toISOString() : "n/a";
-			const statusActivityText = status.state === "running" ? formatActivityLabel(status.lastActivityAt, status.activityState) : undefined;
+			const statusActivityText =
+				status.state === "running" ? formatActivityLabel(status.lastActivityAt, status.activityState) : undefined;
 			const steeringText = formatSteeringSummary(status);
 
 			const lines = [
@@ -364,40 +525,63 @@ export function inspectSubagentStatus(params: RunStatusParams, deps: RunStatusDe
 				status.pendingAppends ? `Pending appends: ${status.pendingAppends}` : undefined,
 				`Started: ${started}`,
 				`Updated: ${updated}`,
-				status.turnBudget ? `Turn budget: ${status.turnBudget.turnCount}/${status.turnBudget.maxTurns}+${status.turnBudget.graceTurns} (${status.turnBudget.outcome})` : undefined,
+				status.turnBudget
+					? `Turn budget: ${status.turnBudget.turnCount}/${status.turnBudget.maxTurns}+${status.turnBudget.graceTurns} (${status.turnBudget.outcome})`
+					: undefined,
 				`Dir: ${asyncDir}`,
 				outputPath ? `Output: ${outputPath}` : undefined,
 				reconciliation.message ? `Diagnosis: ${reconciliation.message}` : undefined,
-				reconciliation.resultPath && fs.existsSync(reconciliation.resultPath) ? `Result: ${reconciliation.resultPath}` : undefined,
+				reconciliation.resultPath && fs.existsSync(reconciliation.resultPath)
+					? `Result: ${reconciliation.resultPath}`
+					: undefined,
 			].filter((line): line is string => Boolean(line));
 			for (const [index, step] of (status.steps ?? []).entries()) {
-				const stepActivityText = step.status === "running" ? formatActivityLabel(step.lastActivityAt, step.activityState) : undefined;
+				const stepActivityText =
+					step.status === "running" ? formatActivityLabel(step.lastActivityAt, step.activityState) : undefined;
 				const modelThinking = formatModelSelection(step.modelSelection, step.model, step.thinking);
 				const modelText = modelThinking ? ` (${modelThinking})` : "";
 				const steeringText = formatSteeringSummary(step);
 				const steeringSuffix = steeringText ? `, steering: ${steeringText}` : "";
 				const errorText = step.error ? `, error: ${step.error}` : "";
 				const acceptanceText = step.acceptance?.status ? `, acceptance: ${step.acceptance.status}` : "";
-				const budgetText = step.turnBudget ? `, turn budget: ${step.turnBudget.turnCount}/${step.turnBudget.maxTurns}+${step.turnBudget.graceTurns} (${step.turnBudget.outcome})` : "";
+				const budgetText = step.turnBudget
+					? `, turn budget: ${step.turnBudget.turnCount}/${step.turnBudget.maxTurns}+${step.turnBudget.graceTurns} (${step.turnBudget.outcome})`
+					: "";
 				const display = step.label ? `${step.label} (${step.agent})` : step.agent;
 				const phase = step.phase ? `[${step.phase}] ` : "";
-				lines.push(`${stepLineLabel(status, index)}: ${phase}${display} ${step.status}${modelText}${stepActivityText ? `, ${stepActivityText}` : ""}${steeringSuffix}${acceptanceText}${budgetText}${errorText}`);
-				lines.push(...formatNestedRunStatusLines(step.children, { indent: "  ", commandHints: true, maxLines: 20 }));
+				lines.push(
+					`${stepLineLabel(status, index)}: ${phase}${display} ${step.status}${modelText}${stepActivityText ? `, ${stepActivityText}` : ""}${steeringSuffix}${acceptanceText}${budgetText}${errorText}`,
+				);
+				lines.push(
+					...formatNestedRunStatusLines(step.children, { indent: "  ", commandHints: true, maxLines: 20 }),
+				);
 				const stepOutputPath = path.join(asyncDir, `output-${index}.log`);
-				if (stepOutputPath !== outputPath && fs.existsSync(stepOutputPath)) lines.push(`  Output: ${stepOutputPath}`);
+				if (stepOutputPath !== outputPath && fs.existsSync(stepOutputPath))
+					lines.push(`  Output: ${stepOutputPath}`);
 				if (step.status === "running") {
-					lines.push(`  Intercom target: ${resolveSubagentIntercomTarget(status.runId, step.childId ?? step.agent, index)} (if registered)`);
-					lines.push(`  Steer: subagent({ action: "steer", id: "${status.runId}", index: ${index}, message: "..." })`);
+					lines.push(
+						`  Intercom target: ${resolveSubagentIntercomTarget(status.runId, step.childId ?? step.agent, index)} (if registered)`,
+					);
+					lines.push(
+						`  Steer: subagent({ action: "steer", id: "${status.runId}", index: ${index}, message: "..." })`,
+					);
 				}
 			}
-			const attached = new Set((status.steps ?? []).flatMap((step) => step.children?.map((child) => child.id) ?? []));
+			const attached = new Set(
+				(status.steps ?? []).flatMap((step) => step.children?.map((child) => child.id) ?? []),
+			);
 			const unattached = nestedChildren.filter((child) => !attached.has(child.id));
 			lines.push(...formatNestedRunStatusLines(unattached, { indent: "", commandHints: true, maxLines: 20 }));
 			if (nestedWarning) lines.push(`Warning: ${nestedWarning}`);
 			if (status.sessionFile) lines.push(`Session: ${status.sessionFile}`);
-			if (status.state === "running") lines.push(`Steer running child: subagent({ action: "steer", id: "${status.runId}", message: "..." })`);
+			if (status.state === "running")
+				lines.push(`Steer running child: subagent({ action: "steer", id: "${status.runId}", message: "..." })`);
 			if (status.state !== "running") {
-				lines.push(formatResumeGuidance(status.runId, status.steps ?? [], status.sessionFile, { stopped: status.state === "stopped" || status.stopped === true }));
+				lines.push(
+					formatResumeGuidance(status.runId, status.steps ?? [], status.sessionFile, {
+						stopped: status.state === "stopped" || status.stopped === true,
+					}),
+				);
 			}
 			if (fs.existsSync(logPath)) lines.push(`Log: ${logPath}`);
 			if (fs.existsSync(eventsPath)) lines.push(`Events: ${eventsPath}`);
@@ -409,19 +593,64 @@ export function inspectSubagentStatus(params: RunStatusParams, deps: RunStatusDe
 	if (resultPath) {
 		try {
 			const raw = fs.readFileSync(resultPath, "utf-8");
-			const data = JSON.parse(raw) as { id?: string; runId?: string; agent?: string; success?: boolean; summary?: string; output?: string; exitCode?: number; state?: string; sessionFile?: string; results?: Array<{ agent?: string; output?: string; summary?: string; sessionFile?: string; state?: string; success?: boolean; exitCode?: number | null }> };
+			const data = JSON.parse(raw) as {
+				id?: string;
+				runId?: string;
+				agent?: string;
+				success?: boolean;
+				summary?: string;
+				output?: string;
+				exitCode?: number;
+				state?: string;
+				sessionFile?: string;
+				results?: Array<{
+					agent?: string;
+					output?: string;
+					summary?: string;
+					sessionFile?: string;
+					state?: string;
+					success?: boolean;
+					exitCode?: number | null;
+				}>;
+			};
 			if (params.view === "transcript") {
 				try {
-					return { content: [{ type: "text", text: formatAsyncResultTranscript(data, resultPath, { index: params.index, lines: params.lines }) }], details: { mode: "single", results: [] } };
+					return {
+						content: [
+							{
+								type: "text",
+								text: formatAsyncResultTranscript(data, resultPath, {
+									index: params.index,
+									lines: params.lines,
+								}),
+							},
+						],
+						details: { mode: "single", results: [] },
+					};
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
-					return { content: [{ type: "text", text: message }], isError: true, details: { mode: "single", results: [] } };
+					return {
+						content: [{ type: "text", text: message }],
+						isError: true,
+						details: { mode: "single", results: [] },
+					};
 				}
 			}
-			const status = data.state === "stopped" ? "stopped" : data.success ? "complete" : data.state === "paused" || data.exitCode === 0 ? "paused" : "failed";
+			const status =
+				data.state === "stopped"
+					? "stopped"
+					: data.success
+						? "complete"
+						: data.state === "paused" || data.exitCode === 0
+							? "paused"
+							: "failed";
 			const runId = data.runId ?? data.id ?? resolvedId;
 			const lines = [`Run: ${runId}`, `State: ${status}`, `Result: ${resultPath}`];
-			const children = Array.isArray(data.results) ? data.results : data.agent ? [{ agent: data.agent, sessionFile: data.sessionFile }] : [];
+			const children = Array.isArray(data.results)
+				? data.results
+				: data.agent
+					? [{ agent: data.agent, sessionFile: data.sessionFile }]
+					: [];
 			lines.push(formatResumeGuidance(runId, children, data.sessionFile, { stopped: status === "stopped" }));
 			if (data.summary) lines.push("", data.summary);
 			return { content: [{ type: "text", text: lines.join("\n") }], details: { mode: "single", results: [] } };

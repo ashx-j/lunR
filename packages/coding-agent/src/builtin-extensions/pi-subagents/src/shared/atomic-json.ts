@@ -61,14 +61,16 @@ function renameWithRetry(
 	}
 }
 
-export function createAtomicJsonWriter(options: AtomicJsonWriterOptions = {}): (filePath: string, payload: object) => void {
+export function createAtomicJsonWriter(
+	options: AtomicJsonWriterOptions = {},
+): (filePath: string, payload: object) => void {
 	const fsImpl = options.fs ?? fs;
 	const now = options.now ?? Date.now;
 	const pid = options.pid ?? process.pid;
 	const random = options.random ?? Math.random;
 	const mode = options.mode;
 	const retryRenameErrors = options.retryRenameErrors ?? process.platform === "win32";
-	const retryDelaysMs = retryRenameErrors ? options.retryDelaysMs ?? DEFAULT_RENAME_RETRY_DELAYS_MS : [];
+	const retryDelaysMs = retryRenameErrors ? (options.retryDelaysMs ?? DEFAULT_RENAME_RETRY_DELAYS_MS) : [];
 	const wait = options.wait ?? waitSync;
 	return (filePath: string, payload: object): void => {
 		fsImpl.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -77,7 +79,11 @@ export function createAtomicJsonWriter(options: AtomicJsonWriterOptions = {}): (
 			`.${path.basename(filePath)}.${pid}.${now()}.${random().toString(36).slice(2)}.tmp`,
 		);
 		try {
-			fsImpl.writeFileSync(tempPath, JSON.stringify(payload, null, 2), mode === undefined ? "utf-8" : { encoding: "utf-8", mode });
+			fsImpl.writeFileSync(
+				tempPath,
+				JSON.stringify(payload, null, 2),
+				mode === undefined ? "utf-8" : { encoding: "utf-8", mode },
+			);
 			renameWithRetry(fsImpl, tempPath, filePath, retryDelaysMs, wait);
 		} finally {
 			fsImpl.rmSync(tempPath, { force: true });

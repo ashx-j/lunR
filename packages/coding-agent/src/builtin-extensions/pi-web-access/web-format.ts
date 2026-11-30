@@ -1,10 +1,10 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Text, truncateToWidth } from "@earendil-works/pi-tui";
+import type { ActivityEntry } from "./activity.ts";
 import type { ExtractedContent } from "./extract.ts";
 import type { SearchResult } from "./perplexity.ts";
-import type { QueryResultData } from "./storage.ts";
-import type { ActivityEntry } from "./activity.ts";
 import type { SearchErrorPlan } from "./render-search-error.ts";
+import type { QueryResultData } from "./storage.ts";
 import type { SummaryWorkflow } from "./web-config.ts";
 
 /** Shared collapsed/expanded renderer for an error/cancel plan produced by
@@ -12,7 +12,11 @@ import type { SummaryWorkflow } from "./web-config.ts";
  * Ctrl+O (app.tools.expand) reveals diagnostics instead of a dead-end single line. */
 export function renderSearchErrorPlan(plan: SearchErrorPlan, expanded: boolean, theme: Pick<Theme, "fg" | "bg">) {
 	if (expanded) {
-		return new Text(plan.expanded.map((l, i) => i === 0 ? theme.fg("error", l) : theme.fg("toolOutput", l)).join("\n"), 0, 0);
+		return new Text(
+			plan.expanded.map((l, i) => (i === 0 ? theme.fg("error", l) : theme.fg("toolOutput", l))).join("\n"),
+			0,
+			0,
+		);
 	}
 	const box = new Box(1, 0, (t) => theme.bg("toolErrorBg", t));
 	box.addChild(new Text(theme.fg("error", plan.expanded[0]), 0, 0));
@@ -119,8 +123,8 @@ export function formatQueryHeader(query: string, provider: string | undefined, d
 
 export function hasFullInlineCoverage(urls: string[], inlineContent: ExtractedContent[] | undefined): boolean {
 	if (!inlineContent || inlineContent.length === 0) return false;
-	const coveredUrls = new Set(inlineContent.map(c => c.url));
-	return urls.every(url => coveredUrls.has(url));
+	const coveredUrls = new Set(inlineContent.map((c) => c.url));
+	return urls.every((url) => coveredUrls.has(url));
 }
 
 export function formatFullResults(queryData: QueryResultData): string {
@@ -135,14 +139,14 @@ export function formatFullResults(queryData: QueryResultData): string {
 }
 
 export function extractDomain(url: string): string {
-	try { return new URL(url).hostname; }
-	catch { return url; }
+	try {
+		return new URL(url).hostname;
+	} catch {
+		return url;
+	}
 }
 
-export function formatEntryLine(
-	entry: ActivityEntry,
-	theme: Pick<Theme, "fg">,
-): string {
+export function formatEntryLine(entry: ActivityEntry, theme: Pick<Theme, "fg">): string {
 	const typeStr = entry.type === "api" ? "API" : "GET";
 	const target =
 		entry.type === "api"

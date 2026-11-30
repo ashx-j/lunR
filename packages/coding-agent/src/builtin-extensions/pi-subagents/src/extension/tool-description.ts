@@ -17,7 +17,8 @@ export const SUBAGENT_TIER_GUIDANCE = `TIER SELECTION:
 • When uncertain between standard and heavy, choose standard. Use heavy upfront when the difficulty is already clear; do not require a failed standard attempt.
 • If standard gets blocked, distinguish missing context, unavailable tools, and unclear requirements from a reasoning limitation. Escalate for the reasoning limitation, passing along findings rather than restarting the investigation.`;
 
-export const SUBAGENT_COORDINATION_GUIDANCE = "Define file ownership, local decision authority, and required outputs at launch. Establish shared contracts before dependent parallel work; use chains and artifacts to pass results. When enabled, native child intercom reaches the supervisor only, not siblings. Reserve parent relays for actionable exceptions, not routine progress or implementation approvals.";
+export const SUBAGENT_COORDINATION_GUIDANCE =
+	"Define file ownership, local decision authority, and required outputs at launch. Establish shared contracts before dependent parallel work; use chains and artifacts to pass results. When enabled, native child intercom reaches the supervisor only, not siblings. Reserve parent relays for actionable exceptions, not routine progress or implementation approvals.";
 
 export const SUBAGENT_SAFETY_GUIDANCE = `SAFETY-CRITICAL SUBAGENT GUIDANCE:
 • Prompt children directly. There is no agent roster. Every execution task needs task (the full child prompt) and description (a concise UI label).
@@ -38,7 +39,8 @@ const SCHEDULE_GUIDANCE = `SCHEDULE (opt-in; requires { "scheduledRuns": { "enab
 • { action: "schedule-list" } - list scheduled runs for this session
 • { action: "schedule-status", id: "..." } - inspect one scheduled run
 • { action: "schedule-cancel", id: "..." } - cancel a scheduled run before it fires`;
-const COMPACT_SCHEDULE_GUIDANCE = "• Opt-in schedule actions: schedule, schedule-list, schedule-status, schedule-cancel. Schedule only explicit delayed runs the user asked for.";
+const COMPACT_SCHEDULE_GUIDANCE =
+	"• Opt-in schedule actions: schedule, schedule-list, schedule-status, schedule-cancel. Schedule only explicit delayed runs the user asked for.";
 
 export const FULL_SUBAGENT_TOOL_DESCRIPTION = `Delegate work to generic children by prompting them directly. There are no named agent types.
 
@@ -122,11 +124,17 @@ export interface ToolDescriptionOptions {
 	warn?: (message: string) => void;
 }
 
-export function resolveToolDescriptionMode(config: Pick<ExtensionConfig, "toolDescriptionMode">, options?: ToolDescriptionOptions): ToolDescriptionMode {
+export function resolveToolDescriptionMode(
+	config: Pick<ExtensionConfig, "toolDescriptionMode">,
+	options?: ToolDescriptionOptions,
+): ToolDescriptionMode {
 	const mode = config.toolDescriptionMode;
 	if (mode === undefined) return "full";
 	if (isToolDescriptionMode(mode)) return mode;
-	warn(options, `Ignoring invalid toolDescriptionMode ${JSON.stringify(mode)}; expected "full", "compact", or "custom".`);
+	warn(
+		options,
+		`Ignoring invalid toolDescriptionMode ${JSON.stringify(mode)}; expected "full", "compact", or "custom".`,
+	);
 	return "full";
 }
 
@@ -167,8 +175,17 @@ function loadCustomToolDescription(options?: ToolDescriptionOptions): string | u
 		try {
 			stat = fs.statSync(filePath);
 		} catch (error) {
-			if (typeof error === "object" && error !== null && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT") continue;
-			warn(options, `Failed to inspect custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`);
+			if (
+				typeof error === "object" &&
+				error !== null &&
+				"code" in error &&
+				(error as NodeJS.ErrnoException).code === "ENOENT"
+			)
+				continue;
+			warn(
+				options,
+				`Failed to inspect custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`,
+			);
 			continue;
 		}
 		if (!stat.isFile()) {
@@ -176,7 +193,10 @@ function loadCustomToolDescription(options?: ToolDescriptionOptions): string | u
 			continue;
 		}
 		if (stat.size > CUSTOM_TOOL_DESCRIPTION_MAX_BYTES) {
-			warn(options, `Ignoring custom tool description '${filePath}' because it is larger than ${CUSTOM_TOOL_DESCRIPTION_MAX_BYTES} bytes.`);
+			warn(
+				options,
+				`Ignoring custom tool description '${filePath}' because it is larger than ${CUSTOM_TOOL_DESCRIPTION_MAX_BYTES} bytes.`,
+			);
 			continue;
 		}
 		try {
@@ -192,7 +212,10 @@ function loadCustomToolDescription(options?: ToolDescriptionOptions): string | u
 			}
 			return rendered;
 		} catch (error) {
-			warn(options, `Failed to read custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`);
+			warn(
+				options,
+				`Failed to read custom tool description '${filePath}': ${error instanceof Error ? error.message : String(error)}`,
+			);
 		}
 	}
 	return undefined;
@@ -204,12 +227,13 @@ function withMandatorySafetyGuidance(description: string): string {
 		.map((part) => part.trim())
 		.filter(Boolean)
 		.join("\n\n");
-	return customDescription
-		? `${customDescription}\n\n${SUBAGENT_SAFETY_GUIDANCE}`
-		: SUBAGENT_SAFETY_GUIDANCE;
+	return customDescription ? `${customDescription}\n\n${SUBAGENT_SAFETY_GUIDANCE}` : SUBAGENT_SAFETY_GUIDANCE;
 }
 
-export function buildSubagentToolDescription(config: Pick<ExtensionConfig, "toolDescriptionMode"> = {}, options?: ToolDescriptionOptions): string {
+export function buildSubagentToolDescription(
+	config: Pick<ExtensionConfig, "toolDescriptionMode"> = {},
+	options?: ToolDescriptionOptions,
+): string {
 	const mode = resolveToolDescriptionMode(config, options);
 	let description: string;
 	if (mode === "compact") {
@@ -219,7 +243,10 @@ export function buildSubagentToolDescription(config: Pick<ExtensionConfig, "tool
 		if (custom) {
 			description = withMandatorySafetyGuidance(custom);
 		} else {
-			warn(options, `${CUSTOM_TOOL_DESCRIPTION_FILE} was not found or valid for toolDescriptionMode "custom"; using full description.`);
+			warn(
+				options,
+				`${CUSTOM_TOOL_DESCRIPTION_FILE} was not found or valid for toolDescriptionMode "custom"; using full description.`,
+			);
 			description = FULL_SUBAGENT_TOOL_DESCRIPTION;
 		}
 	} else {

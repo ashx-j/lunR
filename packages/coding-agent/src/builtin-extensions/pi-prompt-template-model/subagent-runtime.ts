@@ -110,7 +110,7 @@ export function updateDelegatedLiveState(requestId: string, update: Partial<Dele
 		recentTools: update.recentTools ?? existing.recentTools,
 		model: update.model ?? existing.model,
 		toolCount: update.toolCount ?? existing.toolCount,
-		durationMs: update.durationMs ?? (now - existing.startedAt),
+		durationMs: update.durationMs ?? now - existing.startedAt,
 		tokens: update.tokens ?? existing.tokens,
 		taskProgress: update.taskProgress ?? existing.taskProgress,
 		startedAt: existing.startedAt,

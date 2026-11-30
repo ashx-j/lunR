@@ -1,7 +1,7 @@
-import { complete, type Api, type Message, type Model } from "@earendil-works/pi-ai/compat";
+import { type Api, complete, type Message, type Model } from "@earendil-works/pi-ai/compat";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { loadEnabledModelPatterns, modelMatchesEnabledPatterns } from "./summary-model-scope.ts";
 import type { QueryResultData } from "./storage.ts";
+import { loadEnabledModelPatterns, modelMatchesEnabledPatterns } from "./summary-model-scope.ts";
 
 const PREFERRED_SUMMARY_MODELS = [
 	{ provider: "anthropic", id: "claude-haiku-4-5" },
@@ -59,7 +59,7 @@ export function buildSummaryPrompt(results: QueryResultData[], feedback?: string
 		"- Include key findings and caveats.",
 		"- Do not invent sources or claims.",
 		"- If evidence is weak or conflicting, say so explicitly.",
-		"- End with a short \"Sources\" section listing the most relevant URLs.",
+		'- End with a short "Sources" section listing the most relevant URLs.',
 	];
 
 	if (feedback) {
@@ -99,18 +99,10 @@ function buildDeterministicAnswerPreview(answer: string): string {
 
 function buildDeterministicSummaryLines(results: QueryResultData[]): string[] {
 	if (results.length === 0) {
-		return [
-			"No completed search results were available when the curator session finished.",
-			"",
-			"Sources",
-			"- None",
-		];
+		return ["No completed search results were available when the curator session finished.", "", "Sources", "- None"];
 	}
 
-	const lines: string[] = [
-		"Summary based on the currently selected search results.",
-		"",
-	];
+	const lines: string[] = ["Summary based on the currently selected search results.", ""];
 
 	const sourceUrls: string[] = [];
 	let successful = 0;
@@ -128,7 +120,9 @@ function buildDeterministicSummaryLines(results: QueryResultData[]): string[] {
 		if (preview.length > 0) {
 			lines.push(`- ${result.query}: ${preview}`);
 		} else {
-			lines.push(`- ${result.query}: returned ${result.results.length} source${result.results.length === 1 ? "" : "s"} without answer text.`);
+			lines.push(
+				`- ${result.query}: returned ${result.results.length} source${result.results.length === 1 ? "" : "s"} without answer text.`,
+			);
 		}
 
 		for (const source of result.results) {
@@ -161,9 +155,10 @@ function buildDeterministicSummaryLines(results: QueryResultData[]): string[] {
 
 export function buildDeterministicSummary(results: QueryResultData[]): { summary: string; meta: SummaryMeta } {
 	const summary = buildDeterministicSummaryLines(results).join("\n").trim();
-	const nonEmptySummary = summary.length > 0
-		? summary
-		: "No completed search results were available when the curator session finished.\n\nSources\n- None";
+	const nonEmptySummary =
+		summary.length > 0
+			? summary
+			: "No completed search results were available when the curator session finished.\n\nSources\n- None";
 
 	return {
 		summary: nonEmptySummary,
@@ -192,7 +187,10 @@ function parseModelSelector(value: string): { provider: string; id: string } {
 async function resolveSummaryModelCandidates(
 	ctx: SummaryGenerationContext,
 	modelOverride?: string,
-): Promise<{ candidates: Array<{ model: Model<Api>; apiKey: string; headers?: Record<string, string> }>; errors: string[] }> {
+): Promise<{
+	candidates: Array<{ model: Model<Api>; apiKey: string; headers?: Record<string, string> }>;
+	errors: string[];
+}> {
 	const enabledModelPatterns = loadEnabledModelPatterns(ctx);
 	const specs: Array<{ provider: string; id: string }> = [];
 	const normalizedOverride = typeof modelOverride === "string" ? modelOverride.trim() : "";
@@ -226,7 +224,10 @@ async function resolveSummaryModelCandidates(
 	return { candidates, errors };
 }
 
-function buildFallbackSummary(results: QueryResultData[], fallbackReason: string): { summary: string; meta: SummaryMeta } {
+function buildFallbackSummary(
+	results: QueryResultData[],
+	fallbackReason: string,
+): { summary: string; meta: SummaryMeta } {
 	const deterministic = buildDeterministicSummary(results);
 	return {
 		summary: deterministic.summary,
@@ -295,13 +296,13 @@ export async function generateSummaryDraft(
 
 			const contentParts = Array.isArray(response.content) ? response.content : [];
 			const summary = contentParts
-				.map(part => getTextFromContentPart(part))
-				.filter(text => text.trim().length > 0)
+				.map((part) => getTextFromContentPart(part))
+				.filter((text) => text.trim().length > 0)
 				.join("\n")
 				.trim();
 
 			if (summary.length === 0) {
-				const partTypes = contentParts.map(part => getContentPartType(part));
+				const partTypes = contentParts.map((part) => getContentPartType(part));
 				const typesLabel = partTypes.length > 0 ? partTypes.join(", ") : "none";
 				throw new Error(`Summary model returned empty response (content parts: ${typesLabel})`);
 			}
@@ -322,5 +323,8 @@ export async function generateSummaryDraft(
 		}
 	}
 
-	return buildFallbackSummary(results, lastError ? `summary-model-unavailable: ${lastError}` : "summary-model-unavailable");
+	return buildFallbackSummary(
+		results,
+		lastError ? `summary-model-unavailable: ${lastError}` : "summary-model-unavailable",
+	);
 }

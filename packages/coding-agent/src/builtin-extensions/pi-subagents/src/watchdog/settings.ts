@@ -3,10 +3,10 @@ import * as path from "node:path";
 import { THINKING_LEVELS, type ThinkingLevel } from "../shared/model-info.ts";
 import { getAgentDir, getProjectConfigDir } from "../shared/utils.ts";
 import {
+	type ResolvedWatchdogConfig,
 	WATCHDOG_DELIVERY_MODES,
 	WATCHDOG_LATE_WARNING_POLICIES,
 	WATCHDOG_WARNING_SEVERITIES,
-	type ResolvedWatchdogConfig,
 	type WatchdogAsyncCompletionConfig,
 	type WatchdogAutoFollowConfig,
 	type WatchdogChildOverrideConfig,
@@ -35,10 +35,7 @@ type WatchdogAsyncCompletionPatch = Partial<WatchdogAsyncCompletionConfig>;
 type WatchdogLspPatch = Partial<WatchdogLspConfig>;
 
 export type WatchdogSettingsWriteScope = "user" | "project";
-export type WatchdogModelSettingsTarget =
-	| { kind: "main" }
-	| { kind: "children" }
-	| { kind: "child"; agent: string };
+export type WatchdogModelSettingsTarget = { kind: "main" } | { kind: "children" } | { kind: "child"; agent: string };
 
 export interface WatchdogModelSettingsWrite {
 	scope: WatchdogSettingsWriteScope;
@@ -48,7 +45,9 @@ export interface WatchdogModelSettingsWrite {
 	thinking?: ThinkingLevel | false | null;
 }
 
-type WatchdogConfigPatch = Partial<Omit<ResolvedWatchdogConfig, "guidance" | "autoFollow" | "main" | "children" | "asyncCompletion" | "lsp">> & {
+type WatchdogConfigPatch = Partial<
+	Omit<ResolvedWatchdogConfig, "guidance" | "autoFollow" | "main" | "children" | "asyncCompletion" | "lsp">
+> & {
 	guidance?: WatchdogGuidancePatch;
 	autoFollow?: WatchdogAutoFollowPatch;
 	main?: WatchdogEndpointPatch;
@@ -167,7 +166,12 @@ function unknown(meta: ParseMeta, field: string): Error {
 	return new Error(`Watchdog settings in ${sourceName(meta)} have unknown field '${field}'.`);
 }
 
-function assertKnownFields(input: Record<string, unknown>, allowed: Set<string>, fieldPrefix: string, meta: ParseMeta): void {
+function assertKnownFields(
+	input: Record<string, unknown>,
+	allowed: Set<string>,
+	fieldPrefix: string,
+	meta: ParseMeta,
+): void {
 	for (const key of Object.keys(input)) {
 		if (!allowed.has(key)) throw unknown(meta, `${fieldPrefix}.${key}`);
 	}
@@ -190,16 +194,29 @@ function parseNonEmptyString(value: unknown, field: string, meta: ParseMeta): st
 
 function parseThinking(value: unknown, field: string, meta: ParseMeta): ThinkingLevel | false {
 	if (value === false) return false;
-	if (typeof value === "string" && (THINKING_LEVELS as readonly string[]).includes(value)) return value as ThinkingLevel;
+	if (typeof value === "string" && (THINKING_LEVELS as readonly string[]).includes(value))
+		return value as ThinkingLevel;
 	throw invalid(meta, field, `${THINKING_LEVELS.map((level) => `'${level}'`).join(" or ")} or false`);
 }
 
-function parseInteger(value: unknown, field: string, meta: ParseMeta, expected: string, check: (value: number) => boolean): number {
+function parseInteger(
+	value: unknown,
+	field: string,
+	meta: ParseMeta,
+	expected: string,
+	check: (value: number) => boolean,
+): number {
 	if (typeof value === "number" && Number.isInteger(value) && check(value)) return value;
 	throw invalid(meta, field, expected);
 }
 
-function parseNullableInteger(value: unknown, field: string, meta: ParseMeta, expected: string, check: (value: number) => boolean): number | null {
+function parseNullableInteger(
+	value: unknown,
+	field: string,
+	meta: ParseMeta,
+	expected: string,
+	check: (value: number) => boolean,
+): number | null {
 	if (value === null) return null;
 	return parseInteger(value, field, meta, expected, check);
 }
@@ -220,9 +237,10 @@ function parseGuidancePatch(value: unknown, field: string, meta: ParseMeta): Wat
 	const patch: WatchdogGuidancePatch = {};
 	if ("watchdogMd" in input) patch.watchdogMd = parseBoolean(input.watchdogMd, `${field}.watchdogMd`, meta);
 	if ("systemPromptPath" in input) {
-		patch.systemPromptPath = input.systemPromptPath === null
-			? null
-			: parseNonEmptyString(input.systemPromptPath, `${field}.systemPromptPath`, meta);
+		patch.systemPromptPath =
+			input.systemPromptPath === null
+				? null
+				: parseNonEmptyString(input.systemPromptPath, `${field}.systemPromptPath`, meta);
 	}
 	return patch;
 }
@@ -233,10 +251,22 @@ function parseAutoFollowPatch(value: unknown, field: string, meta: ParseMeta): W
 	const patch: WatchdogAutoFollowPatch = {};
 	if ("blockers" in input) patch.blockers = parseBoolean(input.blockers, `${field}.blockers`, meta);
 	if ("maxAttempts" in input) {
-		patch.maxAttempts = parseNullableInteger(input.maxAttempts, `${field}.maxAttempts`, meta, "null or a positive integer", (candidate) => candidate >= 1);
+		patch.maxAttempts = parseNullableInteger(
+			input.maxAttempts,
+			`${field}.maxAttempts`,
+			meta,
+			"null or a positive integer",
+			(candidate) => candidate >= 1,
+		);
 	}
 	if ("stalemateRepeats" in input) {
-		patch.stalemateRepeats = parseInteger(input.stalemateRepeats, `${field}.stalemateRepeats`, meta, "a positive integer", (candidate) => candidate >= 1);
+		patch.stalemateRepeats = parseInteger(
+			input.stalemateRepeats,
+			`${field}.stalemateRepeats`,
+			meta,
+			"a positive integer",
+			(candidate) => candidate >= 1,
+		);
 	}
 	return patch;
 }
@@ -269,7 +299,13 @@ function parseChildrenPatch(value: unknown, field: string, meta: ParseMeta): Wat
 	if ("model" in input) patch.model = parseNonEmptyString(input.model, `${field}.model`, meta);
 	if ("thinking" in input) patch.thinking = parseThinking(input.thinking, `${field}.thinking`, meta);
 	if ("watchdogTailTimeoutMs" in input) {
-		patch.watchdogTailTimeoutMs = parseInteger(input.watchdogTailTimeoutMs, `${field}.watchdogTailTimeoutMs`, meta, "a positive integer", (candidate) => candidate >= 1);
+		patch.watchdogTailTimeoutMs = parseInteger(
+			input.watchdogTailTimeoutMs,
+			`${field}.watchdogTailTimeoutMs`,
+			meta,
+			"a positive integer",
+			(candidate) => candidate >= 1,
+		);
 	}
 	if ("autoFollow" in input) patch.autoFollow = parseAutoFollowPatch(input.autoFollow, `${field}.autoFollow`, meta);
 	if ("overrides" in input) {
@@ -288,7 +324,8 @@ function parseAsyncCompletionPatch(value: unknown, field: string, meta: ParseMet
 	assertKnownFields(input, ASYNC_COMPLETION_FIELDS, field, meta);
 	const patch: WatchdogAsyncCompletionPatch = {};
 	if ("enabled" in input) patch.enabled = parseBoolean(input.enabled, `${field}.enabled`, meta);
-	if ("autoFollowBlockers" in input) patch.autoFollowBlockers = parseBoolean(input.autoFollowBlockers, `${field}.autoFollowBlockers`, meta);
+	if ("autoFollowBlockers" in input)
+		patch.autoFollowBlockers = parseBoolean(input.autoFollowBlockers, `${field}.autoFollowBlockers`, meta);
 	return patch;
 }
 
@@ -297,9 +334,30 @@ function parseLspPatch(value: unknown, field: string, meta: ParseMeta): Watchdog
 	assertKnownFields(input, LSP_FIELDS, field, meta);
 	const patch: WatchdogLspPatch = {};
 	if ("enabled" in input) patch.enabled = parseBoolean(input.enabled, `${field}.enabled`, meta);
-	if ("timeoutMs" in input) patch.timeoutMs = parseInteger(input.timeoutMs, `${field}.timeoutMs`, meta, "a positive integer", (candidate) => candidate >= 1);
-	if ("maxFiles" in input) patch.maxFiles = parseInteger(input.maxFiles, `${field}.maxFiles`, meta, "a positive integer", (candidate) => candidate >= 1);
-	if ("maxDiagnostics" in input) patch.maxDiagnostics = parseInteger(input.maxDiagnostics, `${field}.maxDiagnostics`, meta, "a non-negative integer", (candidate) => candidate >= 0);
+	if ("timeoutMs" in input)
+		patch.timeoutMs = parseInteger(
+			input.timeoutMs,
+			`${field}.timeoutMs`,
+			meta,
+			"a positive integer",
+			(candidate) => candidate >= 1,
+		);
+	if ("maxFiles" in input)
+		patch.maxFiles = parseInteger(
+			input.maxFiles,
+			`${field}.maxFiles`,
+			meta,
+			"a positive integer",
+			(candidate) => candidate >= 1,
+		);
+	if ("maxDiagnostics" in input)
+		patch.maxDiagnostics = parseInteger(
+			input.maxDiagnostics,
+			`${field}.maxDiagnostics`,
+			meta,
+			"a non-negative integer",
+			(candidate) => candidate >= 0,
+		);
 	return patch;
 }
 
@@ -308,35 +366,83 @@ function parseWatchdogPatch(value: unknown, field: string, meta: ParseMeta): Wat
 	assertKnownFields(input, WATCHDOG_FIELDS, field, meta);
 	const patch: WatchdogConfigPatch = {};
 	if ("enabled" in input) patch.enabled = parseBoolean(input.enabled, `${field}.enabled`, meta);
-	if ("delivery" in input) patch.delivery = parseEnum<WatchdogDeliveryMode>(input.delivery, `${field}.delivery`, meta, WATCHDOG_DELIVERY_MODES);
-	if ("showDuringRun" in input) patch.showDuringRun = parseBoolean(input.showDuringRun, `${field}.showDuringRun`, meta);
+	if ("delivery" in input)
+		patch.delivery = parseEnum<WatchdogDeliveryMode>(
+			input.delivery,
+			`${field}.delivery`,
+			meta,
+			WATCHDOG_DELIVERY_MODES,
+		);
+	if ("showDuringRun" in input)
+		patch.showDuringRun = parseBoolean(input.showDuringRun, `${field}.showDuringRun`, meta);
 	if ("syncBacklog" in input) patch.syncBacklog = parseSyncBacklog(input.syncBacklog, `${field}.syncBacklog`, meta);
 	if ("agentEndTimeoutMs" in input) {
-		patch.agentEndTimeoutMs = parseInteger(input.agentEndTimeoutMs, `${field}.agentEndTimeoutMs`, meta, "a positive integer", (candidate) => candidate >= 1);
+		patch.agentEndTimeoutMs = parseInteger(
+			input.agentEndTimeoutMs,
+			`${field}.agentEndTimeoutMs`,
+			meta,
+			"a positive integer",
+			(candidate) => candidate >= 1,
+		);
 	}
 	if ("lateWarningPolicy" in input) {
-		patch.lateWarningPolicy = parseEnum<WatchdogLateWarningPolicy>(input.lateWarningPolicy, `${field}.lateWarningPolicy`, meta, WATCHDOG_LATE_WARNING_POLICIES);
+		patch.lateWarningPolicy = parseEnum<WatchdogLateWarningPolicy>(
+			input.lateWarningPolicy,
+			`${field}.lateWarningPolicy`,
+			meta,
+			WATCHDOG_LATE_WARNING_POLICIES,
+		);
 	}
 	if ("severityThreshold" in input) {
-		patch.severityThreshold = parseEnum<WatchdogSeverity>(input.severityThreshold, `${field}.severityThreshold`, meta, WATCHDOG_WARNING_SEVERITIES);
+		patch.severityThreshold = parseEnum<WatchdogSeverity>(
+			input.severityThreshold,
+			`${field}.severityThreshold`,
+			meta,
+			WATCHDOG_WARNING_SEVERITIES,
+		);
 	}
 	if ("maxWarnings" in input) {
-		patch.maxWarnings = parseNullableInteger(input.maxWarnings, `${field}.maxWarnings`, meta, "null or a non-negative integer", (candidate) => candidate >= 0);
+		patch.maxWarnings = parseNullableInteger(
+			input.maxWarnings,
+			`${field}.maxWarnings`,
+			meta,
+			"null or a non-negative integer",
+			(candidate) => candidate >= 0,
+		);
 	}
 	if ("guidance" in input) patch.guidance = parseGuidancePatch(input.guidance, `${field}.guidance`, meta);
 	if ("autoFollow" in input) patch.autoFollow = parseAutoFollowPatch(input.autoFollow, `${field}.autoFollow`, meta);
 	if ("main" in input) patch.main = parseEndpointPatch(input.main, `${field}.main`, meta);
 	if ("children" in input) patch.children = parseChildrenPatch(input.children, `${field}.children`, meta);
-	if ("asyncCompletion" in input) patch.asyncCompletion = parseAsyncCompletionPatch(input.asyncCompletion, `${field}.asyncCompletion`, meta);
+	if ("asyncCompletion" in input)
+		patch.asyncCompletion = parseAsyncCompletionPatch(input.asyncCompletion, `${field}.asyncCompletion`, meta);
 	if ("lsp" in input) patch.lsp = parseLspPatch(input.lsp, `${field}.lsp`, meta);
 	if ("compactAtPercent" in input) {
-		patch.compactAtPercent = parseInteger(input.compactAtPercent, `${field}.compactAtPercent`, meta, "an integer from 50 through 95", (candidate) => candidate >= 50 && candidate <= 95);
+		patch.compactAtPercent = parseInteger(
+			input.compactAtPercent,
+			`${field}.compactAtPercent`,
+			meta,
+			"an integer from 50 through 95",
+			(candidate) => candidate >= 50 && candidate <= 95,
+		);
 	}
 	if ("reviewRetryDelayMs" in input) {
-		patch.reviewRetryDelayMs = parseInteger(input.reviewRetryDelayMs, `${field}.reviewRetryDelayMs`, meta, "a positive integer", (candidate) => candidate >= 1);
+		patch.reviewRetryDelayMs = parseInteger(
+			input.reviewRetryDelayMs,
+			`${field}.reviewRetryDelayMs`,
+			meta,
+			"a positive integer",
+			(candidate) => candidate >= 1,
+		);
 	}
 	if ("maxReviewFailures" in input) {
-		patch.maxReviewFailures = parseInteger(input.maxReviewFailures, `${field}.maxReviewFailures`, meta, "a positive integer", (candidate) => candidate >= 1);
+		patch.maxReviewFailures = parseInteger(
+			input.maxReviewFailures,
+			`${field}.maxReviewFailures`,
+			meta,
+			"a positive integer",
+			(candidate) => candidate >= 1,
+		);
 	}
 	return patch;
 }
@@ -413,7 +519,10 @@ function deepMerge<T extends Record<string, unknown>>(base: T, patch: Record<str
 }
 
 function resolvePatch(patch: WatchdogConfigPatch): ResolvedWatchdogConfig {
-	const config = deepMerge(cloneDefaultConfig() as unknown as Record<string, unknown>, patch as Record<string, unknown>) as unknown as ResolvedWatchdogConfig;
+	const config = deepMerge(
+		cloneDefaultConfig() as unknown as Record<string, unknown>,
+		patch as Record<string, unknown>,
+	) as unknown as ResolvedWatchdogConfig;
 	config.enabled = patch.enabled ?? DEFAULT_WATCHDOG_CONFIG.enabled;
 	config.main.enabled = patch.main?.enabled ?? config.enabled;
 	return config;
@@ -428,20 +537,37 @@ function parseSessionOverride(value: Record<string, unknown>): WatchdogConfigPat
 	return parseWatchdogPatch(value, "subagents.watchdog", { scope: "session" });
 }
 
-export function resolveWatchdogConfigStrict(cwd: string, options: { session?: Record<string, unknown> } = {}): ResolvedWatchdogConfig {
+export function resolveWatchdogConfigStrict(
+	cwd: string,
+	options: { session?: Record<string, unknown> } = {},
+): ResolvedWatchdogConfig {
 	let patch: WatchdogConfigPatch = {};
-	patch = deepMerge(patch as Record<string, unknown>, parseSourceFile(getUserSettingsPath(), "user") as Record<string, unknown>) as WatchdogConfigPatch;
+	patch = deepMerge(
+		patch as Record<string, unknown>,
+		parseSourceFile(getUserSettingsPath(), "user") as Record<string, unknown>,
+	) as WatchdogConfigPatch;
 	const projectSettingsPath = getProjectSettingsPath(cwd);
 	if (projectSettingsPath) {
-		patch = deepMerge(patch as Record<string, unknown>, parseSourceFile(projectSettingsPath, "project") as Record<string, unknown>) as WatchdogConfigPatch;
+		patch = deepMerge(
+			patch as Record<string, unknown>,
+			parseSourceFile(projectSettingsPath, "project") as Record<string, unknown>,
+		) as WatchdogConfigPatch;
 	}
 	if (options.session) {
-		patch = deepMerge(patch as Record<string, unknown>, parseSessionOverride(options.session) as Record<string, unknown>) as WatchdogConfigPatch;
+		patch = deepMerge(
+			patch as Record<string, unknown>,
+			parseSessionOverride(options.session) as Record<string, unknown>,
+		) as WatchdogConfigPatch;
 	}
 	return resolvePatch(patch);
 }
 
-function ensureObjectField(parent: Record<string, unknown>, key: string, field: string, meta: ParseMeta): Record<string, unknown> {
+function ensureObjectField(
+	parent: Record<string, unknown>,
+	key: string,
+	field: string,
+	meta: ParseMeta,
+): Record<string, unknown> {
 	if (!(key in parent)) parent[key] = {};
 	if (!isPlainObject(parent[key])) throw invalid(meta, field, "an object");
 	return parent[key];
@@ -456,13 +582,23 @@ function settingsPathForWrite(scope: WatchdogSettingsWriteScope, cwd: string | u
 	return scope === "user" ? getUserSettingsPath() : getWatchdogProjectSettingsPath(cwd ?? process.cwd());
 }
 
-function targetSettingsObject(watchdog: Record<string, unknown>, target: WatchdogModelSettingsTarget, meta: ParseMeta): Record<string, unknown> {
+function targetSettingsObject(
+	watchdog: Record<string, unknown>,
+	target: WatchdogModelSettingsTarget,
+	meta: ParseMeta,
+): Record<string, unknown> {
 	if (target.kind === "main") return ensureObjectField(watchdog, "main", "subagents.watchdog.main", meta);
 	const children = ensureObjectField(watchdog, "children", "subagents.watchdog.children", meta);
 	if (target.kind === "children") return children;
-	if (!target.agent.trim()) throw invalid(meta, "subagents.watchdog.children.overrides.<agent>", "a non-empty agent name");
+	if (!target.agent.trim())
+		throw invalid(meta, "subagents.watchdog.children.overrides.<agent>", "a non-empty agent name");
 	const overrides = ensureObjectField(children, "overrides", "subagents.watchdog.children.overrides", meta);
-	return ensureObjectField(overrides, target.agent.trim(), `subagents.watchdog.children.overrides.${target.agent.trim()}`, meta);
+	return ensureObjectField(
+		overrides,
+		target.agent.trim(),
+		`subagents.watchdog.children.overrides.${target.agent.trim()}`,
+		meta,
+	);
 }
 
 function writeSettingsFile(settingsPath: string, settings: Record<string, unknown>): string {
@@ -494,7 +630,10 @@ export function writeWatchdogModelSettings(input: WatchdogModelSettingsWrite): s
 	return writeSettingsFile(settingsPath, settings);
 }
 
-export function resolveWatchdogConfig(cwd: string, options: { session?: Record<string, unknown> } = {}): WatchdogSettingsResult {
+export function resolveWatchdogConfig(
+	cwd: string,
+	options: { session?: Record<string, unknown> } = {},
+): WatchdogSettingsResult {
 	const sources: WatchdogSettingsSource[] = [];
 	const errors: WatchdogSettingsError[] = [];
 	let patch: WatchdogConfigPatch = {};
@@ -506,15 +645,25 @@ export function resolveWatchdogConfig(cwd: string, options: { session?: Record<s
 		if (!source.path) continue;
 		sources.push({ scope: source.scope, path: source.path, exists: fs.existsSync(source.path) });
 		try {
-			patch = deepMerge(patch as Record<string, unknown>, parseSourceFile(source.path, source.scope) as Record<string, unknown>) as WatchdogConfigPatch;
+			patch = deepMerge(
+				patch as Record<string, unknown>,
+				parseSourceFile(source.path, source.scope) as Record<string, unknown>,
+			) as WatchdogConfigPatch;
 		} catch (error) {
-			errors.push({ scope: source.scope, path: source.path, message: error instanceof Error ? error.message : String(error) });
+			errors.push({
+				scope: source.scope,
+				path: source.path,
+				message: error instanceof Error ? error.message : String(error),
+			});
 		}
 	}
 	if (options.session) {
 		sources.push({ scope: "session", exists: true });
 		try {
-			patch = deepMerge(patch as Record<string, unknown>, parseSessionOverride(options.session) as Record<string, unknown>) as WatchdogConfigPatch;
+			patch = deepMerge(
+				patch as Record<string, unknown>,
+				parseSessionOverride(options.session) as Record<string, unknown>,
+			) as WatchdogConfigPatch;
 		} catch (error) {
 			errors.push({ scope: "session", message: error instanceof Error ? error.message : String(error) });
 		}

@@ -1,8 +1,4 @@
-import {
-	DEFAULT_MAX_BYTES,
-	DEFAULT_MAX_LINES,
-	truncateHead,
-} from "../../core/tools/truncate.ts";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, truncateHead } from "../../core/tools/truncate.ts";
 
 function utf8Prefix(bytes: Buffer, limit: number): string {
 	let end = Math.min(limit, bytes.length);
@@ -11,11 +7,7 @@ function utf8Prefix(bytes: Buffer, limit: number): string {
 }
 
 /** Page every retrieval response, including lists and errors. Offset counts UTF-8 bytes. */
-export function contentPage(
-	text: string,
-	offset = 0,
-	details: Record<string, unknown> = {},
-) {
+export function contentPage(text: string, offset = 0, details: Record<string, unknown> = {}) {
 	const bytes = Buffer.from(text, "utf8");
 	if (
 		!Number.isSafeInteger(offset) ||
@@ -40,20 +32,14 @@ export function contentPage(
 		maxBytes: DEFAULT_MAX_BYTES - 256,
 		maxLines: DEFAULT_MAX_LINES - 3,
 	});
-	const body = page.firstLineExceedsLimit
-		? utf8Prefix(bytes.subarray(offset), DEFAULT_MAX_BYTES - 256)
-		: page.content;
+	const body = page.firstLineExceedsLimit ? utf8Prefix(bytes.subarray(offset), DEFAULT_MAX_BYTES - 256) : page.content;
 	const end = offset + Buffer.byteLength(body, "utf8");
 	const truncated = end < bytes.length;
-	const notice = truncated
-		? `\n\n[Truncated. Continue with the same responseId and selectors, offset: ${end}.]`
-		: "";
+	const notice = truncated ? `\n\n[Truncated. Continue with the same responseId and selectors, offset: ${end}.]` : "";
 	const metadata = Object.fromEntries(
 		Object.entries(details).map(([key, value]) => [
 			key,
-			typeof value === "string"
-				? utf8Prefix(Buffer.from(value, "utf8"), 512)
-				: value,
+			typeof value === "string" ? utf8Prefix(Buffer.from(value, "utf8"), 512) : value,
 		]),
 	);
 	return {

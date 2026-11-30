@@ -51,15 +51,23 @@ function extractTextContent(content: unknown): string {
 function formatToolCall(name: string, args: Record<string, unknown>): string {
 	switch (name) {
 		case "bash": {
-			const cmd = String(args.command ?? "").replace(/[\n\t]/g, " ").trim();
-			return `$ ${cmd.length > 80 ? cmd.slice(0, 80) + "..." : cmd}`;
+			const cmd = String(args.command ?? "")
+				.replace(/[\n\t]/g, " ")
+				.trim();
+			return `$ ${cmd.length > 80 ? `${cmd.slice(0, 80)}...` : cmd}`;
 		}
-		case "read": return `[read: ${args.path ?? args.file_path ?? ""}]`;
-		case "write": return `[write: ${args.path ?? args.file_path ?? ""}]`;
-		case "edit": return `[edit: ${args.path ?? args.file_path ?? ""}]`;
-		case "grep": return `[grep: /${args.pattern ?? ""}/ in ${args.path ?? "."}]`;
-		case "find": return `[find: ${args.pattern ?? ""} in ${args.path ?? "."}]`;
-		case "ls": return `[ls: ${args.path ?? "."}]`;
+		case "read":
+			return `[read: ${args.path ?? args.file_path ?? ""}]`;
+		case "write":
+			return `[write: ${args.path ?? args.file_path ?? ""}]`;
+		case "edit":
+			return `[edit: ${args.path ?? args.file_path ?? ""}]`;
+		case "grep":
+			return `[grep: /${args.pattern ?? ""}/ in ${args.path ?? "."}]`;
+		case "find":
+			return `[find: ${args.pattern ?? ""} in ${args.path ?? "."}]`;
+		case "ls":
+			return `[ls: ${args.path ?? "."}]`;
 		default: {
 			const a = JSON.stringify(args).slice(0, 50);
 			return `[${name}: ${a}${JSON.stringify(args).length > 50 ? "..." : ""}]`;
@@ -90,8 +98,21 @@ function extractAssistantText(messages: SessionMessage[]): string {
 	return "";
 }
 
-function extractUsage(messages: SessionMessage[]): { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number; model?: string; turns: number } {
-	let input = 0, output = 0, cacheRead = 0, cacheWrite = 0, cost = 0, turns = 0;
+function extractUsage(messages: SessionMessage[]): {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	cost: number;
+	model?: string;
+	turns: number;
+} {
+	let input = 0,
+		output = 0,
+		cacheRead = 0,
+		cacheWrite = 0,
+		cost = 0,
+		turns = 0;
 	let model: string | undefined;
 	for (const msg of messages) {
 		if (msg.role !== "assistant") continue;
@@ -177,7 +198,16 @@ export function renderDelegatedSubagentResult(
 				box.addChild(new Text(theme.fg("toolOutput", taskText), 0, 0));
 			} else {
 				box.addChild(new Text(theme.fg("toolOutput", lines.slice(0, PREVIEW_LINES).join("\n")), 0, 0));
-				box.addChild(new Text(theme.fg("warning", `\n... (${lines.length - PREVIEW_LINES} more lines, ${expandKeyText()} to expand)`), 0, 0));
+				box.addChild(
+					new Text(
+						theme.fg(
+							"warning",
+							`\n... (${lines.length - PREVIEW_LINES} more lines, ${expandKeyText()} to expand)`,
+						),
+						0,
+						0,
+					),
+				);
 			}
 			box.addChild(new Spacer(1));
 		}
@@ -201,7 +231,16 @@ export function renderDelegatedSubagentResult(
 				box.addChild(new Text(theme.fg("toolOutput", text), 0, 0));
 			} else {
 				box.addChild(new Text(theme.fg("toolOutput", lines.slice(0, PREVIEW_LINES).join("\n")), 0, 0));
-				box.addChild(new Text(theme.fg("warning", `\n... (${lines.length - PREVIEW_LINES} more lines, ${expandKeyText()} to expand)`), 0, 0));
+				box.addChild(
+					new Text(
+						theme.fg(
+							"warning",
+							`\n... (${lines.length - PREVIEW_LINES} more lines, ${expandKeyText()} to expand)`,
+						),
+						0,
+						0,
+					),
+				);
 			}
 			box.addChild(new Spacer(1));
 		}

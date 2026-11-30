@@ -1,17 +1,17 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { writeRawStdout } from "../../../../core/output-guard.ts";
-import { MainWatchdogRuntime } from "./runtime.ts";
-import { createMainWatchdogReview } from "./review.ts";
-import { DEFAULT_WATCHDOG_CONFIG } from "./settings.ts";
-import { createWatchdogWarningMessage } from "./warning-format.ts";
 import {
 	CHILD_WATCHDOG_CONFIG_ENV,
 	CHILD_WATCHDOG_STATUS_EVENT,
-	decodeChildWatchdogConfig,
 	type ChildWatchdogConfig,
 	type ChildWatchdogPhase,
+	decodeChildWatchdogConfig,
 } from "./child-status.ts";
+import { createMainWatchdogReview } from "./review.ts";
+import { MainWatchdogRuntime } from "./runtime.ts";
+import { DEFAULT_WATCHDOG_CONFIG } from "./settings.ts";
 import type { ResolvedWatchdogConfig, WatchdogWarningDetails } from "./types.ts";
+import { createWatchdogWarningMessage } from "./warning-format.ts";
 
 function childResolvedConfig(config: ChildWatchdogConfig): ResolvedWatchdogConfig {
 	return {
@@ -52,7 +52,10 @@ function writeStatus(event: unknown): void {
 	writeRawStdout(`${JSON.stringify(event)}\n`);
 }
 
-export function registerChildWatchdog(pi: ExtensionAPI, rawConfig = process.env[CHILD_WATCHDOG_CONFIG_ENV]): MainWatchdogRuntime | undefined {
+export function registerChildWatchdog(
+	pi: ExtensionAPI,
+	rawConfig = process.env[CHILD_WATCHDOG_CONFIG_ENV],
+): MainWatchdogRuntime | undefined {
 	const childConfig = decodeChildWatchdogConfig(rawConfig);
 	if (!childConfig?.enabled) return undefined;
 	let currentContext: ExtensionContext | undefined;
@@ -62,7 +65,9 @@ export function registerChildWatchdog(pi: ExtensionAPI, rawConfig = process.env[
 			type: CHILD_WATCHDOG_STATUS_EVENT,
 			...(childConfig.runId ? { runId: childConfig.runId } : {}),
 			...(childConfig.agent ? { agent: childConfig.agent } : {}),
-			...(childConfig.childIndex !== undefined ? { childIndex: childConfig.childIndex, stepIndex: childConfig.childIndex } : {}),
+			...(childConfig.childIndex !== undefined
+				? { childIndex: childConfig.childIndex, stepIndex: childConfig.childIndex }
+				: {}),
 			seq: ++seq,
 			phase,
 			ts: Date.now(),
@@ -84,7 +89,10 @@ export function registerChildWatchdog(pi: ExtensionAPI, rawConfig = process.env[
 	const rememberContext = (ctx: ExtensionContext) => {
 		currentContext = ctx;
 	};
-	const onRuntimeEvent = pi.on as unknown as (event: string, handler: (event: unknown, ctx: ExtensionContext) => unknown) => void;
+	const onRuntimeEvent = pi.on as unknown as (
+		event: string,
+		handler: (event: unknown, ctx: ExtensionContext) => unknown,
+	) => void;
 	onRuntimeEvent("session_start", (_event, ctx) => {
 		rememberContext(ctx);
 		runtime.bindSession(ctx);

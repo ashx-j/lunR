@@ -4,14 +4,21 @@
  */
 
 import {
+	type ChildPermission,
 	READ_ONLY_WRITE_SPAWN_ERROR,
 	resolveChildPermissions,
-	type ChildPermission,
 } from "../../../../core/subagent-permission-inherit.ts";
 import { resolveChildExcludeTools } from "../runs/shared/child-tools.ts";
 import { captureModelSelection, INHERIT_MODEL } from "../runs/shared/model-fallback.ts";
-import type { AcceptanceInput, ChildSpec, ChildTier, JsonSchemaObject, ModelSelection, ToolBudgetConfig } from "./types.ts";
 import { THINKING_LEVELS } from "./model-info.ts";
+import type {
+	AcceptanceInput,
+	ChildSpec,
+	ChildTier,
+	JsonSchemaObject,
+	ModelSelection,
+	ToolBudgetConfig,
+} from "./types.ts";
 
 export type { ChildSpec, ChildTier, ModelSelection } from "./types.ts";
 
@@ -64,14 +71,18 @@ export function sanitizeChildDescription(value: string, max = CHILD_DESCRIPTION_
 
 export function validateChildDescription(value: unknown, pathLabel = "description"): string {
 	if (typeof value !== "string") {
-		throw new Error(`${pathLabel} is required and must be a concise single-line label (max ${CHILD_DESCRIPTION_MAX_LENGTH} characters).`);
+		throw new Error(
+			`${pathLabel} is required and must be a concise single-line label (max ${CHILD_DESCRIPTION_MAX_LENGTH} characters).`,
+		);
 	}
 	if (/[\r\n]/.test(value)) {
 		throw new Error(`${pathLabel} must be a single line with no newlines.`);
 	}
 	const trimmed = value.trim();
 	if (!trimmed) {
-		throw new Error(`${pathLabel} is required and must be a concise single-line label (max ${CHILD_DESCRIPTION_MAX_LENGTH} characters).`);
+		throw new Error(
+			`${pathLabel} is required and must be a concise single-line label (max ${CHILD_DESCRIPTION_MAX_LENGTH} characters).`,
+		);
 	}
 	if (trimmed.length > CHILD_DESCRIPTION_MAX_LENGTH) {
 		throw new Error(`${pathLabel} must be at most ${CHILD_DESCRIPTION_MAX_LENGTH} characters.`);
@@ -134,9 +145,7 @@ function parseThinking(value: unknown, pathLabel: string): string | undefined {
 export function normalizeChildSpec(input: DelegatedTaskInput, options: NormalizeChildSpecOptions): ChildSpec {
 	const pathLabel = options.pathLabel ?? "task";
 	const description = validateChildDescription(input.description, `${pathLabel}.description`);
-	const task = typeof input.task === "string" && input.task.trim()
-		? input.task
-		: options.defaultTask;
+	const task = typeof input.task === "string" && input.task.trim() ? input.task : options.defaultTask;
 	if (typeof task !== "string" || !task.trim()) {
 		throw new Error(`${pathLabel}.task is required.`);
 	}
@@ -176,7 +185,8 @@ export function normalizeChildSpec(input: DelegatedTaskInput, options: Normalize
 		}
 	} else if (options.resolvedModelIsRuntime) {
 		// Resume/recovery without a stored selection: keep tier routing, ignore resolved model as selection.
-		const selectedTier = input.tier === "light" || input.tier === "standard" || input.tier === "heavy" ? input.tier : undefined;
+		const selectedTier =
+			input.tier === "light" || input.tier === "standard" || input.tier === "heavy" ? input.tier : undefined;
 		if (!selectedTier) {
 			throw new Error(`${pathLabel}.tier is required to resume a child without a stored modelSelection.`);
 		}
@@ -221,9 +231,10 @@ export function normalizeChildSpec(input: DelegatedTaskInput, options: Normalize
 		label: optionalString(input.label),
 		phase: optionalString(input.phase),
 		as: optionalString(input.as),
-		outputSchema: input.outputSchema && typeof input.outputSchema === "object"
-			? input.outputSchema as JsonSchemaObject
-			: undefined,
+		outputSchema:
+			input.outputSchema && typeof input.outputSchema === "object"
+				? (input.outputSchema as JsonSchemaObject)
+				: undefined,
 		fanoutAuthorized: options.fanoutAuthorized === true,
 	};
 }
@@ -258,9 +269,7 @@ export function childIdentityFields(spec: ChildSpec): {
 }
 
 export function childOutputCapabilities(permissions: ChildPermission): { tools: string[] } {
-	return permissions === "read-only"
-		? { tools: ["read"] }
-		: { tools: ["read", "edit", "write", "bash"] };
+	return permissions === "read-only" ? { tools: ["read"] } : { tools: ["read", "edit", "write", "bash"] };
 }
 
 export function childSpawnPiArgDefaults(spec: ChildSpec): {

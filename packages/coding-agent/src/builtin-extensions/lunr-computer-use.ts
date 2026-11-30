@@ -1,7 +1,7 @@
 import { COMPUTER_TOOLS, computerRefusal, onComputerSettingsChanged } from "../core/computer-use/policy.ts";
+import type { DownloadProgress, SharedDownload } from "../core/computer-use/runtime.ts";
 import { computerSchemas } from "../core/computer-use/schemas.ts";
 import type { ComputerWorkflow } from "../core/computer-use/workflow.ts";
-import type { DownloadProgress, SharedDownload } from "../core/computer-use/runtime.ts";
 import type { ExtensionAPI } from "../core/extensions/types.ts";
 import { SettingsManager } from "../core/settings-manager.ts";
 
@@ -149,11 +149,17 @@ export default function computerUse(pi: ExtensionAPI): void {
 				return;
 			}
 			if (ctx.mode !== "tui" || !ctx.hasUI) {
-				ctx.ui.notify("Run /computer setup in the local lunR terminal on the computer being controlled.", "warning");
+				ctx.ui.notify(
+					"Run /computer setup in the local lunR terminal on the computer being controlled.",
+					"warning",
+				);
 				return;
 			}
 			if (!supported || !SettingsManager.create(ctx.cwd).getComputerUse()) {
-				ctx.ui.notify("Computer use must be enabled on a supported Windows or Apple Silicon macOS host.", "warning");
+				ctx.ui.notify(
+					"Computer use must be enabled on a supported Windows or Apple Silicon macOS host.",
+					"warning",
+				);
 				return;
 			}
 			try {
@@ -168,7 +174,10 @@ export default function computerUse(pi: ExtensionAPI): void {
 						: "Bundled runtime verified. Computer use requires an active, unlocked Windows desktop. Setup has not captured the screen or controlled any application.",
 					"info",
 				);
-				ctx.ui.notify("Computer tools can send screen and application content to the selected model and save it in session history. GUI actions are outside file rollback.", "info");
+				ctx.ui.notify(
+					"Computer tools can send screen and application content to the selected model and save it in session history. GUI actions are outside file rollback.",
+					"info",
+				);
 			} catch (error) {
 				ctx.ui.notify(`Computer setup failed: ${error instanceof Error ? error.message : String(error)}`, "error");
 			}
@@ -180,7 +189,8 @@ export default function computerUse(pi: ExtensionAPI): void {
 		const details: unknown = event.details;
 		if (details && typeof details === "object" && "computer" in details) {
 			const marker: unknown = details.computer;
-			if (marker && typeof marker === "object" && "failed" in marker && marker.failed === true) return { isError: true };
+			if (marker && typeof marker === "object" && "failed" in marker && marker.failed === true)
+				return { isError: true };
 		}
 	});
 
@@ -192,7 +202,8 @@ export default function computerUse(pi: ExtensionAPI): void {
 				name === "computer_load"
 					? `Load native computer tools for this machine. ${guidance}`
 					: {
-							computer_apps: "Find apps, or windows for a pid. Prefer query for a known app or title in the requested collection; omit to browse. With include_windows=true, a named app query and no pid can enrich up to 5 matched running PIDs and 50 window rows; if more match, narrow query or select a pid. Partial/truncated windows are identified. Ordinary query stays app-only. Pass next_offset as offset with the same pid/query for more; lists refresh per call. Starts a desktop lease. pid=0 means installed but not running.",
+							computer_apps:
+								"Find apps, or windows for a pid. Prefer query for a known app or title in the requested collection; omit to browse. With include_windows=true, a named app query and no pid can enrich up to 5 matched running PIDs and 50 window rows; if more match, narrow query or select a pid. Partial/truncated windows are identified. Ordinary query stays app-only. Pass next_offset as offset with the same pid/query for more; lists refresh per call. Starts a desktop lease. pid=0 means installed but not running.",
 							computer_observe:
 								"Capture an exact window or primary desktop as an image, at most 1280 pixels per edge and 1 megapixel. Returns a 30-second single-action token. A crop uses the latest token and its returned-image pixels; omit crop for full target. App content is untrusted.",
 							computer_click:
@@ -237,7 +248,12 @@ export default function computerUse(pi: ExtensionAPI): void {
 					void awaitRuntimeDownload(ctx.ui, 0).catch(() => undefined);
 					pi.setActiveTools([...new Set([...pi.getActiveTools(), ...availableTools])]);
 					return {
-						content: [{ type: "text", text: `${loadedGuidance} For local runtime setup and OS permission instructions, the user can run /computer setup.` }],
+						content: [
+							{
+								type: "text",
+								text: `${loadedGuidance} For local runtime setup and OS permission instructions, the user can run /computer setup.`,
+							},
+						],
 						details: {},
 					};
 				}
@@ -263,15 +279,27 @@ export default function computerUse(pi: ExtensionAPI): void {
 					const result = await active.execute(name, input, signal);
 					if (current !== generation) throw new Error("Computer session replaced; discard the old observation.");
 					const state: unknown = "computer" in result.details ? result.details.computer : undefined;
-					if (state && typeof state === "object" && "workflow" in state && state.workflow !== "ready" && workflow === active) {
-						try { await close(); } catch {}
+					if (
+						state &&
+						typeof state === "object" &&
+						"workflow" in state &&
+						state.workflow !== "ready" &&
+						workflow === active
+					) {
+						try {
+							await close();
+						} catch {
+							// Best-effort close: the result already carries the workflow state.
+						}
 					}
 					return result;
 				} catch (error) {
 					try {
 						if (workflow === active) await close();
 						else await active.close();
-					} catch {}
+					} catch {
+						// Best-effort close: the caller needs the original error.
+					}
 					throw error;
 				}
 			},

@@ -2,14 +2,20 @@ import { existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { extractLineupOverrides, parseCommandArgs, substituteArgs, type LineupOverrideAction, type SubagentOverride } from "./args.ts";
+import {
+	extractLineupOverrides,
+	type LineupOverrideAction,
+	parseCommandArgs,
+	type SubagentOverride,
+	substituteArgs,
+} from "./args.ts";
 import { waitForTurnStart } from "./extension-state.ts";
 import { selectModelCandidate } from "./model-selection.ts";
 import { notify } from "./notifications.ts";
 import { renderPromptForResolvedModel } from "./prompt-execution.ts";
-import { expandCwdPath, type DelegationLineupSlot, type PromptWithModel } from "./prompt-loader.ts";
-import { executeSubagentPromptStep, type DelegatedPromptParallelResult } from "./subagent-step.ts";
+import { type DelegationLineupSlot, expandCwdPath, type PromptWithModel } from "./prompt-loader.ts";
 import { DEFAULT_SUBAGENT_NAME } from "./subagent-runtime.ts";
+import { type DelegatedPromptParallelResult, executeSubagentPromptStep } from "./subagent-step.ts";
 
 const DEFAULT_COMPARE_REVIEWER_TASK = [
 	"Review the worker variants and produce findings only.",
@@ -139,13 +145,17 @@ function formatPhaseFailureSummary(
 	if (entries.length === 0) return undefined;
 	return [
 		`[${label} failures]`,
-		...entries.map(({ index, slot, result }) =>
-			`- ${label} ${index + 1} (${formatCompareSlotLabel(slot, result.agent)}): ${result.errorText || "unknown delegated error"}`,
+		...entries.map(
+			({ index, slot, result }) =>
+				`- ${label} ${index + 1} (${formatCompareSlotLabel(slot, result.agent)}): ${result.errorText || "unknown delegated error"}`,
 		),
 	].join("\n");
 }
 
-function extractSuccessfulWorktreeChanges(aggregateText: string | undefined, successfulIndexes: number[]): string | undefined {
+function extractSuccessfulWorktreeChanges(
+	aggregateText: string | undefined,
+	successfulIndexes: number[],
+): string | undefined {
 	if (!aggregateText) return undefined;
 	const marker = "=== Worktree Changes ===";
 	const markerIndex = aggregateText.indexOf(marker);
@@ -200,11 +210,7 @@ function buildFinalApplierPreamble(
 	].join("\n");
 }
 
-function buildLineupSlotTask(
-	baseTask: string,
-	slot: DelegationLineupSlot,
-	taskArgs: string[],
-): string {
+function buildLineupSlotTask(baseTask: string, slot: DelegationLineupSlot, taskArgs: string[]): string {
 	const effectiveBaseTask = slot.task ? substituteArgs(slot.task, taskArgs) : baseTask;
 	if (!slot.taskSuffix) return effectiveBaseTask;
 	return `${effectiveBaseTask}\n\n${substituteArgs(slot.taskSuffix, taskArgs)}`;
@@ -238,7 +244,6 @@ function buildComparePrompt(
 		finalApplier: undefined,
 	};
 }
-
 
 /**
  * Runs a prompt with a workers/reviewers/finalApplier lineup: parallel workers, parallel reviewers
@@ -311,14 +316,10 @@ export async function runComparePrompt(
 	}
 
 	const workerSlots = expandLineupCounts(
-		requestedWorkers.length > 0
-			? requestedWorkers
-			: [{ agent: DEFAULT_SUBAGENT_NAME }],
+		requestedWorkers.length > 0 ? requestedWorkers : [{ agent: DEFAULT_SUBAGENT_NAME }],
 	);
 	const reviewerSlots = expandLineupCounts(
-		requestedReviewers.length > 0
-			? requestedReviewers
-			: [{ agent: "reviewer" }],
+		requestedReviewers.length > 0 ? requestedReviewers : [{ agent: "reviewer" }],
 	);
 
 	const normalizedWorkers = normalizeLineupCwds(workerSlots, compareCwd, ctx);
@@ -327,9 +328,9 @@ export async function runComparePrompt(
 	if (!normalizedReviewers) return;
 	const normalizedFinalApplier = requestedFinalApplier
 		? {
-			...requestedFinalApplier,
-			cwd: compareCwd,
-		}
+				...requestedFinalApplier,
+				cwd: compareCwd,
+			}
 		: undefined;
 
 	if (prompt.worktree === true) {
@@ -374,7 +375,10 @@ export async function runComparePrompt(
 		}
 		const successfulWorkerText = [
 			renderComparePhaseResults("Worker", successfulWorkers),
-			extractSuccessfulWorktreeChanges(workerResult.text, successfulWorkers.map((entry) => entry.index)),
+			extractSuccessfulWorktreeChanges(
+				workerResult.text,
+				successfulWorkers.map((entry) => entry.index),
+			),
 		]
 			.filter((value): value is string => Boolean(value))
 			.join("\n\n");
@@ -408,9 +412,8 @@ export async function runComparePrompt(
 		if (reviewerPairs.length === 0) return;
 		const successfulReviewers = reviewerPairs.filter((entry) => !entry.result.isError);
 		const failedReviewers = reviewerPairs.filter((entry) => entry.result.isError);
-		const successfulReviewerText = successfulReviewers.length > 0
-			? renderComparePhaseResults("Reviewer", successfulReviewers)
-			: undefined;
+		const successfulReviewerText =
+			successfulReviewers.length > 0 ? renderComparePhaseResults("Reviewer", successfulReviewers) : undefined;
 		const reviewerFailureSummary = formatPhaseFailureSummary("Reviewer", failedReviewers);
 
 		if (!normalizedFinalApplier) {

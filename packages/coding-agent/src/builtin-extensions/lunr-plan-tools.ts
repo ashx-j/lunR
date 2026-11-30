@@ -45,7 +45,9 @@ export default function (pi: ExtensionAPI): void {
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const summary = typeof params?.summary === "string" ? params.summary.trim() : "";
 			return {
-				content: [{ type: "text" as const, text: await runPresentPlan(summary, ctx.sessionManager.getSessionId()) }],
+				content: [
+					{ type: "text" as const, text: await runPresentPlan(summary, ctx.sessionManager.getSessionId()) },
+				],
 				details: undefined,
 			};
 		},

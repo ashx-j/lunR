@@ -3,9 +3,7 @@ export interface ResolvedModelRef {
 	id: string;
 }
 
-type Node =
-	| { type: "text"; value: string }
-	| { type: "if"; specs: string[]; truthy: Node[]; falsy: Node[] };
+type Node = { type: "text"; value: string } | { type: "if"; specs: string[]; truthy: Node[]; falsy: Node[] };
 
 type OpenToken = { type: "open"; specs: string[] };
 type ElseToken = { type: "else" };
@@ -74,7 +72,7 @@ function parseIfModelTag(tagContent: string): OpenToken | ParseFailure {
 		const nameStart = cursor;
 		while (cursor < tagContent.length && /[a-z-]/.test(tagContent[cursor])) cursor++;
 		if (nameStart === cursor) {
-			return { ok: false, error: { message: 'Invalid `<if-model>` attribute syntax.' } };
+			return { ok: false, error: { message: "Invalid `<if-model>` attribute syntax." } };
 		}
 
 		const name = tagContent.slice(nameStart, cursor);
@@ -91,7 +89,7 @@ function parseIfModelTag(tagContent: string): OpenToken | ParseFailure {
 		const valueStart = cursor;
 		while (cursor < tagContent.length && tagContent[cursor] !== '"') cursor++;
 		if (cursor >= tagContent.length) {
-			return { ok: false, error: { message: 'Unterminated quoted attribute in `<if-model>`.' } };
+			return { ok: false, error: { message: "Unterminated quoted attribute in `<if-model>`." } };
 		}
 		const value = tagContent.slice(valueStart, cursor);
 		cursor++;
@@ -103,7 +101,7 @@ function parseIfModelTag(tagContent: string): OpenToken | ParseFailure {
 	}
 
 	if (!attributes.has("is")) {
-		return { ok: false, error: { message: '`<if-model>` requires an `is` attribute.' } };
+		return { ok: false, error: { message: "`<if-model>` requires an `is` attribute." } };
 	}
 
 	for (const name of attributes.keys()) {
@@ -119,7 +117,7 @@ function parseIfModelTag(tagContent: string): OpenToken | ParseFailure {
 		.filter(Boolean);
 
 	if (specs.length === 0) {
-		return { ok: false, error: { message: '`<if-model>` must declare at least one model spec.' } };
+		return { ok: false, error: { message: "`<if-model>` must declare at least one model spec." } };
 	}
 
 	for (const spec of specs) {
@@ -141,7 +139,7 @@ function readToken(input: string, index: number): { token: Token; length: number
 	}
 
 	if (input.startsWith("</if-model", index) && isDirectiveBoundaryChar(input[index + "</if-model".length])) {
-		return { ok: false, error: { message: '`</if-model>` cannot have attributes or extra characters.' } };
+		return { ok: false, error: { message: "`</if-model>` cannot have attributes or extra characters." } };
 	}
 
 	if (input.startsWith("<else>", index)) {
@@ -149,16 +147,28 @@ function readToken(input: string, index: number): { token: Token; length: number
 	}
 
 	if (input.startsWith("<else", index) && isDirectiveBoundaryChar(input[index + "<else".length])) {
-		return { ok: false, error: { message: '`<else>` cannot have attributes or extra characters.' } };
+		return { ok: false, error: { message: "`<else>` cannot have attributes or extra characters." } };
 	}
 
 	// Reject </else> - it's not valid syntax (else is a separator, not a container)
 	if (input.startsWith("</else>", index)) {
-		return { ok: false, error: { message: '`</else>` is not valid. `<else>` is a separator, not a container - use `<else>content</if-model>` instead.' } };
+		return {
+			ok: false,
+			error: {
+				message:
+					"`</else>` is not valid. `<else>` is a separator, not a container - use `<else>content</if-model>` instead.",
+			},
+		};
 	}
 
 	if (input.startsWith("</else", index) && isDirectiveBoundaryChar(input[index + "</else".length])) {
-		return { ok: false, error: { message: '`</else>` is not valid. `<else>` is a separator, not a container - use `<else>content</if-model>` instead.' } };
+		return {
+			ok: false,
+			error: {
+				message:
+					"`</else>` is not valid. `<else>` is a separator, not a container - use `<else>content</if-model>` instead.",
+			},
+		};
 	}
 
 	if (!input.startsWith("<if-model", index)) {
@@ -167,7 +177,7 @@ function readToken(input: string, index: number): { token: Token; length: number
 
 	const closeIndex = input.indexOf(">", index);
 	if (closeIndex === -1) {
-		return { ok: false, error: { message: 'Missing closing `>` for `<if-model>`.' } };
+		return { ok: false, error: { message: "Missing closing `>` for `<if-model>`." } };
 	}
 
 	const nextChar = input[index + "<if-model".length];
@@ -229,16 +239,16 @@ function parseNodes(input: string): ParseResult {
 		} else if (token.type === "else") {
 			const frame = stack[stack.length - 1];
 			if (!frame) {
-				return { ok: false, error: { message: 'Found orphan `<else>` outside `<if-model>`.' } };
+				return { ok: false, error: { message: "Found orphan `<else>` outside `<if-model>`." } };
 			}
 			if (frame.inElse) {
-				return { ok: false, error: { message: 'Found multiple `<else>` tags in one `<if-model>` block.' } };
+				return { ok: false, error: { message: "Found multiple `<else>` tags in one `<if-model>` block." } };
 			}
 			frame.inElse = true;
 		} else {
 			const frame = stack.pop();
 			if (!frame) {
-				return { ok: false, error: { message: 'Found closing `</if-model>` without a matching `<if-model>`.' } };
+				return { ok: false, error: { message: "Found closing `</if-model>` without a matching `<if-model>`." } };
 			}
 			appendNode(stack, root, { type: "if", specs: frame.specs, truthy: frame.truthy, falsy: frame.falsy });
 		}
@@ -252,7 +262,7 @@ function parseNodes(input: string): ParseResult {
 	}
 
 	if (stack.length > 0) {
-		return { ok: false, error: { message: 'Missing closing `</if-model>` tag.' } };
+		return { ok: false, error: { message: "Missing closing `</if-model>` tag." } };
 	}
 
 	return { ok: true, nodes: root };
@@ -279,7 +289,12 @@ export function renderTemplateConditionals(
 	model: ResolvedModelRef,
 	commandName?: string,
 ): RenderConditionalsResult {
-	if (!content.includes("<if-model") && !content.includes("<else") && !content.includes("</if-model") && !content.includes("</else")) {
+	if (
+		!content.includes("<if-model") &&
+		!content.includes("<else") &&
+		!content.includes("</if-model") &&
+		!content.includes("</else")
+	) {
 		return { content };
 	}
 

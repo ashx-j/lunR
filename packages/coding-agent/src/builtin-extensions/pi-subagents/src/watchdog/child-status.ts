@@ -4,7 +4,7 @@ export const CHILD_WATCHDOG_CONFIG_ENV = "PI_SUBAGENT_WATCHDOG_CHILD_CONFIG";
 export const CHILD_WATCHDOG_STATUS_EVENT = "subagent.watchdog.status";
 
 export const CHILD_WATCHDOG_PHASES = ["idle", "reviewing", "autofollow", "settling", "stale", "failed"] as const;
-export type ChildWatchdogPhase = typeof CHILD_WATCHDOG_PHASES[number];
+export type ChildWatchdogPhase = (typeof CHILD_WATCHDOG_PHASES)[number];
 
 export interface ChildWatchdogConfig {
 	enabled: boolean;
@@ -116,14 +116,19 @@ function childConfigBoolean(input: Record<string, unknown>, field: string): bool
 
 function childConfigLsp(value: unknown): WatchdogLspConfig {
 	const input = childConfigObject(value, "lsp");
-	if (typeof input.enabled !== "boolean") throw new Error("Invalid child watchdog config: lsp.enabled must be a boolean.");
+	if (typeof input.enabled !== "boolean")
+		throw new Error("Invalid child watchdog config: lsp.enabled must be a boolean.");
 	if (typeof input.timeoutMs !== "number" || !Number.isInteger(input.timeoutMs) || input.timeoutMs < 1) {
 		throw new Error("Invalid child watchdog config: lsp.timeoutMs must be a positive integer.");
 	}
 	if (typeof input.maxFiles !== "number" || !Number.isInteger(input.maxFiles) || input.maxFiles < 1) {
 		throw new Error("Invalid child watchdog config: lsp.maxFiles must be a positive integer.");
 	}
-	if (typeof input.maxDiagnostics !== "number" || !Number.isInteger(input.maxDiagnostics) || input.maxDiagnostics < 0) {
+	if (
+		typeof input.maxDiagnostics !== "number" ||
+		!Number.isInteger(input.maxDiagnostics) ||
+		input.maxDiagnostics < 0
+	) {
 		throw new Error("Invalid child watchdog config: lsp.maxDiagnostics must be a non-negative integer.");
 	}
 	return {
@@ -167,20 +172,27 @@ export function decodeChildWatchdogConfig(raw: string | undefined): ChildWatchdo
 export function isChildWatchdogStatusEvent(value: unknown): value is ChildWatchdogStatusEvent {
 	if (!value || typeof value !== "object") return false;
 	const event = value as Partial<ChildWatchdogStatusEvent>;
-	return event.type === CHILD_WATCHDOG_STATUS_EVENT
-		&& typeof event.seq === "number"
-		&& Number.isInteger(event.seq)
-		&& event.seq >= 0
-		&& typeof event.ts === "number"
-		&& Number.isFinite(event.ts)
-		&& typeof event.followUpPending === "boolean"
-		&& typeof event.phase === "string"
-		&& (CHILD_WATCHDOG_PHASES as readonly string[]).includes(event.phase);
+	return (
+		event.type === CHILD_WATCHDOG_STATUS_EVENT &&
+		typeof event.seq === "number" &&
+		Number.isInteger(event.seq) &&
+		event.seq >= 0 &&
+		typeof event.ts === "number" &&
+		Number.isFinite(event.ts) &&
+		typeof event.followUpPending === "boolean" &&
+		typeof event.phase === "string" &&
+		(CHILD_WATCHDOG_PHASES as readonly string[]).includes(event.phase)
+	);
 }
 
 export function childWatchdogIsActive(snapshot: ChildWatchdogStateSnapshot | undefined): boolean {
 	if (!snapshot) return false;
-	return snapshot.followUpPending || snapshot.phase === "reviewing" || snapshot.phase === "autofollow" || snapshot.phase === "settling";
+	return (
+		snapshot.followUpPending ||
+		snapshot.phase === "reviewing" ||
+		snapshot.phase === "autofollow" ||
+		snapshot.phase === "settling"
+	);
 }
 
 export function acceptChildWatchdogEvent(input: {

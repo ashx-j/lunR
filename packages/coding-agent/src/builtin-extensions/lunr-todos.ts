@@ -26,11 +26,8 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "@sinclair/typebox";
-import {
-	TODOS_ENABLED_CHANGED_SYMBOL,
-	type TodosEnabledChangedHandler,
-} from "../core/todo-settings.ts";
 import { globalBridge } from "../core/global-bridge.ts";
+import { TODOS_ENABLED_CHANGED_SYMBOL, type TodosEnabledChangedHandler } from "../core/todo-settings.ts";
 
 // ---------------------------------------------------------------------------
 // Pure logic (exported for tests)
@@ -87,10 +84,7 @@ export function buildTodoWidgetLines(todos: TodoItem[], expanded: boolean): Todo
 		status: t.status,
 		text: `${STATUS_GLYPHS[t.status]} ${t.content}`,
 	});
-	const active = [
-		...todos.filter((t) => t.status === "in_progress"),
-		...todos.filter((t) => t.status === "pending"),
-	];
+	const active = [...todos.filter((t) => t.status === "in_progress"), ...todos.filter((t) => t.status === "pending")];
 	const done = todos.filter((t) => t.status === "completed");
 	if (expanded) {
 		return [...active.map(row), ...done.map(row)];
@@ -218,11 +212,7 @@ export default function (pi: ExtensionAPI): void {
 				Type.Object({
 					id: Type.String({ description: "Stable id for the item." }),
 					content: Type.String({ description: "Short description of the task." }),
-					status: Type.Union([
-						Type.Literal("pending"),
-						Type.Literal("in_progress"),
-						Type.Literal("completed"),
-					]),
+					status: Type.Union([Type.Literal("pending"), Type.Literal("in_progress"), Type.Literal("completed")]),
 				}),
 			),
 		}),

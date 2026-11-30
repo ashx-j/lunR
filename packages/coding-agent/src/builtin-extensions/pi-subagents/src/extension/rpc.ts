@@ -6,10 +6,10 @@ import { resolveAsyncRunLocation } from "../runs/background/async-resume.ts";
 import { deliverStopRequest } from "../runs/background/control-channel.ts";
 import { reconcileAsyncRun } from "../runs/background/stale-run-reconciler.ts";
 import type { SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
-import { type Details, ASYNC_DIR, RESULTS_DIR } from "../shared/types.ts";
+import { ASYNC_DIR, type Details, RESULTS_DIR } from "../shared/types.ts";
 import { readStatus } from "../shared/utils.ts";
-import { SubagentParams } from "./schemas.ts";
 import { validateChainInput } from "./chain-validation.ts";
+import { SubagentParams } from "./schemas.ts";
 
 export const SUBAGENT_RPC_PROTOCOL_VERSION = 1;
 export const SUBAGENT_RPC_REQUEST_EVENT = "subagents:rpc:v1:request";
@@ -17,7 +17,7 @@ export const SUBAGENT_RPC_READY_EVENT = "subagents:rpc:v1:ready";
 export const SUBAGENT_RPC_REPLY_EVENT_PREFIX = "subagents:rpc:v1:reply:";
 
 export const SUBAGENT_RPC_METHODS = ["ping", "status", "spawn", "interrupt", "stop"] as const;
-export type SubagentRpcMethod = typeof SUBAGENT_RPC_METHODS[number];
+export type SubagentRpcMethod = (typeof SUBAGENT_RPC_METHODS)[number];
 
 export interface SubagentRpcRequestEnvelope {
 	version: typeof SUBAGENT_RPC_PROTOCOL_VERSION;
@@ -30,22 +30,24 @@ export interface SubagentRpcRequestEnvelope {
 	};
 }
 
-export type SubagentRpcReplyEnvelope<T = unknown> = {
-	version: typeof SUBAGENT_RPC_PROTOCOL_VERSION;
-	requestId: string;
-	method?: SubagentRpcMethod;
-	success: true;
-	data: T;
-} | {
-	version: typeof SUBAGENT_RPC_PROTOCOL_VERSION;
-	requestId: string;
-	method?: SubagentRpcMethod;
-	success: false;
-	error: {
-		code: SubagentRpcErrorCode;
-		message: string;
-	};
-};
+export type SubagentRpcReplyEnvelope<T = unknown> =
+	| {
+			version: typeof SUBAGENT_RPC_PROTOCOL_VERSION;
+			requestId: string;
+			method?: SubagentRpcMethod;
+			success: true;
+			data: T;
+	  }
+	| {
+			version: typeof SUBAGENT_RPC_PROTOCOL_VERSION;
+			requestId: string;
+			method?: SubagentRpcMethod;
+			success: false;
+			error: {
+				code: SubagentRpcErrorCode;
+				message: string;
+			};
+	  };
 
 type SubagentRpcErrorCode =
 	| "invalid_request"
@@ -58,6 +60,7 @@ type SubagentRpcErrorCode =
 	| "invalid_state";
 
 interface EventBus {
+	// biome-ignore lint/suspicious/noConfusingVoidType: event buses may return an unsubscribe function or nothing.
 	on(event: string, handler: (data: unknown) => void): (() => void) | void;
 	emit(event: string, data: unknown): void;
 }
@@ -117,12 +120,13 @@ function assertSubagentParams(params: SubagentParamsLike, label: string): void {
 	try {
 		validateChainInput(params);
 	} catch (error) {
-		throw new SubagentRpcError("invalid_params", `${label}: ${error instanceof Error ? error.message : String(error)}`);
+		throw new SubagentRpcError(
+			"invalid_params",
+			`${label}: ${error instanceof Error ? error.message : String(error)}`,
+		);
 	}
 	if (subagentParamsValidator.Check(params)) return;
-	const messages = [...subagentParamsValidator.Errors(params)]
-		.slice(0, 4)
-		.map((error) => error.message);
+	const messages = [...subagentParamsValidator.Errors(params)].slice(0, 4).map((error) => error.message);
 	throw new SubagentRpcError("invalid_params", `${label}: ${messages.join("; ") || "invalid subagent parameters"}`);
 }
 
@@ -146,7 +150,10 @@ function failIfToolError(result: AgentToolResult<Details>): void {
 	throw new SubagentRpcError("execution_failed", textFromToolResult(result) || "Subagent RPC execution failed.");
 }
 
-function normalizeTargetParams(params: unknown, method: SubagentRpcMethod): Pick<SubagentParamsLike, "id" | "runId" | "dir" | "index"> {
+function normalizeTargetParams(
+	params: unknown,
+	method: SubagentRpcMethod,
+): Pick<SubagentParamsLike, "id" | "runId" | "dir" | "index"> {
 	const input = assertRecordParams(params, method);
 	const output: Pick<SubagentParamsLike, "id" | "runId" | "dir" | "index"> = {};
 	if (input.id !== undefined) output.id = input.id as string;
@@ -201,13 +208,22 @@ async function executeChecked(
 function spawnParams(params: unknown): SubagentParamsLike {
 	const input = assertRecordParams(params, "spawn");
 	if (input.action !== undefined) {
-		throw new SubagentRpcError("invalid_params", "RPC spawn does not accept management/control actions. Use status or interrupt RPC methods instead.");
+		throw new SubagentRpcError(
+			"invalid_params",
+			"RPC spawn does not accept management/control actions. Use status or interrupt RPC methods instead.",
+		);
 	}
 	if (input.async === false) {
-		throw new SubagentRpcError("invalid_params", "RPC spawn only supports detached async launches; omit async or set async: true.");
+		throw new SubagentRpcError(
+			"invalid_params",
+			"RPC spawn only supports detached async launches; omit async or set async: true.",
+		);
 	}
 	if (input.clarify === true) {
-		throw new SubagentRpcError("invalid_params", "RPC spawn cannot open the clarify UI; omit clarify or set clarify: false.");
+		throw new SubagentRpcError(
+			"invalid_params",
+			"RPC spawn cannot open the clarify UI; omit clarify or set clarify: false.",
+		);
 	}
 	return { ...(input as SubagentParamsLike), async: true, clarify: false };
 }
@@ -221,25 +237,29 @@ function stopAsyncRun(
 	assertSubagentParams({ action: "status", ...target }, "RPC stop target params");
 	const asyncDirRoot = options.asyncDirRoot ?? ASYNC_DIR;
 	const resultsDir = options.resultsDir ?? RESULTS_DIR;
-	let location;
+	let location: ReturnType<typeof resolveAsyncRunLocation>;
 	try {
 		location = resolveAsyncRunLocation(target, asyncDirRoot, resultsDir);
 	} catch (error) {
 		throw new SubagentRpcError("invalid_params", error instanceof Error ? error.message : String(error));
 	}
 	if (!location.asyncDir) {
-		throw new SubagentRpcError("not_found", "Async run not found or already completed; stop requires a live async run directory.");
+		throw new SubagentRpcError(
+			"not_found",
+			"Async run not found or already completed; stop requires a live async run directory.",
+		);
 	}
 
 	const currentSessionId = ctx.sessionManager.getSessionId();
 	const initialStatus = readStatus(location.asyncDir);
 	const initialRunId = initialStatus?.runId ?? location.resolvedId ?? path.basename(location.asyncDir);
-	if (!initialStatus) throw new SubagentRpcError("not_found", `Status file not found for async run '${initialRunId}'.`);
+	if (!initialStatus)
+		throw new SubagentRpcError("not_found", `Status file not found for async run '${initialRunId}'.`);
 	if (!currentSessionId || initialStatus.sessionId !== currentSessionId) {
 		throw new SubagentRpcError("not_found", `Async run '${initialRunId}' was not found in the active session.`);
 	}
 
-	let status;
+	let status: ReturnType<typeof reconcileAsyncRun>["status"];
 	try {
 		status = reconcileAsyncRun(location.asyncDir, { resultsDir, kill: options.kill, now: options.now }).status;
 	} catch (error) {
@@ -251,7 +271,10 @@ function stopAsyncRun(
 		throw new SubagentRpcError("not_found", `Async run '${runId}' was not found in the active session.`);
 	}
 	if (status.state !== "running") {
-		throw new SubagentRpcError("invalid_state", `Async run ${runId} is ${status.state}; stop only supports running async runs.`);
+		throw new SubagentRpcError(
+			"invalid_state",
+			`Async run ${runId} is ${status.state}; stop only supports running async runs.`,
+		);
 	}
 
 	try {
@@ -287,10 +310,16 @@ async function handleRequest(
 		return executeChecked(options, ctx, request.requestId, request.method, spawnParams(request.params));
 	}
 	if (request.method === "status") {
-		return executeChecked(options, ctx, request.requestId, request.method, { action: "status", ...normalizeTargetParams(request.params, "status") });
+		return executeChecked(options, ctx, request.requestId, request.method, {
+			action: "status",
+			...normalizeTargetParams(request.params, "status"),
+		});
 	}
 	if (request.method === "interrupt") {
-		return executeChecked(options, ctx, request.requestId, request.method, { action: "interrupt", ...normalizeTargetParams(request.params, "interrupt") });
+		return executeChecked(options, ctx, request.requestId, request.method, {
+			action: "interrupt",
+			...normalizeTargetParams(request.params, "interrupt"),
+		});
 	}
 	if (request.method === "stop") {
 		return stopAsyncRun(request.params, options, ctx);
@@ -326,12 +355,16 @@ function safeReplyRequestId(raw: unknown): string {
 
 function errorReply(raw: unknown, error: unknown): SubagentRpcReplyEnvelope {
 	const requestId = safeReplyRequestId(raw);
-	const method = isRecord(raw) && typeof raw.method === "string" && (SUBAGENT_RPC_METHODS as readonly string[]).includes(raw.method)
-		? raw.method as SubagentRpcMethod
-		: undefined;
-	const rpcError = error instanceof SubagentRpcError
-		? error
-		: new SubagentRpcError("execution_failed", error instanceof Error ? error.message : String(error));
+	const method =
+		isRecord(raw) &&
+		typeof raw.method === "string" &&
+		(SUBAGENT_RPC_METHODS as readonly string[]).includes(raw.method)
+			? (raw.method as SubagentRpcMethod)
+			: undefined;
+	const rpcError =
+		error instanceof SubagentRpcError
+			? error
+			: new SubagentRpcError("execution_failed", error instanceof Error ? error.message : String(error));
 	return {
 		version: SUBAGENT_RPC_PROTOCOL_VERSION,
 		requestId,

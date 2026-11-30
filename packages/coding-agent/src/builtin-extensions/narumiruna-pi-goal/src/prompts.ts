@@ -1,13 +1,6 @@
 import { formatTokenCount } from "./accounting.js";
 
-export type GoalStatus =
-	| "active"
-	| "queued"
-	| "paused"
-	| "blocked"
-	| "usage_limited"
-	| "budget_limited"
-	| "complete";
+export type GoalStatus = "active" | "queued" | "paused" | "blocked" | "usage_limited" | "budget_limited" | "complete";
 
 export interface GoalPromptContext {
 	id: string;

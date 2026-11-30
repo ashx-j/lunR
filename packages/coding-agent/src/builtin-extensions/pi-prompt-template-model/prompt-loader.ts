@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { minimatch } from "minimatch";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
+import { minimatch } from "minimatch";
 import { CONFIG_DIR_NAME, getAgentDir } from "../../config.ts";
 import type { PromptResourceView } from "../../core/prompt-resource-bridge.ts";
 import { parseFrontmatter } from "../../utils/frontmatter.ts";
@@ -365,7 +365,12 @@ function normalizeLoop(
 		normalizedValue = parseInt(value.trim(), 10);
 	}
 
-	if (normalizedValue !== undefined && Number.isInteger(normalizedValue) && normalizedValue >= 1 && normalizedValue <= 999) {
+	if (
+		normalizedValue !== undefined &&
+		Number.isInteger(normalizedValue) &&
+		normalizedValue >= 1 &&
+		normalizedValue <= 999
+	) {
 		return normalizedValue;
 	}
 
@@ -457,7 +462,12 @@ function normalizeDeterministicHandoff(
 	if (value === undefined) return "always";
 	if (typeof value === "string") {
 		const normalized = value.trim().toLowerCase();
-		if (normalized === "always" || normalized === "never" || normalized === "on-success" || normalized === "on-failure") {
+		if (
+			normalized === "always" ||
+			normalized === "never" ||
+			normalized === "on-success" ||
+			normalized === "on-failure"
+		) {
 			return normalized;
 		}
 	}
@@ -697,7 +707,8 @@ function normalizeDeterministic(
 	const hasTimeout = Object.hasOwn(frontmatter, "timeout");
 	const hasEnv = Object.hasOwn(frontmatter, "env");
 	const hasNonInteractive = Object.hasOwn(frontmatter, "nonInteractive");
-	if (!hasNested && !hasRun && !hasScript && !hasHandoff && !hasTimeout && !hasEnv && !hasNonInteractive) return undefined;
+	if (!hasNested && !hasRun && !hasScript && !hasHandoff && !hasTimeout && !hasEnv && !hasNonInteractive)
+		return undefined;
 
 	if (hasNested && (hasRun || hasScript || hasHandoff || hasTimeout || hasEnv || hasNonInteractive)) {
 		diagnostics.push(
@@ -750,11 +761,12 @@ function normalizeDeterministic(
 		return undefined;
 	}
 
-	const execution = runValue !== undefined
-		? normalizeDeterministicRunValue(runValue, filePath, source, diagnostics)
-		: scriptValue !== undefined
-			? normalizeDeterministicScriptValue(scriptValue, filePath, source, diagnostics)
-			: undefined;
+	const execution =
+		runValue !== undefined
+			? normalizeDeterministicRunValue(runValue, filePath, source, diagnostics)
+			: scriptValue !== undefined
+				? normalizeDeterministicScriptValue(scriptValue, filePath, source, diagnostics)
+				: undefined;
 	if (!execution) {
 		diagnostics.push(
 			createDiagnostic(
@@ -1182,12 +1194,7 @@ function normalizeCwd(
 	if (value === undefined) return undefined;
 	if (typeof value !== "string") {
 		diagnostics.push(
-			createDiagnostic(
-				"invalid-cwd",
-				filePath,
-				source,
-				`Ignoring invalid cwd in ${filePath}: expected a string.`,
-			),
+			createDiagnostic("invalid-cwd", filePath, source, `Ignoring invalid cwd in ${filePath}: expected a string.`),
 		);
 		return undefined;
 	}
@@ -1197,12 +1204,7 @@ function normalizeCwd(
 	const expanded = expandCwdPath(trimmed);
 	if (!expanded) {
 		diagnostics.push(
-			createDiagnostic(
-				"invalid-cwd",
-				filePath,
-				source,
-				`Ignoring cwd in ${filePath}: must be an absolute path.`,
-			),
+			createDiagnostic("invalid-cwd", filePath, source, `Ignoring cwd in ${filePath}: must be an absolute path.`),
 		);
 		return undefined;
 	}
@@ -1329,7 +1331,9 @@ function normalizeThinkingLevels(
 		.map((item) => item.trim())
 		.filter(Boolean);
 
-	const invalidLevel = levels.find((level) => !(VALID_THINKING_LEVELS as readonly string[]).includes(level.toLowerCase()));
+	const invalidLevel = levels.find(
+		(level) => !(VALID_THINKING_LEVELS as readonly string[]).includes(level.toLowerCase()),
+	);
 	if (invalidLevel) {
 		diagnostics.push(
 			createDiagnostic(
@@ -1373,12 +1377,19 @@ interface ConfiguredPromptPaths {
 
 function expandConfiguredPromptPath(rawPath: string, baseDir: string): string {
 	const trimmed = rawPath.trim();
-	const expanded = trimmed === "~" ? homedir() : trimmed.startsWith("~/") ? join(homedir(), trimmed.slice(2)) : trimmed;
+	const expanded =
+		trimmed === "~" ? homedir() : trimmed.startsWith("~/") ? join(homedir(), trimmed.slice(2)) : trimmed;
 	return isAbsolute(expanded) ? resolve(expanded) : resolve(baseDir, expanded);
 }
 
 function isSettingsPromptPattern(value: string): boolean {
-	return value.startsWith("!") || value.startsWith("+") || value.startsWith("-") || value.includes("*") || value.includes("?");
+	return (
+		value.startsWith("!") ||
+		value.startsWith("+") ||
+		value.startsWith("-") ||
+		value.includes("*") ||
+		value.includes("?")
+	);
 }
 
 function isSettingsPromptOverridePattern(value: string): boolean {
@@ -1577,12 +1588,7 @@ function loadPromptsWithModelFromDir(
 
 	if (visitedDirectories.has(canonicalDir)) {
 		diagnostics.push(
-			createDiagnostic(
-				"directory-cycle",
-				dir,
-				source,
-				`Skipping already visited prompt directory at ${dir}.`,
-			),
+			createDiagnostic("directory-cycle", dir, source, `Skipping already visited prompt directory at ${dir}.`),
 		);
 		return { prompts, diagnostics };
 	}
@@ -1619,7 +1625,16 @@ function loadPromptsWithModelFromDir(
 			if (isDirectory) {
 				if (onlyFileName) continue;
 				const nextSubdir = subdir ? `${subdir}:${entry.name}` : entry.name;
-				const nested = loadPromptsWithModelFromDir(fullPath, source, includePlainPrompts, nextSubdir, visitedDirectories, undefined, seenFiles, shouldLoadFile);
+				const nested = loadPromptsWithModelFromDir(
+					fullPath,
+					source,
+					includePlainPrompts,
+					nextSubdir,
+					visitedDirectories,
+					undefined,
+					seenFiles,
+					shouldLoadFile,
+				);
 				prompts.push(...nested.prompts);
 				diagnostics.push(...nested.diagnostics);
 				continue;
@@ -1638,13 +1653,16 @@ function loadPromptsWithModelFromDir(
 				if (!frontmatter) continue;
 				const { body } = parsed;
 				const chain = normalizeChain(frontmatter.chain, fullPath, source, diagnostics);
-				let parsedChainDeclarationResult:
-					| ReturnType<typeof parseChainDeclaration>
-					| undefined;
-				const chainContext = chain ? normalizeChainContext(frontmatter.chainContext, fullPath, source, diagnostics) : undefined;
+				let parsedChainDeclarationResult: ReturnType<typeof parseChainDeclaration> | undefined;
+				const chainContext = chain
+					? normalizeChainContext(frontmatter.chainContext, fullPath, source, diagnostics)
+					: undefined;
 				if (chain && /\bparallel\s*\(/.test(chain)) {
 					parsedChainDeclarationResult = parseChainDeclaration(chain);
-					if (parsedChainDeclarationResult.invalidSegments.length > 0 || parsedChainDeclarationResult.steps.length === 0) {
+					if (
+						parsedChainDeclarationResult.invalidSegments.length > 0 ||
+						parsedChainDeclarationResult.steps.length === 0
+					) {
 						diagnostics.push(
 							createDiagnostic(
 								"invalid-chain-declaration",
@@ -1686,9 +1704,26 @@ function loadPromptsWithModelFromDir(
 						),
 					);
 				}
-				const workers = normalizeLineup(hasBestOfN ? bestOfN?.workers : undefined, "workers", fullPath, source, diagnostics);
-				const reviewers = normalizeLineup(hasBestOfN ? bestOfN?.reviewers : undefined, "reviewers", fullPath, source, diagnostics);
-				const finalApplier = normalizeFinalApplier(hasBestOfN ? bestOfN?.finalApplier : undefined, fullPath, source, diagnostics);
+				const workers = normalizeLineup(
+					hasBestOfN ? bestOfN?.workers : undefined,
+					"workers",
+					fullPath,
+					source,
+					diagnostics,
+				);
+				const reviewers = normalizeLineup(
+					hasBestOfN ? bestOfN?.reviewers : undefined,
+					"reviewers",
+					fullPath,
+					source,
+					diagnostics,
+				);
+				const finalApplier = normalizeFinalApplier(
+					hasBestOfN ? bestOfN?.finalApplier : undefined,
+					fullPath,
+					source,
+					diagnostics,
+				);
 				let safeWorkers = workers;
 				let safeReviewers = reviewers;
 				let safeFinalApplier = finalApplier;
@@ -1727,7 +1762,10 @@ function loadPromptsWithModelFromDir(
 					safeReviewers = undefined;
 					safeFinalApplier = undefined;
 				}
-				if (subagent !== undefined && (safeWorkers !== undefined || safeReviewers !== undefined || safeFinalApplier !== undefined)) {
+				if (
+					subagent !== undefined &&
+					(safeWorkers !== undefined || safeReviewers !== undefined || safeFinalApplier !== undefined)
+				) {
 					diagnostics.push(
 						createDiagnostic(
 							"invalid-lineup-subagent",
@@ -1784,7 +1822,10 @@ function loadPromptsWithModelFromDir(
 					);
 					safeParallel = undefined;
 				}
-				if (safeParallel !== undefined && (safeWorkers !== undefined || safeReviewers !== undefined || safeFinalApplier !== undefined)) {
+				if (
+					safeParallel !== undefined &&
+					(safeWorkers !== undefined || safeReviewers !== undefined || safeFinalApplier !== undefined)
+				) {
 					diagnostics.push(
 						createDiagnostic(
 							"invalid-lineup-parallel",
@@ -1808,7 +1849,8 @@ function loadPromptsWithModelFromDir(
 					);
 					deterministic = undefined;
 				}
-				const hasLineup = safeWorkers !== undefined || safeReviewers !== undefined || safeFinalApplier !== undefined;
+				const hasLineup =
+					safeWorkers !== undefined || safeReviewers !== undefined || safeFinalApplier !== undefined;
 				if (!hasBestOfN && hasLegacyCompareFields) {
 					diagnostics.push(
 						createDiagnostic(
@@ -1865,14 +1907,23 @@ function loadPromptsWithModelFromDir(
 				}
 
 				const safeInheritContext = subagent !== undefined && inheritContext;
-				const safeCwd = (chain || subagent !== undefined || hasLineup) ? cwd : undefined;
-				const description = normalizeStringField("description", frontmatter.description, fullPath, source, diagnostics) ?? "";
-				const skill = chain ? undefined : normalizeStringField("skill", frontmatter.skill, fullPath, source, diagnostics);
+				const safeCwd = chain || subagent !== undefined || hasLineup ? cwd : undefined;
+				const description =
+					normalizeStringField("description", frontmatter.description, fullPath, source, diagnostics) ?? "";
+				const skill = chain
+					? undefined
+					: normalizeStringField("skill", frontmatter.skill, fullPath, source, diagnostics);
 				let thinking: ThinkingLevel | undefined;
 				let thinkingLevels: ThinkingLevel[] | undefined;
 				if (!chain) {
 					if (rotate && typeof frontmatter.thinking === "string" && frontmatter.thinking.includes(",")) {
-						thinkingLevels = normalizeThinkingLevels(frontmatter.thinking, models.length, fullPath, source, diagnostics);
+						thinkingLevels = normalizeThinkingLevels(
+							frontmatter.thinking,
+							models.length,
+							fullPath,
+							source,
+							diagnostics,
+						);
 					} else {
 						thinking = normalizeThinking(frontmatter.thinking, fullPath, source, diagnostics);
 					}
@@ -1938,7 +1989,8 @@ function loadPromptsWithModelFromDir(
 						);
 					}
 				}
-				const hasModelConditionalDirectives = /<if-model(?:\s|>)|<else(?:\s|>)|<\/if-model\s*>|<\/else(?:\s|>)/.test(body);
+				const hasModelConditionalDirectives =
+					/<if-model(?:\s|>)|<else(?:\s|>)|<\/if-model\s*>|<\/else(?:\s|>)/.test(body);
 				const hasExtensionSpecificConfig =
 					skill !== undefined ||
 					thinking !== undefined ||
@@ -2048,7 +2100,16 @@ function loadPromptsWithModelFromConfiguredPath(
 	}
 
 	if (stats.isDirectory()) {
-		return loadPromptsWithModelFromDir(resolvedPath, source, includePlainPrompts, "", new Set<string>(), undefined, seenFiles, shouldLoadFile);
+		return loadPromptsWithModelFromDir(
+			resolvedPath,
+			source,
+			includePlainPrompts,
+			"",
+			new Set<string>(),
+			undefined,
+			seenFiles,
+			shouldLoadFile,
+		);
 	}
 
 	if (!stats.isFile() || !resolvedPath.endsWith(".md")) {
@@ -2063,7 +2124,16 @@ function loadPromptsWithModelFromConfiguredPath(
 		return { prompts: [], diagnostics };
 	}
 
-	return loadPromptsWithModelFromDir(dirname(resolvedPath), source, includePlainPrompts, "", new Set<string>(), basename(resolvedPath), seenFiles, shouldLoadFile);
+	return loadPromptsWithModelFromDir(
+		dirname(resolvedPath),
+		source,
+		includePlainPrompts,
+		"",
+		new Set<string>(),
+		basename(resolvedPath),
+		seenFiles,
+		shouldLoadFile,
+	);
 }
 
 export function loadPromptsWithModel(
@@ -2106,24 +2176,69 @@ export function loadPromptsWithModel(
 	}
 
 	if (view?.includeDiscovery) {
-		const projectSettingsPaths = view?.projectTrusted ? loadConfiguredPromptPaths(join(projectBaseDir, "settings.json"), "project", projectBaseDir, diagnostics) : { paths: [], patterns: [] };
-		const globalSettingsPaths = loadConfiguredPromptPaths(join(agentDir, "settings.json"), "user", agentDir, diagnostics);
-		const projectDefaultFilter = createPromptFileFilter(projectSettingsPaths.patterns.filter(isSettingsPromptOverridePattern), projectBaseDir);
-		const globalDefaultFilter = createPromptFileFilter(globalSettingsPaths.patterns.filter(isSettingsPromptOverridePattern), agentDir);
+		const projectSettingsPaths = view?.projectTrusted
+			? loadConfiguredPromptPaths(join(projectBaseDir, "settings.json"), "project", projectBaseDir, diagnostics)
+			: { paths: [], patterns: [] };
+		const globalSettingsPaths = loadConfiguredPromptPaths(
+			join(agentDir, "settings.json"),
+			"user",
+			agentDir,
+			diagnostics,
+		);
+		const projectDefaultFilter = createPromptFileFilter(
+			projectSettingsPaths.patterns.filter(isSettingsPromptOverridePattern),
+			projectBaseDir,
+		);
+		const globalDefaultFilter = createPromptFileFilter(
+			globalSettingsPaths.patterns.filter(isSettingsPromptOverridePattern),
+			agentDir,
+		);
 
 		for (const configuredPath of projectSettingsPaths.paths) {
 			addResult(loadPromptsWithModelFromConfiguredPath(configuredPath, includePlainPrompts, seenPromptFiles));
 		}
-		if (view?.projectTrusted) addResult(loadPromptsWithModelFromDir(projectDir, "project", includePlainPrompts, "", new Set<string>(), undefined, seenPromptFiles, projectDefaultFilter));
+		if (view?.projectTrusted)
+			addResult(
+				loadPromptsWithModelFromDir(
+					projectDir,
+					"project",
+					includePlainPrompts,
+					"",
+					new Set<string>(),
+					undefined,
+					seenPromptFiles,
+					projectDefaultFilter,
+				),
+			);
 		for (const configuredPath of globalSettingsPaths.paths) {
 			addResult(loadPromptsWithModelFromConfiguredPath(configuredPath, includePlainPrompts, seenPromptFiles));
 		}
-		addResult(loadPromptsWithModelFromDir(globalDir, "user", includePlainPrompts, "", new Set<string>(), undefined, seenPromptFiles, globalDefaultFilter));
-
+		addResult(
+			loadPromptsWithModelFromDir(
+				globalDir,
+				"user",
+				includePlainPrompts,
+				"",
+				new Set<string>(),
+				undefined,
+				seenPromptFiles,
+				globalDefaultFilter,
+			),
+		);
 	}
 	for (const resource of view?.resources ?? []) {
 		const source: PromptSource = resource.sourceInfo.scope === "project" ? "project" : "user";
-		addResult(loadPromptsWithModelFromDir(dirname(resource.filePath), source, includePlainPrompts, "", new Set<string>(), basename(resource.filePath), seenPromptFiles));
+		addResult(
+			loadPromptsWithModelFromDir(
+				dirname(resource.filePath),
+				source,
+				includePlainPrompts,
+				"",
+				new Set<string>(),
+				basename(resource.filePath),
+				seenPromptFiles,
+			),
+		);
 	}
 
 	return { prompts: promptMap, diagnostics };
@@ -2142,7 +2257,8 @@ export function buildPromptCommandDescription(prompt: PromptWithModel): string {
 		const details = `[chain: ${prompt.chain}${chainContextLabel}${cwdLabel}${worktreeLabel}] ${sourceLabel}`;
 		return prompt.description ? `${prompt.description} ${details}` : details;
 	}
-	const modelLabel = prompt.models.length > 0 ? prompt.models.map((model) => model.split("/").pop() || model).join("|") : "current";
+	const modelLabel =
+		prompt.models.length > 0 ? prompt.models.map((model) => model.split("/").pop() || model).join("|") : "current";
 	const rotateLabel = prompt.rotate ? " rotate" : "";
 	const skillLabel = prompt.skill ? ` +${prompt.skill}` : "";
 	const thinkingValue = prompt.thinkingLevels ? prompt.thinkingLevels.join(",") : prompt.thinking;
@@ -2158,8 +2274,7 @@ export function buildPromptCommandDescription(prompt: PromptWithModel): string {
 	const cwdLabel = prompt.cwd ? ` cwd:${prompt.cwd}` : "";
 	const inheritContextLabel = prompt.inheritContext ? " fork" : "";
 	const worktreeLabel = prompt.worktree ? " worktree" : "";
-	const details =
-		`[${modelLabel}${rotateLabel}${thinkingLabel}${skillLabel}${loopLabel}${boomerangLabel}${subagentLabel}${parallelLabel}${deterministicLabel}${workersLabel}${reviewersLabel}${finalApplierLabel}${cwdLabel}${inheritContextLabel}${worktreeLabel}] ${sourceLabel}`;
+	const details = `[${modelLabel}${rotateLabel}${thinkingLabel}${skillLabel}${loopLabel}${boomerangLabel}${subagentLabel}${parallelLabel}${deterministicLabel}${workersLabel}${reviewersLabel}${finalApplierLabel}${cwdLabel}${inheritContextLabel}${worktreeLabel}] ${sourceLabel}`;
 	return prompt.description ? `${prompt.description} ${details}` : details;
 }
 
@@ -2195,7 +2310,9 @@ function findFirstExisting(paths: string[]): string | undefined {
 export function resolveSkillPath(skillName: string, cwd: string): string | undefined {
 	const projectDir = resolve(cwd);
 
-	const projectPiSkill = findFirstExisting(getSkillCandidates(resolve(projectDir, CONFIG_DIR_NAME, "skills"), skillName));
+	const projectPiSkill = findFirstExisting(
+		getSkillCandidates(resolve(projectDir, CONFIG_DIR_NAME, "skills"), skillName),
+	);
 	if (projectPiSkill) return projectPiSkill;
 
 	const repoRoot = findRepoRoot(projectDir);

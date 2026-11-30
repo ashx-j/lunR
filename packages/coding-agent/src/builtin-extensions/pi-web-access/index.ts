@@ -1,9 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createResultStore } from "./storage.ts";
-import { createWebSession, runSessionCleanups } from "./session-cleanup.ts";
-import { openCuratorBrowser } from "./curator-browser.ts";
 import { registerFetchContentTool, registerGetSearchContentTool } from "./content-tools.ts";
+import { openCuratorBrowser } from "./curator-browser.ts";
 import { registerSearchCommands } from "./search-commands.ts";
+import { createWebSession, runSessionCleanups } from "./session-cleanup.ts";
+import { createResultStore } from "./storage.ts";
 import {
 	DEFAULT_SHORTCUTS,
 	loadConfigForExtensionInit,

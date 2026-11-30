@@ -4,58 +4,87 @@
 
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
-import * as os from "node:os";
+import { createRequire } from "node:module";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { normalizeChildSpec } from "../../shared/child-spec.ts";
+import { snapshotParentAutoReview } from "../../../../../core/auto-review.ts";
+import { subagentCommunicationEnabled } from "../../../../../core/settings-manager.ts";
+import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
+import { buildSkillInjection, normalizeSkillInput, resolveSkillsWithFallback } from "../../agents/skills.ts";
 import { SUBAGENT_ASYNC_GUIDANCE } from "../../shared/async-guidance.ts";
 import { writePrivateAtomicJson } from "../../shared/atomic-json.ts";
-import { applyThinkingSuffix } from "../shared/pi-args.ts";
-import { snapshotParentAutoReview } from "../../../../../core/auto-review.ts";
-import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { subagentCommunicationEnabled } from "../../../../../core/settings-manager.ts";
-import { injectOutputPathSystemPrompt, injectSingleOutputInstruction, normalizeSingleOutputOverride, outputTargetError, readOnlyOutputError, resolveSingleOutputPath, validateFileOnlyOutputMode } from "../shared/single-output.ts";
-import { buildChainInstructions, isDynamicParallelStep, isParallelStep, resolveStepBehavior, suppressProgressForReadOnlyTask, writeInitialProgressFile, type ChainStep, type MaterializedChainStep, type MaterializedSequentialStep, type ResolvedStepBehavior, type SequentialStep, type StepOverrides } from "../../shared/settings.ts";
-import type { BuiltRunnerStep, BuiltRunnerSubagentStep } from "../shared/parallel-utils.ts";
-import { resolvePiPackageRoot } from "../shared/pi-spawn.ts";
-import { buildSkillInjection, normalizeSkillInput, resolveSkillsWithFallback } from "../../agents/skills.ts";
-import { PI_CODING_AGENT_PACKAGE_ROOT_ENV, resolveChildCwd } from "../../shared/utils.ts";
-import { buildModelCandidates, resolveEffectiveSubagentModel, resolveExecutableChildModel, resolveModelCandidate, resolveSubagentModelOverride, type AvailableModelInfo, type ParentModel } from "../shared/model-fallback.ts";
-import type { ModelScopeConfig } from "../shared/model-scope.ts";
+import { normalizeChildSpec } from "../../shared/child-spec.ts";
 import { resolveEffectiveThinking } from "../../shared/model-info.ts";
-import { resolveExpectedWorktreeAgentCwd } from "../shared/worktree.ts";
-import { buildWorkflowGraphSnapshot } from "../shared/workflow-graph.ts";
-import { ChainOutputValidationError, validateChainOutputBindings } from "../shared/chain-outputs.ts";
-import { createStructuredOutputRuntime } from "../shared/structured-output.ts";
-import { resolveEffectiveAcceptance } from "../shared/acceptance.ts";
+import {
+	buildChainInstructions,
+	type ChainStep,
+	isDynamicParallelStep,
+	isParallelStep,
+	type MaterializedChainStep,
+	type MaterializedSequentialStep,
+	type ResolvedStepBehavior,
+	resolveStepBehavior,
+	type SequentialStep,
+	type StepOverrides,
+	suppressProgressForReadOnlyTask,
+	writeInitialProgressFile,
+} from "../../shared/settings.ts";
 import {
 	type AcceptanceInput,
-	type ResolvedAcceptanceConfig,
 	type ArtifactConfig,
+	ASYNC_DIR,
 	type ChildSpec,
 	type Details,
+	getAsyncConfigPath,
 	type MaxOutputConfig,
 	type NestedRouteInfo,
-	type ResolvedControlConfig,
-	type ResolvedTurnBudget,
-	type ResolvedToolBudget,
-	type SubagentRunMode,
-	type SteeringRecoveryDescriptor,
-	ASYNC_DIR,
 	RESULTS_DIR,
+	type ResolvedAcceptanceConfig,
+	type ResolvedControlConfig,
+	type ResolvedToolBudget,
+	type ResolvedTurnBudget,
+	type SteeringRecoveryDescriptor,
 	SUBAGENT_ASYNC_STARTED_EVENT,
 	SUBAGENT_LIFECYCLE_ARTIFACT_VERSION,
+	type SubagentRunMode,
 	TEMP_ROOT_DIR,
-	getAsyncConfigPath,
-	resolveChildMaxSubagentDepth,
 } from "../../shared/types.ts";
-import { nestedResultsPath, resolveInheritedNestedRouteFromEnv, resolveNestedParentAddressFromEnv, writeNestedEvent } from "../shared/nested-events.ts";
-import { initialTurnBudgetState } from "../shared/turn-budget.ts";
-import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
-import type { ImportedAsyncRoot } from "./chain-root-attachment.ts";
+import { PI_CODING_AGENT_PACKAGE_ROOT_ENV, resolveChildCwd } from "../../shared/utils.ts";
+import { resolveEffectiveAcceptance } from "../shared/acceptance.ts";
+import { ChainOutputValidationError, validateChainOutputBindings } from "../shared/chain-outputs.ts";
+import {
+	type AvailableModelInfo,
+	buildModelCandidates,
+	type ParentModel,
+	resolveExecutableChildModel,
+} from "../shared/model-fallback.ts";
+import type { ModelScopeConfig } from "../shared/model-scope.ts";
+import {
+	nestedResultsPath,
+	resolveInheritedNestedRouteFromEnv,
+	resolveNestedParentAddressFromEnv,
+	writeNestedEvent,
+} from "../shared/nested-events.ts";
+import type { BuiltRunnerStep, BuiltRunnerSubagentStep } from "../shared/parallel-utils.ts";
+import { applyThinkingSuffix } from "../shared/pi-args.ts";
+import { resolvePiPackageRoot } from "../shared/pi-spawn.ts";
 import type { SessionLeaseRequest } from "../shared/session-lease.ts";
+import {
+	injectOutputPathSystemPrompt,
+	injectSingleOutputInstruction,
+	normalizeSingleOutputOverride,
+	outputTargetError,
+	readOnlyOutputError,
+	resolveSingleOutputPath,
+	validateFileOnlyOutputMode,
+} from "../shared/single-output.ts";
+import { createStructuredOutputRuntime } from "../shared/structured-output.ts";
+import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
+import { initialTurnBudgetState } from "../shared/turn-budget.ts";
+import { buildWorkflowGraphSnapshot } from "../shared/workflow-graph.ts";
+import { resolveExpectedWorktreeAgentCwd } from "../shared/worktree.ts";
+import type { ImportedAsyncRoot } from "./chain-root-attachment.ts";
 
 const require = createRequire(import.meta.url);
 const piPackageRoot = resolvePiPackageRoot();
@@ -67,9 +96,7 @@ function resolveJitiCliFromPackageJson(packageJsonPath: string): string | undefi
 		bin?: string | Record<string, string>;
 	};
 	const binField = pkg.bin;
-	const binPath = typeof binField === "string"
-		? binField
-		: binField?.jiti ?? Object.values(binField ?? {})[0];
+	const binPath = typeof binField === "string" ? binField : (binField?.jiti ?? Object.values(binField ?? {})[0]);
 	const candidates = [binPath, "lib/jiti-cli.mjs"].filter((candidate): candidate is string => Boolean(candidate));
 	for (const candidate of candidates) {
 		const cliPath = path.resolve(packageRoot, candidate);
@@ -81,15 +108,16 @@ function resolveJitiCliFromPackageJson(packageJsonPath: string): string | undefi
 function resolveJitiCliPath(): string | undefined {
 	const candidates: Array<() => string | undefined> = [
 		() => require.resolve("jiti/package.json"),
-		() => piPackageRoot
-			? createRequire(path.join(piPackageRoot, "package.json")).resolve("jiti/package.json")
-			: undefined,
+		() =>
+			piPackageRoot
+				? createRequire(path.join(piPackageRoot, "package.json")).resolve("jiti/package.json")
+				: undefined,
 		() => {
 			if (!process.argv[1]) return undefined;
 			const piEntry = fs.realpathSync(process.argv[1]);
 			return createRequire(piEntry).resolve("jiti/package.json");
 		},
-		() => piPackageRoot ? path.join(piPackageRoot, "node_modules", "jiti", "package.json") : undefined,
+		() => (piPackageRoot ? path.join(piPackageRoot, "node_modules", "jiti", "package.json") : undefined),
 	];
 	for (const candidate of candidates) {
 		try {
@@ -230,12 +258,12 @@ export interface AsyncRunnerStepBuildParams {
 
 export type AsyncRunnerStepBuildResult =
 	| {
-		steps: BuiltRunnerStep[];
-		runnerCwd: string;
-		workflowGraph: ReturnType<typeof buildWorkflowGraphSnapshot>;
-		eventChain: ChainStep[];
-		originalTask?: string;
-	}
+			steps: BuiltRunnerStep[];
+			runnerCwd: string;
+			workflowGraph: ReturnType<typeof buildWorkflowGraphSnapshot>;
+			eventChain: ChainStep[];
+			originalTask?: string;
+	  }
 	| { error: string };
 
 export function formatAsyncStartedMessage(headline: string): string {
@@ -243,7 +271,7 @@ export function formatAsyncStartedMessage(headline: string): string {
 		headline,
 		"",
 		SUBAGENT_ASYNC_GUIDANCE,
-		"For one-time inspection or recovery of a blocked or stale run, use subagent({ action: \"status\", id: \"...\" }).",
+		'For one-time inspection or recovery of a blocked or stale run, use subagent({ action: "status", id: "..." }).',
 	].join("\n");
 }
 
@@ -276,9 +304,8 @@ function resolveAsyncRunnerNodeCommand(): string {
 }
 
 export function resolveAsyncRunnerLogPaths(cfg: object): { stdoutPath: string; stderrPath: string } | undefined {
-	const asyncDir = typeof (cfg as { asyncDir?: unknown }).asyncDir === "string"
-		? (cfg as { asyncDir: string }).asyncDir
-		: undefined;
+	const asyncDir =
+		typeof (cfg as { asyncDir?: unknown }).asyncDir === "string" ? (cfg as { asyncDir: string }).asyncDir : undefined;
 	if (!asyncDir) return undefined;
 	return {
 		stdoutPath: path.join(asyncDir, "runner.stdout.log"),
@@ -304,9 +331,7 @@ const RUNNER_STARTUP_WAIT_VIEW = RUNNER_STARTUP_WAIT_BUFFER ? new Int32Array(RUN
 
 type RunnerStartupState = "ready" | "acknowledged";
 
-type RunnerStartupWaitResult =
-	| { ok: true; token: string }
-	| { ok: false; error: string };
+type RunnerStartupWaitResult = { ok: true; token: string } | { ok: false; error: string };
 
 function waitForStartupInterval(delayMs = 20): void {
 	if (RUNNER_STARTUP_WAIT_VIEW) {
@@ -319,22 +344,41 @@ function waitForStartupInterval(delayMs = 20): void {
 	}
 }
 
-function readRunnerStartup(startupPath: string, expectedState: RunnerStartupState, expectedToken?: string): RunnerStartupWaitResult | undefined {
+function readRunnerStartup(
+	startupPath: string,
+	expectedState: RunnerStartupState,
+	expectedToken?: string,
+): RunnerStartupWaitResult | undefined {
 	if (!fs.existsSync(startupPath)) return undefined;
 	try {
-		const payload = JSON.parse(fs.readFileSync(startupPath, "utf-8")) as { state?: unknown; token?: unknown; error?: unknown };
+		const payload = JSON.parse(fs.readFileSync(startupPath, "utf-8")) as {
+			state?: unknown;
+			token?: unknown;
+			error?: unknown;
+		};
 		if (payload.state === "error" && typeof payload.error === "string") return { ok: false, error: payload.error };
 		if (payload.state !== expectedState) return undefined;
 		if (typeof payload.token !== "string" || (expectedToken !== undefined && payload.token !== expectedToken)) {
-			return { ok: false, error: `Async runner wrote an invalid ${expectedState} startup handshake: ${startupPath}` };
+			return {
+				ok: false,
+				error: `Async runner wrote an invalid ${expectedState} startup handshake: ${startupPath}`,
+			};
 		}
 		return { ok: true, token: payload.token };
 	} catch (error) {
-		return { ok: false, error: `Failed to read async runner startup handshake '${startupPath}': ${error instanceof Error ? error.message : String(error)}` };
+		return {
+			ok: false,
+			error: `Failed to read async runner startup handshake '${startupPath}': ${error instanceof Error ? error.message : String(error)}`,
+		};
 	}
 }
 
-function waitForRunnerStartup(startupPath: string, expectedState: RunnerStartupState, timeoutMs: number, expectedToken?: string): RunnerStartupWaitResult {
+function waitForRunnerStartup(
+	startupPath: string,
+	expectedState: RunnerStartupState,
+	timeoutMs: number,
+	expectedToken?: string,
+): RunnerStartupWaitResult {
 	const deadline = Date.now() + timeoutMs;
 	for (;;) {
 		const result = readRunnerStartup(startupPath, expectedState, expectedToken);
@@ -344,7 +388,10 @@ function waitForRunnerStartup(startupPath: string, expectedState: RunnerStartupS
 	}
 	const finalResult = readRunnerStartup(startupPath, expectedState, expectedToken);
 	if (finalResult) return finalResult;
-	return { ok: false, error: `Timed out after ${timeoutMs}ms waiting for the async runner startup state '${expectedState}'.` };
+	return {
+		ok: false,
+		error: `Timed out after ${timeoutMs}ms waiting for the async runner startup state '${expectedState}'.`,
+	};
 }
 
 function writeRunnerStartupControl(filePath: string, payload: { action: "ack" | "proceed"; token: string }): void {
@@ -386,7 +433,9 @@ function terminateRunnerBeforeProceed(pid: number): void {
 
 function spawnRunner(cfg: object, suffix: string, cwd: string): { pid?: number; error?: string } {
 	if (!jitiCliPath) {
-		return { error: "upstream jiti for TypeScript execution could not be found; ensure package dependencies are installed" };
+		return {
+			error: "upstream jiti for TypeScript execution could not be found; ensure package dependencies are installed",
+		};
 	}
 
 	try {
@@ -405,12 +454,15 @@ function spawnRunner(cfg: object, suffix: string, cwd: string): { pid?: number; 
 	const runnerTsPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "subagent-runner.ts");
 	const runner = fs.existsSync(runnerTsPath) ? runnerTsPath : runnerTsPath.replace(/\.ts$/, ".js");
 	const nodeCommand = resolveAsyncRunnerNodeCommand();
-	const startupPath = typeof (cfg as { revivalLease?: unknown; asyncDir?: unknown }).revivalLease === "object"
-		&& typeof (cfg as { asyncDir?: unknown }).asyncDir === "string"
-		? path.join((cfg as { asyncDir: string }).asyncDir, "runner-startup.json")
-		: undefined;
+	const startupPath =
+		typeof (cfg as { revivalLease?: unknown; asyncDir?: unknown }).revivalLease === "object" &&
+		typeof (cfg as { asyncDir?: unknown }).asyncDir === "string"
+			? path.join((cfg as { asyncDir: string }).asyncDir, "runner-startup.json")
+			: undefined;
 	const startupAckPath = startupPath ? path.join(path.dirname(startupPath), "runner-startup-ack.json") : undefined;
-	const startupProceedPath = startupPath ? path.join(path.dirname(startupPath), "runner-startup-proceed.json") : undefined;
+	const startupProceedPath = startupPath
+		? path.join(path.dirname(startupPath), "runner-startup-proceed.json")
+		: undefined;
 	if (startupPath) fs.rmSync(startupPath, { force: true });
 	if (startupAckPath) fs.rmSync(startupAckPath, { force: true });
 	if (startupProceedPath) fs.rmSync(startupProceedPath, { force: true });
@@ -431,7 +483,10 @@ function spawnRunner(cfg: object, suffix: string, cwd: string): { pid?: number; 
 			windowsHide: true,
 			env: {
 				...process.env,
-				PI_SUBAGENT_COMMUNICATION_ENABLED: ((cfg as { communicationEnabled?: boolean }).communicationEnabled ?? subagentCommunicationEnabled(cwd)) ? "1" : "0",
+				PI_SUBAGENT_COMMUNICATION_ENABLED:
+					((cfg as { communicationEnabled?: boolean }).communicationEnabled ?? subagentCommunicationEnabled(cwd))
+						? "1"
+						: "0",
 				...(piPackageRoot ? { [PI_CODING_AGENT_PACKAGE_ROOT_ENV]: piPackageRoot } : {}),
 			},
 		});
@@ -454,7 +509,9 @@ function spawnRunner(cfg: object, suffix: string, cwd: string): { pid?: number; 
 				writeRunnerStartupControl(startupAckPath, { action: "ack", token: ready.token });
 			} catch (error) {
 				terminateRunnerBeforeProceed(proc.pid);
-				return { error: `Failed to acknowledge async runner startup: ${error instanceof Error ? error.message : String(error)}` };
+				return {
+					error: `Failed to acknowledge async runner startup: ${error instanceof Error ? error.message : String(error)}`,
+				};
 			}
 			const acknowledged = waitForRunnerStartup(startupPath, "acknowledged", RUNNER_STARTUP_TIMEOUT_MS, ready.token);
 			if (!acknowledged.ok) {
@@ -465,7 +522,9 @@ function spawnRunner(cfg: object, suffix: string, cwd: string): { pid?: number; 
 				writeRunnerStartupControl(startupProceedPath, { action: "proceed", token: ready.token });
 			} catch (error) {
 				terminateRunnerBeforeProceed(proc.pid);
-				return { error: `Failed to authorize async runner startup: ${error instanceof Error ? error.message : String(error)}` };
+				return {
+					error: `Failed to authorize async runner startup: ${error instanceof Error ? error.message : String(error)}`,
+				};
 			}
 			try {
 				fs.rmSync(startupPath, { force: true });
@@ -516,21 +575,26 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 	const runnerCwd = resolveChildCwd(ctx.cwd, cwd);
 	const progressDir = params.progressDir ?? runnerCwd;
 	const graphChain: ChainStep[] = params.attachRoot
-		? [{
-				agent: params.attachRoot.agent,
-				task: `Attach async root ${params.attachRoot.runId}`,
-				label: params.attachRoot.label ?? `Attached root ${params.attachRoot.runId}`,
-				...(params.attachRoot.outputName ? { as: params.attachRoot.outputName } : {}),
-			}, ...chain]
+		? [
+				{
+					agent: params.attachRoot.agent,
+					task: `Attach async root ${params.attachRoot.runId}`,
+					label: params.attachRoot.label ?? `Attached root ${params.attachRoot.runId}`,
+					...(params.attachRoot.outputName ? { as: params.attachRoot.outputName } : {}),
+				},
+				...chain,
+			]
 		: chain;
 	const firstStep = chain[0];
-	const originalTask = params.task ?? (firstStep
-		? (isParallelStep(firstStep)
-			? firstStep.parallel[0]?.task
-			: isDynamicParallelStep(firstStep)
-				? firstStep.parallel.task
-				: (firstStep as SequentialStep).task)
-		: undefined);
+	const originalTask =
+		params.task ??
+		(firstStep
+			? isParallelStep(firstStep)
+				? firstStep.parallel[0]?.task
+				: isDynamicParallelStep(firstStep)
+					? firstStep.parallel.task
+					: (firstStep as SequentialStep).task
+			: undefined);
 	try {
 		if (params.validateOutputBindings !== false) {
 			validateChainOutputBindings(chain, { maxItems: params.dynamicFanoutMaxItems });
@@ -553,7 +617,15 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			...(s.model !== undefined ? { model: s.model } : {}),
 		};
 	};
-	const buildSeqStep = (s: MaterializedSequentialStep, sessionFile?: string, behaviorCwd?: string, progressPrecreated = false, resolvedBehavior?: ResolvedStepBehavior, flatIndex?: number, parallelOutputNamespace?: { stepIndex: number; taskIndex?: number }): BuiltRunnerSubagentStep => {
+	const buildSeqStep = (
+		s: MaterializedSequentialStep,
+		sessionFile?: string,
+		behaviorCwd?: string,
+		progressPrecreated = false,
+		resolvedBehavior?: ResolvedStepBehavior,
+		flatIndex?: number,
+		parallelOutputNamespace?: { stepIndex: number; taskIndex?: number },
+	): BuiltRunnerSubagentStep => {
 		const childIndex = flatIndex ?? parallelOutputNamespace?.stepIndex ?? 0;
 		const spec = normalizeChildSpec(s, {
 			parentMode: snapshotParentPermissionMode(ctx.parentSessionId ?? ctx.currentSessionId),
@@ -564,19 +636,40 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			fanoutAuthorized: false,
 		});
 		const toolBudgetInput = spec.toolBudget ?? params.toolBudget ?? params.configToolBudget;
-		const resolvedToolBudget = validateToolBudgetConfig(toolBudgetInput, spec.toolBudget ? "toolBudget" : "config.toolBudget");
+		const resolvedToolBudget = validateToolBudgetConfig(
+			toolBudgetInput,
+			spec.toolBudget ? "toolBudget" : "config.toolBudget",
+		);
 		if (resolvedToolBudget.error) throw new AsyncStartValidationError(resolvedToolBudget.error);
 		const stepCwd = resolveChildCwd(runnerCwd, s.cwd);
 		const instructionCwd = behaviorCwd ?? stepCwd;
-		let behavior = suppressProgressForReadOnlyTask(resolvedBehavior ?? resolveStepBehavior(buildStepOverrides(s), chainSkills), s.task, originalTask);
-		const inheritedRelativeParallelOutput = parallelOutputNamespace && s.output === undefined && typeof behavior.output === "string" && !path.isAbsolute(behavior.output);
-		if (inheritedRelativeParallelOutput && typeof behavior.output === "string" && parallelOutputNamespace.taskIndex !== undefined) {
+		let behavior = suppressProgressForReadOnlyTask(
+			resolvedBehavior ?? resolveStepBehavior(buildStepOverrides(s), chainSkills),
+			s.task,
+			originalTask,
+		);
+		const inheritedRelativeParallelOutput =
+			parallelOutputNamespace &&
+			s.output === undefined &&
+			typeof behavior.output === "string" &&
+			!path.isAbsolute(behavior.output);
+		if (
+			inheritedRelativeParallelOutput &&
+			typeof behavior.output === "string" &&
+			parallelOutputNamespace.taskIndex !== undefined
+		) {
 			behavior = {
 				...behavior,
-				output: path.join(`parallel-${parallelOutputNamespace.stepIndex}`, String(parallelOutputNamespace.taskIndex), behavior.output),
+				output: path.join(
+					`parallel-${parallelOutputNamespace.stepIndex}`,
+					String(parallelOutputNamespace.taskIndex),
+					behavior.output,
+				),
 			};
 		}
-		const namespaceOutputPath = Boolean(inheritedRelativeParallelOutput && parallelOutputNamespace.taskIndex === undefined);
+		const namespaceOutputPath = Boolean(
+			inheritedRelativeParallelOutput && parallelOutputNamespace.taskIndex === undefined,
+		);
 		const skillNames = behavior.skills === false ? [] : behavior.skills;
 		const { resolved: resolvedSkills, missing: missingSkills } = resolveSkillsWithFallback(
 			skillNames,
@@ -585,30 +678,45 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			undefined,
 			stepCwd,
 		);
-		if (missingSkills.includes("pi-subagents")) throw new UnavailableSubagentSkillError(UNAVAILABLE_SUBAGENT_SKILL_ERROR);
+		if (missingSkills.includes("pi-subagents"))
+			throw new UnavailableSubagentSkillError(UNAVAILABLE_SUBAGENT_SKILL_ERROR);
 
 		let systemPrompt = "";
 		if (resolvedSkills.length > 0) {
 			const injection = buildSkillInjection(resolvedSkills);
 			systemPrompt = systemPrompt ? `${systemPrompt}\n\n${injection}` : injection;
 		}
-		const readInstructions = buildChainInstructions({ ...behavior, output: false, progress: false }, instructionCwd, false);
+		const readInstructions = buildChainInstructions(
+			{ ...behavior, output: false, progress: false },
+			instructionCwd,
+			false,
+		);
 		const isFirstProgressAgent = behavior.progress && !progressPrecreated && !progressInstructionCreated;
 		if (behavior.progress) progressInstructionCreated = true;
-		const progressInstructions = buildChainInstructions({ ...behavior, output: false, reads: false }, progressDir, isFirstProgressAgent);
+		const progressInstructions = buildChainInstructions(
+			{ ...behavior, output: false, reads: false },
+			progressDir,
+			isFirstProgressAgent,
+		);
 		const outputPath = resolveSingleOutputPath(behavior.output, ctx.cwd, instructionCwd, outputBaseDir);
-		if (!namespaceOutputPath) systemPrompt = injectOutputPathSystemPrompt(systemPrompt, outputPath, {
-			tools: spec.effectivePermissions === "read-only" ? ["read", "grep", "find", "ls", "bash"] : undefined,
-		});
-		const validationError = validateFileOnlyOutputMode(behavior.outputMode, outputPath, `Async step (${spec.description})`) ?? outputTargetError(outputPath, ctx.cwd) ?? readOnlyOutputError(outputPath, outputBaseDir, ctx.parentSessionId ?? ctx.currentSessionId);
+		if (!namespaceOutputPath)
+			systemPrompt = injectOutputPathSystemPrompt(systemPrompt, outputPath, {
+				tools: spec.effectivePermissions === "read-only" ? ["read", "grep", "find", "ls", "bash"] : undefined,
+			});
+		const validationError =
+			validateFileOnlyOutputMode(behavior.outputMode, outputPath, `Async step (${spec.description})`) ??
+			outputTargetError(outputPath, ctx.cwd) ??
+			readOnlyOutputError(outputPath, outputBaseDir, ctx.parentSessionId ?? ctx.currentSessionId);
 		if (validationError) throw new AsyncStartValidationError(validationError);
 		let taskTemplate = s.task ?? "{previous}";
 		taskTemplate = taskTemplate.replace(/\{task\}/g, originalTask ?? "");
 		taskTemplate = taskTemplate.replace(/\{chain_dir\}/g, runnerCwd);
 		const taskText = `${readInstructions.prefix}${taskTemplate}${progressInstructions.suffix}`;
-		const task = namespaceOutputPath ? taskText : injectSingleOutputInstruction(taskText, outputPath, {
-			tools: spec.effectivePermissions === "read-only" ? ["read", "grep", "find", "ls", "bash"] : undefined,
-		});
+		const task = namespaceOutputPath
+			? taskText
+			: injectSingleOutputInstruction(taskText, outputPath, {
+					tools: spec.effectivePermissions === "read-only" ? ["read", "grep", "find", "ls", "bash"] : undefined,
+				});
 
 		const primaryModel = resolveExecutableChildModel({
 			modelSelection: spec.modelSelection,
@@ -639,9 +747,9 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			model,
 			thinking: resolveEffectiveThinking(model, effectiveThinking),
 			...(spec.modelSelection ? { modelSelection: spec.modelSelection } : {}),
-			modelCandidates: buildModelCandidates(primaryModel, undefined, availableModels, ctx.currentModelProvider, { scope: ctx.modelScope }).map((candidate) =>
-				applyThinkingSuffix(candidate, effectiveThinking, thinkingOverride !== undefined),
-			),
+			modelCandidates: buildModelCandidates(primaryModel, undefined, availableModels, ctx.currentModelProvider, {
+				scope: ctx.modelScope,
+			}).map((candidate) => applyThinkingSuffix(candidate, effectiveThinking, thinkingOverride !== undefined)),
 			systemPrompt,
 			systemPromptMode: "append",
 			inheritProjectContext: true,
@@ -665,7 +773,14 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 			acceptanceInput: s.acceptance,
 			acceptanceRole: spec.effectivePermissions === "read-only" ? "read-only" : "writer",
 			...(s.outputSchema ? { structuredOutputSchema: s.outputSchema } : {}),
-			...(s.outputSchema ? { structuredOutput: createStructuredOutputRuntime(s.outputSchema, path.join(asyncDir, "structured-output")) } : {}),
+			...(s.outputSchema
+				? {
+						structuredOutput: createStructuredOutputRuntime(
+							s.outputSchema,
+							path.join(asyncDir, "structured-output"),
+						),
+					}
+				: {}),
 			...(resolvedToolBudget.budget ? { toolBudget: resolvedToolBudget.budget } : {}),
 		};
 	};
@@ -687,7 +802,11 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 		const builtSteps = chain.map((s, stepIndex): BuiltRunnerStep => {
 			if (isParallelStep(s)) {
 				const parallelBehaviors = s.parallel.map((task) => {
-					return suppressProgressForReadOnlyTask(resolveStepBehavior(buildStepOverrides(task), chainSkills), task.task, originalTask);
+					return suppressProgressForReadOnlyTask(
+						resolveStepBehavior(buildStepOverrides(task), chainSkills),
+						task.task,
+						originalTask,
+					);
 				});
 				const progressPrecreated = parallelBehaviors.some((behavior) => behavior.progress);
 				if (progressPrecreated) {
@@ -699,13 +818,26 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 						let behaviorCwd: string | undefined;
 						if (s.worktree) {
 							try {
-								behaviorCwd = resolveExpectedWorktreeAgentCwd(runnerCwd, `${id}-s${stepIndex}`, taskIndex, worktreeBaseDir);
+								behaviorCwd = resolveExpectedWorktreeAgentCwd(
+									runnerCwd,
+									`${id}-s${stepIndex}`,
+									taskIndex,
+									worktreeBaseDir,
+								);
 							} catch {
 								behaviorCwd = undefined;
 							}
 						}
 						const staticStep = nextFlatStep();
-						return buildSeqStep(t, staticStep.sessionFile, behaviorCwd, progressPrecreated, parallelBehaviors[taskIndex], staticStep.index, { stepIndex, taskIndex });
+						return buildSeqStep(
+							t,
+							staticStep.sessionFile,
+							behaviorCwd,
+							progressPrecreated,
+							parallelBehaviors[taskIndex],
+							staticStep.index,
+							{ stepIndex, taskIndex },
+						);
 					}),
 					concurrency: s.concurrency,
 					failFast: s.failFast,
@@ -713,7 +845,11 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 				};
 			}
 			if (isDynamicParallelStep(s)) {
-				const behavior = suppressProgressForReadOnlyTask(resolveStepBehavior(buildStepOverrides(s.parallel), chainSkills), s.parallel.task, originalTask);
+				const behavior = suppressProgressForReadOnlyTask(
+					resolveStepBehavior(buildStepOverrides(s.parallel), chainSkills),
+					s.parallel.task,
+					originalTask,
+				);
 				const progressPrecreated = behavior.progress;
 				if (progressPrecreated) {
 					writeInitialProgressFile(progressDir);
@@ -721,7 +857,15 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 				}
 				const maxItems = s.expand.maxItems ?? params.dynamicFanoutMaxItems ?? 0;
 				const dynamicFlatSteps = Array.from({ length: maxItems }, () => nextFlatStep());
-				const parallel = buildSeqStep(s.parallel as MaterializedSequentialStep, undefined, undefined, progressPrecreated, behavior, undefined, { stepIndex });
+				const parallel = buildSeqStep(
+					s.parallel as MaterializedSequentialStep,
+					undefined,
+					undefined,
+					progressPrecreated,
+					behavior,
+					undefined,
+					{ stepIndex },
+				);
 				return {
 					expand: s.expand,
 					parallel,
@@ -746,23 +890,33 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 				};
 			}
 			const staticStep = nextFlatStep();
-			return buildSeqStep(s as MaterializedSequentialStep, staticStep.sessionFile, undefined, false, undefined, staticStep.index);
+			return buildSeqStep(
+				s as MaterializedSequentialStep,
+				staticStep.sessionFile,
+				undefined,
+				false,
+				undefined,
+				staticStep.index,
+			);
 		});
 		const steps = params.attachRoot
-			? [{
-					agent: params.attachRoot.agent,
-					task: "",
-					label: params.attachRoot.label ?? `Attached root ${params.attachRoot.runId}`,
-					outputName: params.attachRoot.outputName,
-					importAsyncRoot: {
-						runId: params.attachRoot.runId,
-						asyncDir: params.attachRoot.asyncDir,
-						resultPath: params.attachRoot.resultPath,
-						index: params.attachRoot.index,
+			? [
+					{
+						agent: params.attachRoot.agent,
+						task: "",
+						label: params.attachRoot.label ?? `Attached root ${params.attachRoot.runId}`,
+						outputName: params.attachRoot.outputName,
+						importAsyncRoot: {
+							runId: params.attachRoot.runId,
+							asyncDir: params.attachRoot.asyncDir,
+							resultPath: params.attachRoot.resultPath,
+							index: params.attachRoot.index,
+						},
+						inheritProjectContext: false,
+						inheritSkills: false,
 					},
-					inheritProjectContext: false,
-					inheritSkills: false,
-				}, ...builtSteps]
+					...builtSteps,
+				]
 			: builtSteps;
 		for (const step of steps) {
 			if (!("parallel" in step) || !Array.isArray(step.parallel)) continue;
@@ -772,14 +926,23 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 				if (!task.outputPath) continue;
 				const previous = seen.get(task.outputPath);
 				if (previous) {
-					throw new AsyncStartValidationError(`Parallel tasks ${previous.index + 1} (${previous.agent}) and ${index + 1} (${task.agent}) resolve output to the same path: ${task.outputPath}. Use distinct output paths.`);
+					throw new AsyncStartValidationError(
+						`Parallel tasks ${previous.index + 1} (${previous.agent}) and ${index + 1} (${task.agent}) resolve output to the same path: ${task.outputPath}. Use distinct output paths.`,
+					);
 				}
 				seen.set(task.outputPath, { index, agent: task.agent });
 			}
 		}
-		return { steps, runnerCwd, workflowGraph, eventChain: graphChain, ...(originalTask !== undefined ? { originalTask } : {}) };
+		return {
+			steps,
+			runnerCwd,
+			workflowGraph,
+			eventChain: graphChain,
+			...(originalTask !== undefined ? { originalTask } : {}),
+		};
 	} catch (error) {
-		if (error instanceof UnavailableSubagentSkillError || error instanceof AsyncStartValidationError) return { error: error.message };
+		if (error instanceof UnavailableSubagentSkillError || error instanceof AsyncStartValidationError)
+			return { error: error.message };
 		throw error;
 	}
 }
@@ -787,10 +950,7 @@ export function buildAsyncRunnerSteps(id: string, params: AsyncRunnerStepBuildPa
 /**
  * Execute a chain asynchronously
  */
-export function executeAsyncChain(
-	id: string,
-	params: AsyncChainParams,
-): AsyncExecutionResult {
+export function executeAsyncChain(id: string, params: AsyncChainParams): AsyncExecutionResult {
 	const {
 		chain,
 		ctx,
@@ -838,7 +998,13 @@ export function executeAsyncChain(
 		chainSkills: params.chainSkills,
 		sessionFilesByFlatIndex,
 		thinkingOverridesByFlatIndex,
-		progressDir: params.progressDir ?? (artifactsDir ? path.join(artifactsDir, "progress", id) : resultMode === "parallel" ? path.join(asyncDir, "progress") : undefined),
+		progressDir:
+			params.progressDir ??
+			(artifactsDir
+				? path.join(artifactsDir, "progress", id)
+				: resultMode === "parallel"
+					? path.join(asyncDir, "progress")
+					: undefined),
 		outputBaseDir: artifactsDir ? path.join(artifactsDir, "outputs", id) : undefined,
 		dynamicFanoutMaxItems: params.dynamicFanoutMaxItems,
 		maxSubagentDepth,
@@ -860,20 +1026,22 @@ export function executeAsyncChain(
 	const deadlineAt = params.timeoutMs !== undefined ? Date.now() + params.timeoutMs : undefined;
 	const initialTurnBudget = params.turnBudget ? initialTurnBudgetState(params.turnBudget) : undefined;
 	let childTargetIndex = 0;
-	const childIntercomTargets = childIntercomTarget ? steps.flatMap((step) => {
-		if (!("parallel" in step) && step.importAsyncRoot) {
-			childTargetIndex++;
-			return [undefined];
-		}
-		if ("parallel" in step) {
-			if (!Array.isArray(step.parallel)) {
-				childTargetIndex++;
-				return [undefined];
-			}
-			return step.parallel.map((task) => childIntercomTarget(task.childId ?? task.agent, childTargetIndex++));
-		}
-		return [childIntercomTarget(step.childId ?? step.agent, childTargetIndex++)];
-	}) : undefined;
+	const childIntercomTargets = childIntercomTarget
+		? steps.flatMap((step) => {
+				if (!("parallel" in step) && step.importAsyncRoot) {
+					childTargetIndex++;
+					return [undefined];
+				}
+				if ("parallel" in step) {
+					if (!Array.isArray(step.parallel)) {
+						childTargetIndex++;
+						return [undefined];
+					}
+					return step.parallel.map((task) => childIntercomTarget(task.childId ?? task.agent, childTargetIndex++));
+				}
+				return [childIntercomTarget(step.childId ?? step.agent, childTargetIndex++)];
+			})
+		: undefined;
 
 	let spawnResult: { pid?: number; error?: string } = {};
 	try {
@@ -881,7 +1049,9 @@ export function executeAsyncChain(
 			{
 				id,
 				steps,
-				resultPath: inheritedNestedRoute ? nestedResultsPath(inheritedNestedRoute.rootRunId, id) : path.join(RESULTS_DIR, `${id}.json`),
+				resultPath: inheritedNestedRoute
+					? nestedResultsPath(inheritedNestedRoute.rootRunId, id)
+					: path.join(RESULTS_DIR, `${id}.json`),
 				sessionCwd: ctx.cwd,
 				cwd: runnerCwd,
 				placeholder: "{previous}",
@@ -909,12 +1079,15 @@ export function executeAsyncChain(
 				globalConcurrencyLimit: params.globalConcurrencyLimit,
 				workflowGraph,
 				nestedRoute: nestedRoute ?? inheritedNestedRoute,
-				nestedSelf: inheritedNestedRoute && nestedAddress ? {
-					parentRunId: nestedAddress.parentRunId,
-					parentStepIndex: nestedAddress.parentStepIndex,
-					depth: nestedAddress.depth,
-					path: nestedAddress.path,
-				} : undefined,
+				nestedSelf:
+					inheritedNestedRoute && nestedAddress
+						? {
+								parentRunId: nestedAddress.parentRunId,
+								parentStepIndex: nestedAddress.parentStepIndex,
+								depth: nestedAddress.depth,
+								path: nestedAddress.path,
+							}
+						: undefined,
 			},
 			id,
 			runnerCwd,
@@ -934,7 +1107,7 @@ export function executeAsyncChain(
 			? eventFirstStep.parallel.map(childDescription)
 			: isDynamicParallelStep(eventFirstStep)
 				? [childDescription(eventFirstStep.parallel)]
-			: [childDescription(eventFirstStep as SequentialStep)];
+				: [childDescription(eventFirstStep as SequentialStep)];
 		const firstTask = isParallelStep(eventFirstStep)
 			? eventFirstStep.parallel[0]?.task
 			: isDynamicParallelStep(eventFirstStep)
@@ -1006,7 +1179,11 @@ export function executeAsyncChain(
 			task: firstTask?.slice(0, 50),
 			goal: workflowGoal?.slice(0, 120),
 			chain: eventChain.map((s) =>
-				isParallelStep(s) ? `[${s.parallel.map(childDescription).join("+")}]` : isDynamicParallelStep(s) ? `expand:${childDescription(s.parallel)}` : childDescription(s as SequentialStep),
+				isParallelStep(s)
+					? `[${s.parallel.map(childDescription).join("+")}]`
+					: isDynamicParallelStep(s)
+						? `expand:${childDescription(s.parallel)}`
+						: childDescription(s as SequentialStep),
 			),
 			chainStepCount: eventChain.length,
 			parallelGroups,
@@ -1021,13 +1198,27 @@ export function executeAsyncChain(
 
 	const chainDesc = chain
 		.map((s) =>
-			isParallelStep(s) ? `[${s.parallel.map(childDescription).join("+")}]` : isDynamicParallelStep(s) ? `expand:${childDescription(s.parallel)}` : childDescription(s as SequentialStep),
+			isParallelStep(s)
+				? `[${s.parallel.map(childDescription).join("+")}]`
+				: isDynamicParallelStep(s)
+					? `expand:${childDescription(s.parallel)}`
+					: childDescription(s as SequentialStep),
 		)
 		.join(" -> ");
 
 	return {
 		content: [{ type: "text", text: formatAsyncStartedMessage(`Async ${resultMode}: ${chainDesc} [${id}]`) }],
-		details: { mode: resultMode, runId: id, results: [], asyncId: id, asyncDir, workflowGraph, ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs, deadlineAt } : {}), ...(params.turnBudget ? { turnBudget: params.turnBudget } : {}), ...(params.toolBudget ? { toolBudget: params.toolBudget } : {}) },
+		details: {
+			mode: resultMode,
+			runId: id,
+			results: [],
+			asyncId: id,
+			asyncDir,
+			workflowGraph,
+			...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs, deadlineAt } : {}),
+			...(params.turnBudget ? { turnBudget: params.turnBudget } : {}),
+			...(params.toolBudget ? { toolBudget: params.toolBudget } : {}),
+		},
 	};
 }
 
@@ -1052,10 +1243,7 @@ export function resolveAsyncSingleAcceptance(input: {
 /**
  * Execute a single agent asynchronously
  */
-export function executeAsyncSingle(
-	id: string,
-	params: AsyncSingleParams,
-): AsyncExecutionResult {
+export function executeAsyncSingle(id: string, params: AsyncSingleParams): AsyncExecutionResult {
 	const {
 		spec,
 		ctx,
@@ -1077,7 +1265,7 @@ export function executeAsyncSingle(
 	const agent = spec.description;
 	const task = spec.task;
 	const runnerCwd = resolveChildCwd(ctx.cwd, cwd);
-	const skillNames = params.skills ?? (spec.skill === false ? [] : normalizeSkillInput(spec.skill) ?? []);
+	const skillNames = params.skills ?? (spec.skill === false ? [] : (normalizeSkillInput(spec.skill) ?? []));
 	const availableModels = params.availableModels;
 	const { resolved: resolvedSkills, missing: missingSkills } = resolveSkillsWithFallback(
 		skillNames,
@@ -1094,12 +1282,25 @@ export function executeAsyncSingle(
 	}
 	// Refuse before the run directory exists, so a refused launch leaves nothing behind.
 	const runOutputDir = artifactsDir ? path.join(artifactsDir, "outputs", id) : undefined;
-	const effectiveOutput = normalizeSingleOutputOverride(params.output ?? spec.output, typeof spec.output === "string" ? spec.output : undefined);
-	const outputPath = resolveSingleOutputPath(effectiveOutput, ctx.cwd, runnerCwd, params.outputBaseDir ?? runOutputDir);
-	const childToolShape = { tools: spec.effectivePermissions === "read-only" ? ["read", "grep", "find", "ls", "bash"] : undefined };
+	const effectiveOutput = normalizeSingleOutputOverride(
+		params.output ?? spec.output,
+		typeof spec.output === "string" ? spec.output : undefined,
+	);
+	const outputPath = resolveSingleOutputPath(
+		effectiveOutput,
+		ctx.cwd,
+		runnerCwd,
+		params.outputBaseDir ?? runOutputDir,
+	);
+	const childToolShape = {
+		tools: spec.effectivePermissions === "read-only" ? ["read", "grep", "find", "ls", "bash"] : undefined,
+	};
 	systemPrompt = injectOutputPathSystemPrompt(systemPrompt, outputPath, childToolShape);
 	const outputMode = params.outputMode ?? spec.outputMode ?? "inline";
-	const validationError = validateFileOnlyOutputMode(outputMode, outputPath, `Async single run (${agent})`) ?? outputTargetError(outputPath, ctx.cwd) ?? readOnlyOutputError(outputPath, runOutputDir, ctx.parentSessionId ?? ctx.currentSessionId);
+	const validationError =
+		validateFileOnlyOutputMode(outputMode, outputPath, `Async single run (${agent})`) ??
+		outputTargetError(outputPath, ctx.cwd) ??
+		readOnlyOutputError(outputPath, runOutputDir, ctx.parentSessionId ?? ctx.currentSessionId);
 	if (validationError) return formatAsyncStartError("single", validationError);
 	const inheritedNestedRoute = resolveInheritedNestedRouteFromEnv();
 	const nestedAddress = inheritedNestedRoute ? resolveNestedParentAddressFromEnv() : undefined;
@@ -1129,13 +1330,20 @@ export function executeAsyncSingle(
 	const effectiveThinking = params.thinkingOverride;
 	const model = applyThinkingSuffix(primaryModel, effectiveThinking, params.thinkingOverride !== undefined);
 	const toolBudgetInput = params.toolBudget ?? spec.toolBudget ?? params.configToolBudget;
-	const resolvedToolBudget = validateToolBudgetConfig(toolBudgetInput, params.toolBudget || spec.toolBudget ? "toolBudget" : "config.toolBudget");
+	const resolvedToolBudget = validateToolBudgetConfig(
+		toolBudgetInput,
+		params.toolBudget || spec.toolBudget ? "toolBudget" : "config.toolBudget",
+	);
 	if (resolvedToolBudget.error) return formatAsyncStartError("single", resolvedToolBudget.error);
-	const deadlineAt = params.absoluteDeadlineAt ?? (params.timeoutMs !== undefined ? Date.now() + params.timeoutMs : undefined);
-	const timeoutMs = params.absoluteDeadlineAt !== undefined && deadlineAt !== undefined
-		? deadlineAt - Date.now()
-		: params.timeoutMs;
-	if (timeoutMs !== undefined && timeoutMs <= 0) return formatAsyncStartError("single", "The source run's absolute deadline expired before recovery could launch.");
+	const deadlineAt =
+		params.absoluteDeadlineAt ?? (params.timeoutMs !== undefined ? Date.now() + params.timeoutMs : undefined);
+	const timeoutMs =
+		params.absoluteDeadlineAt !== undefined && deadlineAt !== undefined ? deadlineAt - Date.now() : params.timeoutMs;
+	if (timeoutMs !== undefined && timeoutMs <= 0)
+		return formatAsyncStartError(
+			"single",
+			"The source run's absolute deadline expired before recovery could launch.",
+		);
 	const initialTurnBudget = params.turnBudget ? initialTurnBudgetState(params.turnBudget) : undefined;
 	const resolvedSessionDir = params.sessionDir ?? (sessionRoot ? path.join(sessionRoot, `async-${id}`) : undefined);
 	const resolvedAcceptance = resolveAsyncSingleAcceptance({
@@ -1157,7 +1365,9 @@ export function executeAsyncSingle(
 		cwd: runnerCwd,
 		...(model ? { model } : {}),
 		...(spec.tier ? { tier: spec.tier } : {}),
-		...(effectiveThinking || spec.thinking ? { thinking: resolveEffectiveThinking(model, effectiveThinking ?? spec.thinking) } : {}),
+		...(effectiveThinking || spec.thinking
+			? { thinking: resolveEffectiveThinking(model, effectiveThinking ?? spec.thinking) }
+			: {}),
 		...(spec.modelSelection ? { modelSelection: spec.modelSelection } : {}),
 		...(resolvedSkills.length ? { skills: resolvedSkills.map((skill) => skill.name) } : {}),
 		...(outputPath ? { outputPath } : {}),
@@ -1176,7 +1386,10 @@ export function executeAsyncSingle(
 	try {
 		writePrivateAtomicJson(path.join(asyncDir, "recovery-descriptor.json"), recoveryDescriptor);
 	} catch (error) {
-		return formatAsyncStartError("single", `Failed to persist async recovery descriptor for '${id}': ${error instanceof Error ? error.message : String(error)}`);
+		return formatAsyncStartError(
+			"single",
+			`Failed to persist async recovery descriptor for '${id}': ${error instanceof Error ? error.message : String(error)}`,
+		);
 	}
 	let spawnResult: { pid?: number; error?: string } = {};
 	try {
@@ -1198,7 +1411,13 @@ export function executeAsyncSingle(
 						model,
 						thinking: resolveEffectiveThinking(model, effectiveThinking),
 						...(spec.modelSelection ? { modelSelection: spec.modelSelection } : {}),
-						modelCandidates: buildModelCandidates(primaryModel, undefined, availableModels, ctx.currentModelProvider, { scope: ctx.modelScope }).map((candidate) =>
+						modelCandidates: buildModelCandidates(
+							primaryModel,
+							undefined,
+							availableModels,
+							ctx.currentModelProvider,
+							{ scope: ctx.modelScope },
+						).map((candidate) =>
 							applyThinkingSuffix(candidate, effectiveThinking, params.thinkingOverride !== undefined),
 						),
 						systemPrompt,
@@ -1215,7 +1434,9 @@ export function executeAsyncSingle(
 						...(resolvedToolBudget.budget ? { toolBudget: resolvedToolBudget.budget } : {}),
 					},
 				],
-				resultPath: inheritedNestedRoute ? nestedResultsPath(inheritedNestedRoute.rootRunId, id) : path.join(RESULTS_DIR, `${id}.json`),
+				resultPath: inheritedNestedRoute
+					? nestedResultsPath(inheritedNestedRoute.rootRunId, id)
+					: path.join(RESULTS_DIR, `${id}.json`),
 				sessionCwd: ctx.cwd,
 				cwd: runnerCwd,
 				placeholder: "{previous}",
@@ -1241,12 +1462,15 @@ export function executeAsyncSingle(
 				resultMode: "single",
 				...(params.revivalLease ? { revivalLease: params.revivalLease } : {}),
 				nestedRoute: nestedRoute ?? inheritedNestedRoute,
-				nestedSelf: inheritedNestedRoute && nestedAddress ? {
-					parentRunId: nestedAddress.parentRunId,
-					parentStepIndex: nestedAddress.parentStepIndex,
-					depth: nestedAddress.depth,
-					path: nestedAddress.path,
-				} : undefined,
+				nestedSelf:
+					inheritedNestedRoute && nestedAddress
+						? {
+								parentRunId: nestedAddress.parentRunId,
+								parentStepIndex: nestedAddress.parentStepIndex,
+								depth: nestedAddress.depth,
+								path: nestedAddress.path,
+							}
+						: undefined,
 			},
 			id,
 			runnerCwd,
@@ -1315,6 +1539,15 @@ export function executeAsyncSingle(
 
 	return {
 		content: [{ type: "text", text: formatAsyncStartedMessage(`Async: ${agent} [${id}]`) }],
-		details: { mode: "single", runId: id, results: [], asyncId: id, asyncDir, ...(timeoutMs !== undefined ? { timeoutMs, deadlineAt } : {}), ...(params.turnBudget ? { turnBudget: params.turnBudget } : {}), ...(params.toolBudget ? { toolBudget: params.toolBudget } : {}) },
+		details: {
+			mode: "single",
+			runId: id,
+			results: [],
+			asyncId: id,
+			asyncDir,
+			...(timeoutMs !== undefined ? { timeoutMs, deadlineAt } : {}),
+			...(params.turnBudget ? { turnBudget: params.turnBudget } : {}),
+			...(params.toolBudget ? { toolBudget: params.toolBudget } : {}),
+		},
 	};
 }

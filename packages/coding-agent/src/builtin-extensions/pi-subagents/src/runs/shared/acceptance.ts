@@ -1,6 +1,4 @@
-import { spawn } from "node:child_process";
-import { spawnSync } from "node:child_process";
-import * as fs from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
 import * as path from "node:path";
 import type {
 	AcceptanceConfig,
@@ -9,10 +7,10 @@ import type {
 	AcceptanceLedger,
 	AcceptanceLevel,
 	AcceptanceReport,
+	AcceptanceReviewResult,
 	AcceptanceRole,
 	AcceptanceRuntimeCheck,
 	AcceptanceRuntimeCheckStatus,
-	AcceptanceReviewResult,
 	AcceptanceVerifyCommand,
 	AcceptanceVerifyResult,
 	ResolvedAcceptanceConfig,
@@ -47,8 +45,15 @@ const PERSISTED_ACCEPTANCE_KEYS = new Set([...ACCEPTANCE_CONFIG_KEYS, "explicit"
 const ACCEPTANCE_GATE_KEYS = new Set(["id", "must", "evidence", "severity"]);
 const ACCEPTANCE_VERIFY_KEYS = new Set(["id", "command", "timeoutMs", "cwd", "env", "allowFailure"]);
 const ACCEPTANCE_REVIEW_KEYS = new Set(["agent", "focus", "required"]);
-const EXPLICIT_REVIEWED_UNAVAILABLE = "cannot be requested explicitly because this run cannot supply an independent reviewer result; use checked/verified and orchestrate the reviewer separately, or omit acceptance for read-only review tasks.";
-const RESOLVED_LEVELS = new Set<Exclude<AcceptanceLevel, "auto">>(["none", "attested", "checked", "verified", "reviewed"]);
+const EXPLICIT_REVIEWED_UNAVAILABLE =
+	"cannot be requested explicitly because this run cannot supply an independent reviewer result; use checked/verified and orchestrate the reviewer separately, or omit acceptance for read-only review tasks.";
+const RESOLVED_LEVELS = new Set<Exclude<AcceptanceLevel, "auto">>([
+	"none",
+	"attested",
+	"checked",
+	"verified",
+	"reviewed",
+]);
 
 function normalizeLevel(level: AcceptanceLevel | undefined): Exclude<AcceptanceLevel, "auto"> | "auto" {
 	return level ?? "auto";
@@ -68,7 +73,14 @@ function requiredEvidenceForLevel(level: Exclude<AcceptanceLevel, "auto">): Acce
 			return ["changed-files", "tests-added", "commands-run", "residual-risks", "no-staged-files"];
 		case "verified":
 		case "reviewed":
-			return ["changed-files", "tests-added", "commands-run", "validation-output", "residual-risks", "no-staged-files"];
+			return [
+				"changed-files",
+				"tests-added",
+				"commands-run",
+				"validation-output",
+				"residual-risks",
+				"no-staged-files",
+			];
 	}
 }
 
@@ -81,25 +93,32 @@ function inferLevel(input: {
 	async?: boolean;
 	dynamic?: boolean;
 	dynamicGroup?: boolean;
-}): { level: Exclude<AcceptanceLevel, "auto">; reasons: string[]; criteria: string[]; evidence: AcceptanceEvidenceKind[]; review?: { agent?: string; required?: boolean } } {
-	const permissions = input.permissions
-		?? (input.acceptanceRole === "read-only" ? "read-only" : "full");
+}): {
+	level: Exclude<AcceptanceLevel, "auto">;
+	reasons: string[];
+	criteria: string[];
+	evidence: AcceptanceEvidenceKind[];
+	review?: { agent?: string; required?: boolean };
+} {
+	const permissions = input.permissions ?? (input.acceptanceRole === "read-only" ? "read-only" : "full");
 	const task = input.task?.toLowerCase() ?? "";
 	const reasons: string[] = [];
 	const intent = classifyTaskMutationIntent(permissions, input.task ?? "");
 	const readOnlyPermission = permissions === "read-only";
-	const readOnlyTask = readOnlyPermission
-		|| intent.kind === "read-only"
-		|| (intent.kind === "unknown" && /\b(?:read[- ]only|review[- ]only|no edits|without edits|inspect|summari[sz]e)\b/.test(task));
+	const readOnlyTask =
+		readOnlyPermission ||
+		intent.kind === "read-only" ||
+		(intent.kind === "unknown" &&
+			/\b(?:read[- ]only|review[- ]only|no edits|without edits|inspect|summari[sz]e)\b/.test(task));
 	const taskMayWrite = !readOnlyPermission && (taskMayMutate(input.task ?? "") || intent.kind === "implementation");
 	const writeTask = taskMayWrite && !readOnlyTask;
 	const inferredReadOnly = readOnlyPermission || readOnlyTask;
-	const risky = !inferredReadOnly && (
-		Boolean(input.async && writeTask)
-		|| Boolean(input.dynamic)
-		|| Boolean(input.dynamicGroup)
-		|| /\b(?:release|migration|migrate|security|data[- ]loss|destructive|post-review|fix pass)\b/.test(task)
-	);
+	const risky =
+		!inferredReadOnly &&
+		(Boolean(input.async && writeTask) ||
+			Boolean(input.dynamic) ||
+			Boolean(input.dynamicGroup) ||
+			/\b(?:release|migration|migrate|security|data[- ]loss|destructive|post-review|fix pass)\b/.test(task));
 
 	if (inferredReadOnly) {
 		reasons.push(readOnlyPermission ? "read-only child permission" : "read-only task wording");
@@ -116,7 +135,10 @@ function inferLevel(input: {
 		return {
 			level: "reviewed",
 			reasons,
-			criteria: ["Implement the requested change without widening scope", "Return evidence sufficient for an independent acceptance review"],
+			criteria: [
+				"Implement the requested change without widening scope",
+				"Return evidence sufficient for an independent acceptance review",
+			],
 			evidence: requiredEvidenceForLevel("reviewed"),
 		};
 	}
@@ -163,7 +185,8 @@ function validateAcceptanceValue(input: unknown, pathLabel: string, mode: Accept
 		if (input === false) return errors;
 		if (typeof input === "string") {
 			if (!VALID_LEVELS.has(input as AcceptanceLevel)) errors.push(`${pathLabel} has invalid level '${input}'.`);
-			else if (input === "none") errors.push(`${pathLabel} level "none" requires a reason; use { level: "none", reason: "..." }.`);
+			else if (input === "none")
+				errors.push(`${pathLabel} level "none" requires a reason; use { level: "none", reason: "..." }.`);
 			else if (input === "reviewed") errors.push(`${pathLabel} ${EXPLICIT_REVIEWED_UNAVAILABLE}`);
 			return errors;
 		}
@@ -181,13 +204,17 @@ function validateAcceptanceValue(input: unknown, pathLabel: string, mode: Accept
 		if (typeof value.level !== "string" || !RESOLVED_LEVELS.has(value.level as Exclude<AcceptanceLevel, "auto">)) {
 			errors.push(`${pathLabel}.level must be one of none, attested, checked, verified, reviewed.`);
 		}
-	} else if (value.level !== undefined && (typeof value.level !== "string" || !VALID_LEVELS.has(value.level as AcceptanceLevel))) {
+	} else if (
+		value.level !== undefined &&
+		(typeof value.level !== "string" || !VALID_LEVELS.has(value.level as AcceptanceLevel))
+	) {
 		errors.push(`${pathLabel}.level must be one of auto, none, attested, checked, verified, reviewed.`);
 	}
 	if (value.level === "none" && (typeof value.reason !== "string" || !value.reason.trim())) {
 		errors.push(`${pathLabel}.reason is required when level is none.`);
 	}
-	if (mode === "launch" && value.level === "reviewed") errors.push(`${pathLabel}.level ${EXPLICIT_REVIEWED_UNAVAILABLE}`);
+	if (mode === "launch" && value.level === "reviewed")
+		errors.push(`${pathLabel}.level ${EXPLICIT_REVIEWED_UNAVAILABLE}`);
 	if (mode === "persisted") {
 		if (value.explicit !== undefined && typeof value.explicit !== "boolean") {
 			errors.push(`${pathLabel}.explicit must be a boolean.`);
@@ -198,8 +225,10 @@ function validateAcceptanceValue(input: unknown, pathLabel: string, mode: Accept
 			}
 		}
 	}
-	if (value.reason !== undefined && typeof value.reason !== "string") errors.push(`${pathLabel}.reason must be a string.`);
-	if (value.criteria !== undefined && !Array.isArray(value.criteria)) errors.push(`${pathLabel}.criteria must be an array.`);
+	if (value.reason !== undefined && typeof value.reason !== "string")
+		errors.push(`${pathLabel}.reason must be a string.`);
+	if (value.criteria !== undefined && !Array.isArray(value.criteria))
+		errors.push(`${pathLabel}.criteria must be an array.`);
 	if (Array.isArray(value.criteria)) {
 		const criterionIds = new Set<string>();
 		for (const [index, criterion] of value.criteria.entries()) {
@@ -217,11 +246,13 @@ function validateAcceptanceValue(input: unknown, pathLabel: string, mode: Accept
 				errors.push(`${criterionPath}.id is required.`);
 			} else {
 				const normalizedId = normalizedToken(gate.id);
-				if (criterionIds.has(normalizedId)) errors.push(`${criterionPath}.id duplicates normalized criterion id '${normalizedId}'.`);
+				if (criterionIds.has(normalizedId))
+					errors.push(`${criterionPath}.id duplicates normalized criterion id '${normalizedId}'.`);
 				criterionIds.add(normalizedId);
 			}
 			if (typeof gate.must !== "string" || !gate.must.trim()) errors.push(`${criterionPath}.must is required.`);
-			if (gate.evidence !== undefined && !Array.isArray(gate.evidence)) errors.push(`${criterionPath}.evidence must be an array.`);
+			if (gate.evidence !== undefined && !Array.isArray(gate.evidence))
+				errors.push(`${criterionPath}.evidence must be an array.`);
 			if (Array.isArray(gate.evidence)) {
 				for (const [evidenceIndex, item] of gate.evidence.entries()) {
 					if (typeof item !== "string" || !VALID_EVIDENCE.has(item as AcceptanceEvidenceKind)) {
@@ -255,17 +286,23 @@ function validateAcceptanceValue(input: unknown, pathLabel: string, mode: Accept
 				if (!ACCEPTANCE_VERIFY_KEYS.has(key)) errors.push(`${pathLabel}.verify[${index}].${key} is not supported.`);
 			}
 			if (typeof cmd.id !== "string" || !cmd.id.trim()) errors.push(`${pathLabel}.verify[${index}].id is required.`);
-			if (typeof cmd.command !== "string" || !cmd.command.trim()) errors.push(`${pathLabel}.verify[${index}].command is required.`);
-			if (cmd.timeoutMs !== undefined && (typeof cmd.timeoutMs !== "number" || !Number.isInteger(cmd.timeoutMs) || cmd.timeoutMs < 1)) {
+			if (typeof cmd.command !== "string" || !cmd.command.trim())
+				errors.push(`${pathLabel}.verify[${index}].command is required.`);
+			if (
+				cmd.timeoutMs !== undefined &&
+				(typeof cmd.timeoutMs !== "number" || !Number.isInteger(cmd.timeoutMs) || cmd.timeoutMs < 1)
+			) {
 				errors.push(`${pathLabel}.verify[${index}].timeoutMs must be an integer >= 1.`);
 			}
-			if (cmd.cwd !== undefined && typeof cmd.cwd !== "string") errors.push(`${pathLabel}.verify[${index}].cwd must be a string.`);
+			if (cmd.cwd !== undefined && typeof cmd.cwd !== "string")
+				errors.push(`${pathLabel}.verify[${index}].cwd must be a string.`);
 			if (cmd.env !== undefined) {
 				if (!cmd.env || typeof cmd.env !== "object" || Array.isArray(cmd.env)) {
 					errors.push(`${pathLabel}.verify[${index}].env must be an object.`);
 				} else {
 					for (const [envKey, envValue] of Object.entries(cmd.env as Record<string, unknown>)) {
-						if (typeof envValue !== "string") errors.push(`${pathLabel}.verify[${index}].env.${envKey} must be a string.`);
+						if (typeof envValue !== "string")
+							errors.push(`${pathLabel}.verify[${index}].env.${envKey} must be a string.`);
 					}
 				}
 			}
@@ -282,12 +319,16 @@ function validateAcceptanceValue(input: unknown, pathLabel: string, mode: Accept
 			for (const key of Object.keys(review)) {
 				if (!ACCEPTANCE_REVIEW_KEYS.has(key)) errors.push(`${pathLabel}.review.${key} is not supported.`);
 			}
-			if (review.agent !== undefined && typeof review.agent !== "string") errors.push(`${pathLabel}.review.agent must be a string.`);
-			if (review.focus !== undefined && typeof review.focus !== "string") errors.push(`${pathLabel}.review.focus must be a string.`);
-			if (review.required !== undefined && typeof review.required !== "boolean") errors.push(`${pathLabel}.review.required must be a boolean.`);
+			if (review.agent !== undefined && typeof review.agent !== "string")
+				errors.push(`${pathLabel}.review.agent must be a string.`);
+			if (review.focus !== undefined && typeof review.focus !== "string")
+				errors.push(`${pathLabel}.review.focus must be a string.`);
+			if (review.required !== undefined && typeof review.required !== "boolean")
+				errors.push(`${pathLabel}.review.required must be a boolean.`);
 		}
 	}
-	if (value.stopRules !== undefined && !Array.isArray(value.stopRules)) errors.push(`${pathLabel}.stopRules must be an array.`);
+	if (value.stopRules !== undefined && !Array.isArray(value.stopRules))
+		errors.push(`${pathLabel}.stopRules must be an array.`);
 	if (Array.isArray(value.stopRules)) {
 		for (const [index, item] of value.stopRules.entries()) {
 			if (typeof item !== "string") errors.push(`${pathLabel}.stopRules[${index}] must be a string.`);
@@ -309,7 +350,11 @@ export function restorePersistedAcceptance(input: unknown, pathLabel = "acceptan
 	if (errors.length > 0) throw new Error(errors.join(" "));
 	const value = input as Record<string, unknown>;
 	const evidence = Array.isArray(value.evidence)
-		? unique((value.evidence as string[]).filter((item): item is AcceptanceEvidenceKind => VALID_EVIDENCE.has(item as AcceptanceEvidenceKind)))
+		? unique(
+				(value.evidence as string[]).filter((item): item is AcceptanceEvidenceKind =>
+					VALID_EVIDENCE.has(item as AcceptanceEvidenceKind),
+				),
+			)
 		: [];
 	return {
 		level: value.level as Exclude<AcceptanceLevel, "auto">,
@@ -318,11 +363,21 @@ export function restorePersistedAcceptance(input: unknown, pathLabel = "acceptan
 			? (value.inferredReason as unknown[]).filter((item): item is string => typeof item === "string")
 			: [],
 		criteria: normalizeCriteria(
-			value.criteria as Array<string | { id?: string; must?: string; evidence?: AcceptanceEvidenceKind[]; severity?: "required" | "recommended" }> | undefined,
+			value.criteria as
+				| Array<
+						| string
+						| {
+								id?: string;
+								must?: string;
+								evidence?: AcceptanceEvidenceKind[];
+								severity?: "required" | "recommended";
+						  }
+				  >
+				| undefined,
 			evidence,
 		),
 		evidence,
-		verify: Array.isArray(value.verify) ? value.verify as AcceptanceVerifyCommand[] : [],
+		verify: Array.isArray(value.verify) ? (value.verify as AcceptanceVerifyCommand[]) : [],
 		review: value.review as ResolvedAcceptanceConfig["review"],
 		stopRules: Array.isArray(value.stopRules)
 			? (value.stopRules as unknown[]).filter((item): item is string => typeof item === "string")
@@ -347,7 +402,9 @@ export function validateExecutionAcceptance(input: {
 		errors.push(...validateAcceptanceInput(step.acceptance, `chain[${stepIndex}].acceptance`));
 		if (Array.isArray(step.parallel)) {
 			for (const [taskIndex, task] of step.parallel.entries()) {
-				errors.push(...validateAcceptanceInput(task.acceptance, `chain[${stepIndex}].parallel[${taskIndex}].acceptance`));
+				errors.push(
+					...validateAcceptanceInput(task.acceptance, `chain[${stepIndex}].parallel[${taskIndex}].acceptance`),
+				);
 			}
 		} else if (step.parallel) {
 			errors.push(...validateAcceptanceInput(step.parallel.acceptance, `chain[${stepIndex}].parallel.acceptance`));
@@ -356,18 +413,28 @@ export function validateExecutionAcceptance(input: {
 	return errors;
 }
 
-function normalizeCriteria(criteria: Array<string | { id?: string; must?: string; evidence?: AcceptanceEvidenceKind[]; severity?: "required" | "recommended" }> | undefined, evidence: AcceptanceEvidenceKind[]): ResolvedAcceptanceGate[] {
-	return (criteria ?? []).map((criterion, index): ResolvedAcceptanceGate => {
-		if (typeof criterion === "string") {
-			return { id: `criterion-${index + 1}`, must: criterion, evidence, severity: "required" };
-		}
-		return {
-			id: criterion.id?.trim() || `criterion-${index + 1}`,
-			must: criterion.must ?? "",
-			evidence: criterion.evidence?.filter((item) => VALID_EVIDENCE.has(item)) ?? evidence,
-			severity: criterion.severity ?? "required",
-		};
-	}).filter((criterion) => criterion.must.trim());
+function normalizeCriteria(
+	criteria:
+		| Array<
+				| string
+				| { id?: string; must?: string; evidence?: AcceptanceEvidenceKind[]; severity?: "required" | "recommended" }
+		  >
+		| undefined,
+	evidence: AcceptanceEvidenceKind[],
+): ResolvedAcceptanceGate[] {
+	return (criteria ?? [])
+		.map((criterion, index): ResolvedAcceptanceGate => {
+			if (typeof criterion === "string") {
+				return { id: `criterion-${index + 1}`, must: criterion, evidence, severity: "required" };
+			}
+			return {
+				id: criterion.id?.trim() || `criterion-${index + 1}`,
+				must: criterion.must ?? "",
+				evidence: criterion.evidence?.filter((item) => VALID_EVIDENCE.has(item)) ?? evidence,
+				severity: criterion.severity ?? "required",
+			};
+		})
+		.filter((criterion) => criterion.must.trim());
 }
 
 export function resolveEffectiveAcceptance(input: {
@@ -388,14 +455,28 @@ export function resolveEffectiveAcceptance(input: {
 		? "none"
 		: explicitLevel === "auto"
 			? inferred.level
-			: (LEVEL_RANK[explicitLevel] >= LEVEL_RANK[inferred.level] ? explicitLevel : inferred.level);
-	const evidence = unique([...(level === inferred.level ? inferred.evidence : requiredEvidenceForLevel(level)), ...(explicit.evidence ?? [])]);
+			: LEVEL_RANK[explicitLevel] >= LEVEL_RANK[inferred.level]
+				? explicitLevel
+				: inferred.level;
+	const evidence = unique([
+		...(level === inferred.level ? inferred.evidence : requiredEvidenceForLevel(level)),
+		...(explicit.evidence ?? []),
+	]);
 	const criteria = normalizeCriteria(
-		(explicit.criteria?.length ? explicit.criteria : inferred.criteria) as Array<string | { id?: string; must?: string; evidence?: AcceptanceEvidenceKind[]; severity?: "required" | "recommended" }>,
+		(explicit.criteria?.length ? explicit.criteria : inferred.criteria) as Array<
+			| string
+			| { id?: string; must?: string; evidence?: AcceptanceEvidenceKind[]; severity?: "required" | "recommended" }
+		>,
 		evidence,
 	);
 	let review = explicit.review !== undefined ? explicit.review : inferred.review;
-	if (level === "reviewed" && input.explicit !== undefined && explicitLevel !== "reviewed" && explicit.review === undefined && review) {
+	if (
+		level === "reviewed" &&
+		input.explicit !== undefined &&
+		explicitLevel !== "reviewed" &&
+		explicit.review === undefined &&
+		review
+	) {
 		review = { ...review, required: false };
 	}
 	const parentRequestedLevel = input.explicit === undefined || explicitLevel === "auto" ? undefined : explicitLevel;
@@ -421,7 +502,9 @@ export function formatAcceptancePrompt(acceptance: ResolvedAcceptanceConfig): st
 		"Completion is not accepted from prose alone. End with a structured acceptance report.",
 		"",
 		"Criteria:",
-		...(acceptance.criteria.length ? acceptance.criteria.map((criterion) => `- ${criterion.id}: ${criterion.must}`) : ["- Return the requested result."]),
+		...(acceptance.criteria.length
+			? acceptance.criteria.map((criterion) => `- ${criterion.id}: ${criterion.must}`)
+			: ["- Return the requested result."]),
 		"",
 		`Required evidence: ${acceptance.evidence.join(", ") || "none"}`,
 	];
@@ -430,7 +513,10 @@ export function formatAcceptancePrompt(acceptance: ResolvedAcceptanceConfig): st
 		for (const command of acceptance.verify) lines.push(`- ${command.id}: ${command.command}`);
 	}
 	if (acceptance.review) {
-		lines.push("", `Review gate: ${acceptance.review.required === false ? "optional" : "required"}${acceptance.review.agent ? ` by ${acceptance.review.agent}` : ""}.`);
+		lines.push(
+			"",
+			`Review gate: ${acceptance.review.required === false ? "optional" : "required"}${acceptance.review.agent ? ` by ${acceptance.review.agent}` : ""}.`,
+		);
 		if (acceptance.review.focus) lines.push(`Review focus: ${acceptance.review.focus}`);
 	}
 	if (acceptance.stopRules.length > 0) {
@@ -444,20 +530,24 @@ export function formatAcceptancePrompt(acceptance: ResolvedAcceptanceConfig): st
 		"`commandsRun[].result` must be exactly one of: passed, failed, not-run.",
 		"`manualNotes` and `notes` are optional strings; an empty string means no note and does not satisfy `manual-notes` evidence.",
 		"```acceptance-report",
-		JSON.stringify({
-			criteriaSatisfied: acceptance.criteria
-				.filter((criterion) => criterion.severity !== "recommended")
-				.map((criterion) => ({ id: criterion.id, status: "satisfied", evidence: "specific proof" })),
-			changedFiles: ["src/file.ts"],
-			testsAddedOrUpdated: ["test/file.test.ts"],
-			commandsRun: [{ command: "command", result: "passed", summary: "short result" }],
-			validationOutput: ["validation output or concise summary"],
-			residualRisks: ["none"],
-			noStagedFiles: true,
-			diffSummary: "short description of the diff",
-			reviewFindings: ["blocker: file.ts:12 - issue found, or no blockers"],
-			manualNotes: "anything else the parent should know",
-		}, null, 2),
+		JSON.stringify(
+			{
+				criteriaSatisfied: acceptance.criteria
+					.filter((criterion) => criterion.severity !== "recommended")
+					.map((criterion) => ({ id: criterion.id, status: "satisfied", evidence: "specific proof" })),
+				changedFiles: ["src/file.ts"],
+				testsAddedOrUpdated: ["test/file.test.ts"],
+				commandsRun: [{ command: "command", result: "passed", summary: "short result" }],
+				validationOutput: ["validation output or concise summary"],
+				residualRisks: ["none"],
+				noStagedFiles: true,
+				diffSummary: "short description of the diff",
+				reviewFindings: ["blocker: file.ts:12 - issue found, or no blockers"],
+				manualNotes: "anything else the parent should know",
+			},
+			null,
+			2,
+		),
 		"```",
 	);
 	return lines.join("\n");
@@ -472,10 +562,10 @@ function extractBalancedJson(text: string, start: number): string | undefined {
 		if (inString) {
 			if (escaped) escaped = false;
 			else if (char === "\\") escaped = true;
-			else if (char === "\"") inString = false;
+			else if (char === '"') inString = false;
 			continue;
 		}
-		if (char === "\"") {
+		if (char === '"') {
 			inString = true;
 			continue;
 		}
@@ -488,7 +578,12 @@ function extractBalancedJson(text: string, start: number): string | undefined {
 	return undefined;
 }
 
-const ACCEPTANCE_REPORT_WRAPPERS = new Set(["acceptance", "acceptance-report", "acceptance_report", "acceptanceReport"]);
+const ACCEPTANCE_REPORT_WRAPPERS = new Set([
+	"acceptance",
+	"acceptance-report",
+	"acceptance_report",
+	"acceptanceReport",
+]);
 
 const ACCEPTANCE_REPORT_FIELDS: Record<string, keyof AcceptanceReport> = {
 	criteriaSatisfied: "criteriaSatisfied",
@@ -518,13 +613,18 @@ const CRITERION_REPORT_FIELDS = new Set(["id", "status", "evidence"]);
 const COMMAND_REPORT_FIELDS = new Set(["command", "result", "summary"]);
 
 function normalizedToken(value: string): string {
-	return value.trim().toLowerCase().replace(/[\s_]+/g, "-").replace(/-+/g, "-");
+	return value
+		.trim()
+		.toLowerCase()
+		.replace(/[\s_]+/g, "-")
+		.replace(/-+/g, "-");
 }
 
 function normalizeCriterionStatus(value: unknown): unknown {
 	if (typeof value !== "string") return value;
 	const token = normalizedToken(value);
-	if (["satisfied", "met", "complete", "completed", "done", "pass", "passed", "success", "succeeded"].includes(token)) return "satisfied";
+	if (["satisfied", "met", "complete", "completed", "done", "pass", "passed", "success", "succeeded"].includes(token))
+		return "satisfied";
 	if (["not-satisfied", "not-met", "unmet", "incomplete", "fail", "failed"].includes(token)) return "not-satisfied";
 	if (["not-applicable", "n-a", "na", "skip", "skipped"].includes(token)) return "not-applicable";
 	return value;
@@ -547,11 +647,12 @@ function normalizeCriterionReport(value: unknown, pathLabel: string, errors: str
 			errors.push(`${pathLabel}.${key}: unsupported acceptance criterion field`);
 			continue;
 		}
-		normalized[key] = key === "id" && typeof fieldValue === "string"
-			? normalizedToken(fieldValue)
-			: key === "status"
-				? normalizeCriterionStatus(fieldValue)
-				: fieldValue;
+		normalized[key] =
+			key === "id" && typeof fieldValue === "string"
+				? normalizedToken(fieldValue)
+				: key === "status"
+					? normalizeCriterionStatus(fieldValue)
+					: fieldValue;
 	}
 	return normalized;
 }
@@ -569,7 +670,10 @@ function normalizeCommandReport(value: unknown, pathLabel: string, errors: strin
 	return normalized;
 }
 
-function normalizeAcceptanceReportValue(value: unknown, pathLabel = ""): { value: unknown; pathLabel: string; errors: string[] } {
+function normalizeAcceptanceReportValue(
+	value: unknown,
+	pathLabel = "",
+): { value: unknown; pathLabel: string; errors: string[] } {
 	const errors: string[] = [];
 	let reportValue = value;
 	let reportPath = pathLabel;
@@ -578,15 +682,20 @@ function normalizeAcceptanceReportValue(value: unknown, pathLabel = ""): { value
 		const wrapperKeys = Object.keys(record).filter((key) => ACCEPTANCE_REPORT_WRAPPERS.has(key));
 		if (wrapperKeys.length > 0) {
 			const wrapperKey = wrapperKeys[0]!;
-			if (wrapperKeys.length > 1) errors.push(`${pathLabel || "acceptance-report"}: multiple acceptance report wrappers are ambiguous`);
+			if (wrapperKeys.length > 1)
+				errors.push(`${pathLabel || "acceptance-report"}: multiple acceptance report wrappers are ambiguous`);
 			for (const key of Object.keys(record)) {
-				if (key !== wrapperKey) errors.push(`${pathFor(pathLabel, key)}: unsupported alongside acceptance report wrapper '${wrapperKey}'`);
+				if (key !== wrapperKey)
+					errors.push(
+						`${pathFor(pathLabel, key)}: unsupported alongside acceptance report wrapper '${wrapperKey}'`,
+					);
 			}
 			reportValue = record[wrapperKey];
 			reportPath = pathFor(pathLabel, wrapperKey);
 		}
 	}
-	if (!reportValue || typeof reportValue !== "object" || Array.isArray(reportValue)) return { value: reportValue, pathLabel: reportPath, errors };
+	if (!reportValue || typeof reportValue !== "object" || Array.isArray(reportValue))
+		return { value: reportValue, pathLabel: reportPath, errors };
 
 	const normalized: Record<string, unknown> = {};
 	for (const [key, fieldValue] of Object.entries(reportValue as Record<string, unknown>)) {
@@ -602,14 +711,22 @@ function normalizeAcceptanceReportValue(value: unknown, pathLabel = ""): { value
 		const fieldPath = pathFor(reportPath, canonical);
 		switch (canonical) {
 			case "criteriaSatisfied": {
-				const items = Array.isArray(fieldValue) ? fieldValue : fieldValue && typeof fieldValue === "object" ? [fieldValue] : fieldValue;
+				const items = Array.isArray(fieldValue)
+					? fieldValue
+					: fieldValue && typeof fieldValue === "object"
+						? [fieldValue]
+						: fieldValue;
 				normalized[canonical] = Array.isArray(items)
 					? items.map((item, index) => normalizeCriterionReport(item, `${fieldPath}[${index}]`, errors))
 					: items;
 				break;
 			}
 			case "commandsRun": {
-				const items = Array.isArray(fieldValue) ? fieldValue : fieldValue && typeof fieldValue === "object" ? [fieldValue] : fieldValue;
+				const items = Array.isArray(fieldValue)
+					? fieldValue
+					: fieldValue && typeof fieldValue === "object"
+						? [fieldValue]
+						: fieldValue;
 				normalized[canonical] = Array.isArray(items)
 					? items.map((item, index) => normalizeCommandReport(item, `${fieldPath}[${index}]`, errors))
 					: items;
@@ -637,17 +754,20 @@ function normalizeAcceptanceReportValue(value: unknown, pathLabel = ""): { value
 function hasGenericAcceptanceReportSignal(value: unknown): boolean {
 	if (!value || typeof value !== "object" || Array.isArray(value)) return false;
 	const record = value as Record<string, unknown>;
-	return "criteriaSatisfied" in record && [
-		"changedFiles",
-		"testsAddedOrUpdated",
-		"commandsRun",
-		"validationOutput",
-		"residualRisks",
-		"noStagedFiles",
-		"diffSummary",
-		"reviewFindings",
-		"manualNotes",
-	].some((key) => key in record);
+	return (
+		"criteriaSatisfied" in record &&
+		[
+			"changedFiles",
+			"testsAddedOrUpdated",
+			"commandsRun",
+			"validationOutput",
+			"residualRisks",
+			"noStagedFiles",
+			"diffSummary",
+			"reviewFindings",
+			"manualNotes",
+		].some((key) => key in record)
+	);
 }
 
 function parseReportJson(body: string): unknown {
@@ -677,11 +797,13 @@ function parseAcceptanceReportBody(body: string): { report?: AcceptanceReport; e
 function parseGenericJsonAcceptanceReportBody(body: string): { report?: AcceptanceReport; error?: string } {
 	const parsed = parseReportJson(body);
 	const normalized = normalizeAcceptanceReportValue(parsed);
-	const hasCriteriaMarker = normalized.value !== null
-		&& typeof normalized.value === "object"
-		&& !Array.isArray(normalized.value)
-		&& "criteriaSatisfied" in normalized.value;
-	if (!hasGenericAcceptanceReportSignal(normalized.value) && !(hasCriteriaMarker && normalized.errors.length > 0)) return {};
+	const hasCriteriaMarker =
+		normalized.value !== null &&
+		typeof normalized.value === "object" &&
+		!Array.isArray(normalized.value) &&
+		"criteriaSatisfied" in normalized.value;
+	if (!hasGenericAcceptanceReportSignal(normalized.value) && !(hasCriteriaMarker && normalized.errors.length > 0))
+		return {};
 	const validation = validateAcceptanceReport(parsed);
 	return validation.report
 		? { report: validation.report }
@@ -731,7 +853,9 @@ export function parseAcceptanceReport(output: string): { report?: AcceptanceRepo
 			const parsed = JSON.parse(json) as unknown;
 			const validation = validateAcceptanceReport(parsed);
 			if (validation.report) return { report: validation.report };
-			return { error: `Failed to parse acceptance-report: Invalid acceptance-report: ${validation.errors.join("; ")}` };
+			return {
+				error: `Failed to parse acceptance-report: Invalid acceptance-report: ${validation.errors.join("; ")}`,
+			};
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			return { error: `Failed to parse acceptance-report: ${message}` };
@@ -771,9 +895,11 @@ export function stripAcceptanceReport(output: string): string {
 		}
 	}
 	if (trailingFence) {
-		if (trailingFence.tag === "acceptance-report" || trailingFence.tag === "acceptance_report") return output.slice(0, trailingFence.index).trimEnd();
+		if (trailingFence.tag === "acceptance-report" || trailingFence.tag === "acceptance_report")
+			return output.slice(0, trailingFence.index).trimEnd();
 		try {
-			if (parseGenericJsonAcceptanceReportBody(trailingFence.body).report) return output.slice(0, trailingFence.index).trimEnd();
+			if (parseGenericJsonAcceptanceReportBody(trailingFence.body).report)
+				return output.slice(0, trailingFence.index).trimEnd();
 		} catch {
 			// Leave unrelated or malformed generic JSON fences visible.
 		}
@@ -814,7 +940,8 @@ function validateStringArrayField(errors: string[], value: unknown, pathLabel: s
 		return;
 	}
 	for (const [index, item] of value.entries()) {
-		if (typeof item !== "string" || !item.trim()) pushTypeError(errors, `${pathLabel}[${index}]`, "non-empty string", item);
+		if (typeof item !== "string" || !item.trim())
+			pushTypeError(errors, `${pathLabel}[${index}]`, "non-empty string", item);
 	}
 }
 
@@ -843,18 +970,31 @@ function validateAcceptanceReport(value: unknown, pathLabel = ""): { report?: Ac
 				if (criterion.id !== undefined && typeof criterion.id !== "string") {
 					pushTypeError(errors, `${itemPath}.id`, "string", criterion.id);
 				} else if (typeof criterion.id === "string" && criterion.id) {
-					if (criterionIds.has(criterion.id)) errors.push(`${itemPath}.id: duplicate normalized criterion id '${criterion.id}'`);
+					if (criterionIds.has(criterion.id))
+						errors.push(`${itemPath}.id: duplicate normalized criterion id '${criterion.id}'`);
 					criterionIds.add(criterion.id);
 				}
-				if (criterion.status !== "satisfied" && criterion.status !== "not-satisfied" && criterion.status !== "not-applicable") {
-					pushTypeError(errors, `${itemPath}.status`, "one of \"satisfied\", \"not-satisfied\", \"not-applicable\"", criterion.status);
+				if (
+					criterion.status !== "satisfied" &&
+					criterion.status !== "not-satisfied" &&
+					criterion.status !== "not-applicable"
+				) {
+					pushTypeError(
+						errors,
+						`${itemPath}.status`,
+						'one of "satisfied", "not-satisfied", "not-applicable"',
+						criterion.status,
+					);
 				}
-				if (typeof criterion.evidence !== "string" || !criterion.evidence.trim()) pushTypeError(errors, `${itemPath}.evidence`, "non-empty string", criterion.evidence);
+				if (typeof criterion.evidence !== "string" || !criterion.evidence.trim())
+					pushTypeError(errors, `${itemPath}.evidence`, "non-empty string", criterion.evidence);
 			}
 		}
 	}
-	if (report.changedFiles !== undefined) validateStringArrayField(errors, report.changedFiles, pathFor(pathLabel, "changedFiles"));
-	if (report.testsAddedOrUpdated !== undefined) validateStringArrayField(errors, report.testsAddedOrUpdated, pathFor(pathLabel, "testsAddedOrUpdated"));
+	if (report.changedFiles !== undefined)
+		validateStringArrayField(errors, report.changedFiles, pathFor(pathLabel, "changedFiles"));
+	if (report.testsAddedOrUpdated !== undefined)
+		validateStringArrayField(errors, report.testsAddedOrUpdated, pathFor(pathLabel, "testsAddedOrUpdated"));
 	if (report.commandsRun !== undefined) {
 		if (!Array.isArray(report.commandsRun)) {
 			pushTypeError(errors, pathFor(pathLabel, "commandsRun"), "array", report.commandsRun);
@@ -866,46 +1006,77 @@ function validateAcceptanceReport(value: unknown, pathLabel = ""): { report?: Ac
 					continue;
 				}
 				const command = item as { command?: unknown; result?: unknown; summary?: unknown };
-				if (typeof command.command !== "string" || !command.command.trim()) pushTypeError(errors, `${itemPath}.command`, "non-empty string", command.command);
+				if (typeof command.command !== "string" || !command.command.trim())
+					pushTypeError(errors, `${itemPath}.command`, "non-empty string", command.command);
 				if (command.result !== "passed" && command.result !== "failed" && command.result !== "not-run") {
-					pushTypeError(errors, `${itemPath}.result`, "one of \"passed\", \"failed\", \"not-run\"", command.result);
+					pushTypeError(errors, `${itemPath}.result`, 'one of "passed", "failed", "not-run"', command.result);
 				}
-				if (typeof command.summary !== "string" || !command.summary.trim()) pushTypeError(errors, `${itemPath}.summary`, "non-empty string", command.summary);
+				if (typeof command.summary !== "string" || !command.summary.trim())
+					pushTypeError(errors, `${itemPath}.summary`, "non-empty string", command.summary);
 			}
 		}
 	}
-	if (report.validationOutput !== undefined) validateStringArrayField(errors, report.validationOutput, pathFor(pathLabel, "validationOutput"));
-	if (report.residualRisks !== undefined) validateStringArrayField(errors, report.residualRisks, pathFor(pathLabel, "residualRisks"));
-	if (report.noStagedFiles !== undefined && typeof report.noStagedFiles !== "boolean") pushTypeError(errors, pathFor(pathLabel, "noStagedFiles"), "boolean", report.noStagedFiles);
-	if (report.diffSummary !== undefined && (typeof report.diffSummary !== "string" || !report.diffSummary.trim())) pushTypeError(errors, pathFor(pathLabel, "diffSummary"), "non-empty string", report.diffSummary);
-	if (report.reviewFindings !== undefined) validateStringArrayField(errors, report.reviewFindings, pathFor(pathLabel, "reviewFindings"));
-	if (report.manualNotes !== undefined && typeof report.manualNotes !== "string") pushTypeError(errors, pathFor(pathLabel, "manualNotes"), "string", report.manualNotes);
-	if (report.notes !== undefined && typeof report.notes !== "string") pushTypeError(errors, pathFor(pathLabel, "notes"), "string", report.notes);
+	if (report.validationOutput !== undefined)
+		validateStringArrayField(errors, report.validationOutput, pathFor(pathLabel, "validationOutput"));
+	if (report.residualRisks !== undefined)
+		validateStringArrayField(errors, report.residualRisks, pathFor(pathLabel, "residualRisks"));
+	if (report.noStagedFiles !== undefined && typeof report.noStagedFiles !== "boolean")
+		pushTypeError(errors, pathFor(pathLabel, "noStagedFiles"), "boolean", report.noStagedFiles);
+	if (report.diffSummary !== undefined && (typeof report.diffSummary !== "string" || !report.diffSummary.trim()))
+		pushTypeError(errors, pathFor(pathLabel, "diffSummary"), "non-empty string", report.diffSummary);
+	if (report.reviewFindings !== undefined)
+		validateStringArrayField(errors, report.reviewFindings, pathFor(pathLabel, "reviewFindings"));
+	if (report.manualNotes !== undefined && typeof report.manualNotes !== "string")
+		pushTypeError(errors, pathFor(pathLabel, "manualNotes"), "string", report.manualNotes);
+	if (report.notes !== undefined && typeof report.notes !== "string")
+		pushTypeError(errors, pathFor(pathLabel, "notes"), "string", report.notes);
 	if (errors.length > 0) return { errors };
-	const hasReportField = report.criteriaSatisfied !== undefined
-		|| report.changedFiles !== undefined
-		|| report.testsAddedOrUpdated !== undefined
-		|| report.commandsRun !== undefined
-		|| report.validationOutput !== undefined
-		|| report.residualRisks !== undefined
-		|| report.noStagedFiles !== undefined
-		|| report.diffSummary !== undefined
-		|| report.manualNotes !== undefined
-		|| report.notes !== undefined
-		|| report.reviewFindings !== undefined;
+	const hasReportField =
+		report.criteriaSatisfied !== undefined ||
+		report.changedFiles !== undefined ||
+		report.testsAddedOrUpdated !== undefined ||
+		report.commandsRun !== undefined ||
+		report.validationOutput !== undefined ||
+		report.residualRisks !== undefined ||
+		report.noStagedFiles !== undefined ||
+		report.diffSummary !== undefined ||
+		report.manualNotes !== undefined ||
+		report.notes !== undefined ||
+		report.reviewFindings !== undefined;
 	return hasReportField
 		? { report, errors }
 		: { errors: [`${pathLabel || "acceptance-report"}: expected at least one acceptance report field`] };
 }
 
-function checkCriteriaSatisfied(criteria: ResolvedAcceptanceGate[], report: AcceptanceReport): AcceptanceRuntimeCheck[] {
-	const reports = new Map((report.criteriaSatisfied ?? []).filter((item) => item.id).map((item) => [normalizedToken(item.id!), item]));
-	return criteria.filter((criterion) => criterion.severity !== "recommended").map((criterion) => {
-		const item = reports.get(normalizedToken(criterion.id));
-		if (!item) return { id: `criterion:${criterion.id}`, status: "failed", message: `Required criterion '${criterion.id}' was not reported.` };
-		if (item.status !== "satisfied") return { id: `criterion:${criterion.id}`, status: "failed", message: `Required criterion '${criterion.id}' was reported as ${item.status}.` };
-		return { id: `criterion:${criterion.id}`, status: "passed", message: `Required criterion '${criterion.id}' satisfied.` };
-	});
+function checkCriteriaSatisfied(
+	criteria: ResolvedAcceptanceGate[],
+	report: AcceptanceReport,
+): AcceptanceRuntimeCheck[] {
+	const reports = new Map(
+		(report.criteriaSatisfied ?? []).filter((item) => item.id).map((item) => [normalizedToken(item.id!), item]),
+	);
+	return criteria
+		.filter((criterion) => criterion.severity !== "recommended")
+		.map((criterion) => {
+			const item = reports.get(normalizedToken(criterion.id));
+			if (!item)
+				return {
+					id: `criterion:${criterion.id}`,
+					status: "failed",
+					message: `Required criterion '${criterion.id}' was not reported.`,
+				};
+			if (item.status !== "satisfied")
+				return {
+					id: `criterion:${criterion.id}`,
+					status: "failed",
+					message: `Required criterion '${criterion.id}' was reported as ${item.status}.`,
+				};
+			return {
+				id: `criterion:${criterion.id}`,
+				status: "passed",
+				message: `Required criterion '${criterion.id}' satisfied.`,
+			};
+		});
 }
 
 function reportEvidenceStatus(report: AcceptanceReport, kind: AcceptanceEvidenceKind): AcceptanceRuntimeCheckStatus {
@@ -916,20 +1087,31 @@ function reportEvidenceStatus(report: AcceptanceReport, kind: AcceptanceEvidence
 		case "tests-added":
 			if (!isStringArray(report.testsAddedOrUpdated)) return "failed";
 			return report.testsAddedOrUpdated.length === 0 ? "not-applicable" : "passed";
-		case "commands-run": return Array.isArray(report.commandsRun) && report.commandsRun.length > 0 ? "passed" : "failed";
-		case "validation-output": return isStringArray(report.validationOutput) && report.validationOutput.length > 0 ? "passed" : "failed";
-		case "residual-risks": return isStringArray(report.residualRisks) ? "passed" : "failed";
-		case "no-staged-files": return report.noStagedFiles === true ? "passed" : "failed";
-		case "diff-summary": return typeof report.diffSummary === "string" && report.diffSummary.trim().length > 0 ? "passed" : "failed";
-		case "review-findings": return isStringArray(report.reviewFindings) ? "passed" : "failed";
-		case "manual-notes": return Boolean((report.manualNotes ?? report.notes)?.trim()) ? "passed" : "failed";
+		case "commands-run":
+			return Array.isArray(report.commandsRun) && report.commandsRun.length > 0 ? "passed" : "failed";
+		case "validation-output":
+			return isStringArray(report.validationOutput) && report.validationOutput.length > 0 ? "passed" : "failed";
+		case "residual-risks":
+			return isStringArray(report.residualRisks) ? "passed" : "failed";
+		case "no-staged-files":
+			return report.noStagedFiles === true ? "passed" : "failed";
+		case "diff-summary":
+			return typeof report.diffSummary === "string" && report.diffSummary.trim().length > 0 ? "passed" : "failed";
+		case "review-findings":
+			return isStringArray(report.reviewFindings) ? "passed" : "failed";
+		case "manual-notes":
+			return (report.manualNotes ?? report.notes)?.trim() ? "passed" : "failed";
 	}
 }
 
 function checkNoStagedFiles(cwd: string): AcceptanceRuntimeCheck {
 	const result = spawnSync("git", ["status", "--short"], { cwd, encoding: "utf-8" });
 	if (result.status !== 0) {
-		return { id: "no-staged-files", status: "not-applicable", message: "git status unavailable; no staged-files check skipped" };
+		return {
+			id: "no-staged-files",
+			status: "not-applicable",
+			message: "git status unavailable; no staged-files check skipped",
+		};
 	}
 	const staged = result.stdout.split(/\r?\n/).filter((line) => line.length >= 2 && line[0] !== " " && line[0] !== "?");
 	return staged.length === 0
@@ -937,18 +1119,23 @@ function checkNoStagedFiles(cwd: string): AcceptanceRuntimeCheck {
 		: { id: "no-staged-files", status: "failed", message: `Staged files present: ${staged.join(", ")}` };
 }
 
-function runStructuralChecks(acceptance: ResolvedAcceptanceConfig, report: AcceptanceReport, cwd: string): AcceptanceRuntimeCheck[] {
+function runStructuralChecks(
+	acceptance: ResolvedAcceptanceConfig,
+	report: AcceptanceReport,
+	cwd: string,
+): AcceptanceRuntimeCheck[] {
 	const checks: AcceptanceRuntimeCheck[] = [];
 	for (const kind of acceptance.evidence) {
 		const status = reportEvidenceStatus(report, kind);
 		checks.push({
 			id: `evidence:${kind}`,
 			status,
-			message: status === "passed"
-				? `${kind} evidence present.`
-				: status === "not-applicable"
-					? `${kind} evidence explicitly reported as not applicable.`
-					: `${kind} evidence missing from child report.`,
+			message:
+				status === "passed"
+					? `${kind} evidence present.`
+					: status === "not-applicable"
+						? `${kind} evidence explicitly reported as not applicable.`
+						: `${kind} evidence missing from child report.`,
 		});
 	}
 	if (acceptance.evidence.includes("no-staged-files")) checks.push(checkNoStagedFiles(cwd));
@@ -970,13 +1157,27 @@ export function aggregateAcceptanceReport(input: {
 	results: Array<Pick<SingleResult, "agent" | "acceptance" | "error"> & { exitCode: number | null }>;
 	notes?: string;
 }): AcceptanceReport {
-	const childReports = input.results.map((result) => result.acceptance?.childReport).filter((report): report is AcceptanceReport => Boolean(report));
+	const childReports = input.results
+		.map((result) => result.acceptance?.childReport)
+		.filter((report): report is AcceptanceReport => Boolean(report));
 	const blockers = input.results.filter((result) => result.exitCode !== 0 || result.acceptance?.status === "rejected");
 	const successfulChildren = input.results.length > 0 && blockers.length === 0;
 	return {
 		criteriaSatisfied: [
-			{ id: "criterion-1", status: successfulChildren ? "satisfied" : "not-satisfied", evidence: successfulChildren ? `All ${input.results.length} dynamic child run(s) completed without child or acceptance blockers.` : "Dynamic fanout produced no accepted child evidence." },
-			{ id: "criterion-2", status: successfulChildren ? "satisfied" : "not-satisfied", evidence: successfulChildren ? "Collected child acceptance evidence for aggregate review." : "Dynamic fanout produced no aggregate review evidence." },
+			{
+				id: "criterion-1",
+				status: successfulChildren ? "satisfied" : "not-satisfied",
+				evidence: successfulChildren
+					? `All ${input.results.length} dynamic child run(s) completed without child or acceptance blockers.`
+					: "Dynamic fanout produced no accepted child evidence.",
+			},
+			{
+				id: "criterion-2",
+				status: successfulChildren ? "satisfied" : "not-satisfied",
+				evidence: successfulChildren
+					? "Collected child acceptance evidence for aggregate review."
+					: "Dynamic fanout produced no aggregate review evidence.",
+			},
 			...input.results.map((result, index): NonNullable<AcceptanceReport["criteriaSatisfied"]>[number] => ({
 				id: `child-${index + 1}`,
 				status: result.exitCode === 0 && result.acceptance?.status !== "rejected" ? "satisfied" : "not-satisfied",
@@ -993,12 +1194,17 @@ export function aggregateAcceptanceReport(input: {
 		]),
 		noStagedFiles: childReports.length > 0 && childReports.every((report) => report.noStagedFiles === true),
 		reviewFindings: uniqueStrings(childReports.flatMap((report) => report.reviewFindings ?? [])),
-		manualNotes: input.notes ?? `Aggregated acceptance evidence from ${input.results.length} dynamic fanout child run(s).`,
+		manualNotes:
+			input.notes ?? `Aggregated acceptance evidence from ${input.results.length} dynamic fanout child run(s).`,
 		notes: input.notes,
 	};
 }
 
-function runVerifyCommand(command: AcceptanceVerifyCommand, defaultCwd: string, options: { signal?: AbortSignal; abortMessage?: string } = {}): Promise<AcceptanceVerifyResult> {
+function runVerifyCommand(
+	command: AcceptanceVerifyCommand,
+	defaultCwd: string,
+	options: { signal?: AbortSignal; abortMessage?: string } = {},
+): Promise<AcceptanceVerifyResult> {
 	return new Promise((resolve) => {
 		const startedAt = Date.now();
 		const cwd = command.cwd ? path.resolve(defaultCwd, command.cwd) : defaultCwd;
@@ -1059,14 +1265,18 @@ function runVerifyCommand(command: AcceptanceVerifyCommand, defaultCwd: string, 
 				exitCode,
 				status: timedOut ? "timed-out" : passed ? "passed" : command.allowFailure ? "allowed-failure" : "failed",
 				stdout: trimOutput(stdout),
-				stderr: trimOutput(stderr || (timedOut ? options.abortMessage ?? "" : "")),
+				stderr: trimOutput(stderr || (timedOut ? (options.abortMessage ?? "") : "")),
 			});
 		});
 		child.on("error", (error) => {
 			finish({
 				exitCode: timedOut ? null : 1,
 				status: timedOut ? "timed-out" : command.allowFailure ? "allowed-failure" : "failed",
-				stderr: timedOut ? trimOutput(stderr || options.abortMessage || "Acceptance verification timed out.") : error instanceof Error ? error.message : String(error),
+				stderr: timedOut
+					? trimOutput(stderr || options.abortMessage || "Acceptance verification timed out.")
+					: error instanceof Error
+						? error.message
+						: String(error),
 			});
 		});
 	});
@@ -1102,18 +1312,24 @@ export async function evaluateAcceptance(input: {
 
 	const parsed = input.report
 		? (() => {
-			const validation = validateAcceptanceReport(input.report);
-			return validation.report
-				? { report: validation.report }
-				: { error: `Failed to parse acceptance-report: Invalid acceptance-report: ${validation.errors.join("; ")}` };
-		})()
+				const validation = validateAcceptanceReport(input.report);
+				return validation.report
+					? { report: validation.report }
+					: {
+							error: `Failed to parse acceptance-report: Invalid acceptance-report: ${validation.errors.join("; ")}`,
+						};
+			})()
 		: parseAcceptanceReportSources(input.output, input.fileOutput);
 	if (parsed.report) {
 		ledger.childReport = parsed.report;
 		ledger.status = "attested";
 	} else {
 		ledger.childReportParseError = parsed.error;
-		ledger.runtimeChecks.push({ id: "attestation", status: "failed", message: parsed.error ?? "Structured acceptance report missing." });
+		ledger.runtimeChecks.push({
+			id: "attestation",
+			status: "failed",
+			message: parsed.error ?? "Structured acceptance report missing.",
+		});
 		ledger.status = "rejected";
 		return ledger;
 	}
@@ -1130,15 +1346,24 @@ export async function evaluateAcceptance(input: {
 		ledger.status = "checked";
 	}
 
-	if (LEVEL_RANK[acceptance.level] >= LEVEL_RANK.verified && (acceptance.level === "verified" || acceptance.verify.length > 0)) {
+	if (
+		LEVEL_RANK[acceptance.level] >= LEVEL_RANK.verified &&
+		(acceptance.level === "verified" || acceptance.verify.length > 0)
+	) {
 		if (acceptance.level === "verified" && acceptance.verify.length === 0) {
-			ledger.runtimeChecks.push({ id: "verification-config", status: "failed", message: "verified acceptance requires runtime verify commands." });
+			ledger.runtimeChecks.push({
+				id: "verification-config",
+				status: "failed",
+				message: "verified acceptance requires runtime verify commands.",
+			});
 			ledger.status = "rejected";
 			return ledger;
 		}
 		ledger.verifyRuns = [];
 		for (const command of acceptance.verify) {
-			ledger.verifyRuns.push(await runVerifyCommand(command, input.cwd, { signal: input.signal, abortMessage: input.abortMessage }));
+			ledger.verifyRuns.push(
+				await runVerifyCommand(command, input.cwd, { signal: input.signal, abortMessage: input.abortMessage }),
+			);
 			if (input.signal?.aborted) break;
 		}
 		if (ledger.verifyRuns.some((run) => run.status === "failed" || run.status === "timed-out")) {
@@ -1156,11 +1381,13 @@ export async function evaluateAcceptance(input: {
 			const optionalReview = acceptance.review && acceptance.review.required === false;
 			ledger.reviewResult = {
 				status: "needs-parent-decision",
-				findings: [{
-					severity: acceptance.explicit && !optionalReview ? "blocker" : "non-blocking",
-					issue: "Reviewed acceptance requires an independent reviewer result.",
-					rationale: "The run cannot be marked reviewed from child evidence alone.",
-				}],
+				findings: [
+					{
+						severity: acceptance.explicit && !optionalReview ? "blocker" : "non-blocking",
+						issue: "Reviewed acceptance requires an independent reviewer result.",
+						rationale: "The run cannot be marked reviewed from child evidence alone.",
+					},
+				],
 			};
 			if (acceptance.review === false || (acceptance.explicit && !optionalReview)) ledger.status = "rejected";
 		}
@@ -1169,16 +1396,17 @@ export async function evaluateAcceptance(input: {
 	return ledger;
 }
 
-export function buildSkippedAcceptanceLedger(acceptance: ResolvedAcceptanceConfig, input: { id: string; message: string }): AcceptanceLedger {
+export function buildSkippedAcceptanceLedger(
+	acceptance: ResolvedAcceptanceConfig,
+	input: { id: string; message: string },
+): AcceptanceLedger {
 	return {
 		status: acceptance.level === "none" ? "not-required" : "rejected",
 		explicit: acceptance.explicit,
 		effectiveAcceptance: acceptance,
 		inferredReason: acceptance.inferredReason,
 		criteria: acceptance.criteria,
-		runtimeChecks: acceptance.level === "none"
-			? []
-			: [{ id: input.id, status: "failed", message: input.message }],
+		runtimeChecks: acceptance.level === "none" ? [] : [{ id: input.id, status: "failed", message: input.message }],
 		verifyRuns: [],
 	};
 }
@@ -1189,7 +1417,8 @@ export function acceptanceFailureMessage(ledger: AcceptanceLedger): string | und
 	if (failedCheck) return `Acceptance rejected: ${failedCheck.message}`;
 	const failedVerify = ledger.verifyRuns.find((run) => run.status === "failed" || run.status === "timed-out");
 	if (failedVerify) return `Acceptance verification '${failedVerify.id}' ${failedVerify.status}.`;
-	if (ledger.reviewResult?.status === "needs-parent-decision") return "Acceptance review required but no automatic reviewer result is available.";
+	if (ledger.reviewResult?.status === "needs-parent-decision")
+		return "Acceptance review required but no automatic reviewer result is available.";
 	if (ledger.reviewResult?.status === "blockers") return "Acceptance review found blockers.";
 	return "Acceptance rejected.";
 }

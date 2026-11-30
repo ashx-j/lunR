@@ -12,7 +12,15 @@ export interface CuratorServerOptions {
 	queries: string[];
 	sessionToken: string;
 	timeout: number;
-	availableProviders: { openai: boolean; brave: boolean; parallel: boolean; tavily: boolean; perplexity: boolean; exa: boolean; gemini: boolean };
+	availableProviders: {
+		openai: boolean;
+		brave: boolean;
+		parallel: boolean;
+		tavily: boolean;
+		perplexity: boolean;
+		exa: boolean;
+		gemini: boolean;
+	};
 	defaultProvider: string;
 	searchProvider: string;
 	summaryModels: Array<{ value: string; label: string }>;
@@ -20,10 +28,19 @@ export interface CuratorServerOptions {
 }
 
 export interface CuratorServerCallbacks {
-	onSubmit: (payload: { selectedQueryIndices: number[]; summary?: string; summaryMeta?: SummaryMeta; rawResults?: boolean }) => void;
+	onSubmit: (payload: {
+		selectedQueryIndices: number[];
+		summary?: string;
+		summaryMeta?: SummaryMeta;
+		rawResults?: boolean;
+	}) => void;
 	onCancel: (reason: "user" | "timeout" | "stale") => void;
 	onProviderChange: (provider: string) => void;
-	onAddSearch: (query: string, queryIndex: number, provider?: string) => Promise<{
+	onAddSearch: (
+		query: string,
+		queryIndex: number,
+		provider?: string,
+	) => Promise<{
 		answer: string;
 		results: Array<{ title: string; url: string; domain: string }>;
 		provider: string;
@@ -41,7 +58,10 @@ export interface CuratorServerHandle {
 	server: http.Server;
 	url: string;
 	close: () => void;
-	pushResult: (queryIndex: number, data: { answer: string; results: Array<{ title: string; url: string; domain: string }>; provider: string }) => void;
+	pushResult: (
+		queryIndex: number,
+		data: { answer: string; results: Array<{ title: string; url: string; domain: string }>; provider: string },
+	) => void;
 	pushError: (queryIndex: number, error: string, provider?: string) => void;
 	searchesDone: () => void;
 	/** Reports browser connection state so a cancelled search can surface WHY it
@@ -211,7 +231,11 @@ export function startCuratorServer(
 		}
 		abortInFlightSummarize();
 		if (sseResponse) {
-			try { sseResponse.end(); } catch {}
+			try {
+				sseResponse.end();
+			} catch {
+				// The SSE client may already be gone.
+			}
 			sseResponse = null;
 		}
 		return true;
@@ -224,11 +248,8 @@ export function startCuratorServer(
 
 	const getEffectiveTimeoutMs = (): number => Math.max(1000, Math.floor(clientTimeoutSeconds) * 1000);
 
-	const shouldTimeoutFromClientIdle = (): boolean => (
-		state === "RESULT_SELECTION" &&
-		clientIdleMs !== null &&
-		clientIdleMs >= getEffectiveTimeoutMs()
-	);
+	const shouldTimeoutFromClientIdle = (): boolean =>
+		state === "RESULT_SELECTION" && clientIdleMs !== null && clientIdleMs >= getEffectiveTimeoutMs();
 
 	function validateToken(body: unknown, res: ServerResponse): boolean {
 		if (!body || typeof body !== "object") {
@@ -257,7 +278,12 @@ export function startCuratorServer(
 		const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 		const res = sseResponse;
 		if (res && !res.writableEnded && res.socket && !res.socket.destroyed) {
-			try { res.write(payload); return; } catch {}
+			try {
+				res.write(payload);
+				return;
+			} catch {
+				// A failed write falls through to the buffer below.
+			}
 		}
 		sseBuffer.push(payload);
 	}
@@ -306,7 +332,11 @@ export function startCuratorServer(
 					return;
 				}
 				if (sseResponse) {
-					try { sseResponse.end(); } catch {}
+					try {
+						sseResponse.end();
+					} catch {
+						// The SSE client may already be gone.
+					}
 				}
 				res.writeHead(200, {
 					"Content-Type": "text/event-stream",
@@ -332,7 +362,11 @@ export function startCuratorServer(
 				if (sseKeepalive) clearInterval(sseKeepalive);
 				sseKeepalive = setInterval(() => {
 					if (sseResponse) {
-						try { sseResponse.write(":keepalive\n\n"); } catch {}
+						try {
+							sseResponse.write(":keepalive\n\n");
+						} catch {
+							// The SSE client may already be gone.
+						}
 					}
 				}, 15000);
 				req.on("close", () => {
@@ -347,7 +381,11 @@ export function startCuratorServer(
 				if (!validateToken(body, res)) return;
 				touchHeartbeat();
 				const heartbeat = body as { idleMs?: unknown; timeoutSec?: unknown };
-				if (typeof heartbeat.timeoutSec === "number" && Number.isFinite(heartbeat.timeoutSec) && heartbeat.timeoutSec > 0) {
+				if (
+					typeof heartbeat.timeoutSec === "number" &&
+					Number.isFinite(heartbeat.timeoutSec) &&
+					heartbeat.timeoutSec > 0
+				) {
 					clientTimeoutSeconds = Math.min(600, Math.floor(heartbeat.timeoutSec));
 				}
 				if (typeof heartbeat.idleMs === "number" && Number.isFinite(heartbeat.idleMs) && heartbeat.idleMs >= 0) {
@@ -455,9 +493,8 @@ export function startCuratorServer(
 				}
 
 				const bodyFeedback = (body as { feedback?: unknown }).feedback;
-				const feedback = typeof bodyFeedback === "string" && bodyFeedback.trim().length > 0
-					? bodyFeedback.trim()
-					: undefined;
+				const feedback =
+					typeof bodyFeedback === "string" && bodyFeedback.trim().length > 0 ? bodyFeedback.trim() : undefined;
 
 				abortInFlightSummarize();
 				const controller = new AbortController();
@@ -561,7 +598,9 @@ export function startCuratorServer(
 				}
 				const rawResults = (body as { rawResults?: unknown }).rawResults === true;
 				sendJson(res, 200, { ok: true });
-				setImmediate(() => callbacks.onSubmit({ selectedQueryIndices: parsed.indices, summary, summaryMeta, rawResults }));
+				setImmediate(() =>
+					callbacks.onSubmit({ selectedQueryIndices: parsed.indices, summary, summaryMeta, rawResults }),
+				);
 				return;
 			}
 
@@ -629,7 +668,11 @@ export function startCuratorServer(
 				url,
 				close: () => {
 					const wasOpen = markCompleted();
-					try { server.close(); } catch {}
+					try {
+						server.close();
+					} catch {
+						// The server may already be closed.
+					}
 					if (wasOpen) {
 						setImmediate(() => callbacks.onCancel("stale"));
 					}

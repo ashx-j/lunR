@@ -2,32 +2,64 @@
 // and the step's output files.
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
+import { ensureArtifactsDir, getArtifactPaths, writeArtifact } from "../../shared/artifacts.ts";
 import { type ChildTranscriptWriter, createChildTranscriptWriter } from "../../shared/child-transcript.ts";
-import { steerCapabilityPath, deliverTimeoutRequest, deliverStopRequest } from "./control-channel.ts";
-import { getArtifactPaths, ensureArtifactsDir, writeArtifact } from "../../shared/artifacts.ts";
-import { type SingleOutputSnapshot, captureSingleOutputSnapshot, resolveSingleOutput, formatSavedOutputReference, extractChildWrittenOutput, finalizeSingleOutput } from "../shared/single-output.ts";
-import type { ChainOutputMap, ArtifactConfig, TurnBudgetState, ResolvedTurnBudget, NestedRouteInfo, ModelAttempt, ArtifactPaths, ToolBudgetState, Usage, CostSummary } from "../../shared/types.ts";
+import { resolveEffectiveThinking } from "../../shared/model-info.ts";
+import { parseSessionRequests, parseSessionUsage, sessionUsageDelta } from "../../shared/session-tokens.ts";
+import type {
+	ArtifactConfig,
+	ArtifactPaths,
+	ChainOutputMap,
+	CostSummary,
+	ModelAttempt,
+	NestedRouteInfo,
+	ResolvedTurnBudget,
+	ToolBudgetState,
+	TurnBudgetState,
+	Usage,
+} from "../../shared/types.ts";
+import { detectSubagentError, extractTextFromContent, readStatus } from "../../shared/utils.ts";
+import { type ChildWatchdogStateSnapshot, resolveChildWatchdogConfig } from "../../watchdog/child-status.ts";
+import { resolveWatchdogConfig } from "../../watchdog/settings.ts";
+import {
+	acceptanceFailureMessage,
+	buildSkippedAcceptanceLedger,
+	evaluateAcceptance,
+	formatAcceptancePrompt,
+	stripAcceptanceReport,
+} from "../shared/acceptance.ts";
+import { resolveOutputReferences, withChainHandoff } from "../shared/chain-outputs.ts";
+import type { ProtocolOutputLimit } from "../shared/child-protocol.ts";
+import { resolveChildExcludeTools } from "../shared/child-tools.ts";
+import { evaluateCompletionMutationGuard } from "../shared/completion-guard.ts";
+import { formatModelAttemptNote, isRetryableModelFailure } from "../shared/model-fallback.ts";
 import type { BuiltRunnerSubagentStep as SubagentStep } from "../shared/parallel-utils.ts";
 import { buildPiArgs, cleanupTempDir } from "../shared/pi-args.ts";
-import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { resolveChildExcludeTools } from "../shared/child-tools.ts";
-import { resolveOutputReferences, withChainHandoff } from "../shared/chain-outputs.ts";
+import {
+	captureSingleOutputSnapshot,
+	extractChildWrittenOutput,
+	finalizeSingleOutput,
+	formatSavedOutputReference,
+	resolveSingleOutput,
+	type SingleOutputSnapshot,
+} from "../shared/single-output.ts";
 import { createStructuredOutputRuntime, readStructuredOutput } from "../shared/structured-output.ts";
 import { readChildToolDiagnosticError } from "../shared/tool-availability.ts";
-import { isRetryableModelFailure, formatModelAttemptNote } from "../shared/model-fallback.ts";
-import { readStatus, detectSubagentError, extractTextFromContent } from "../../shared/utils.ts";
-import { evaluateCompletionMutationGuard } from "../shared/completion-guard.ts";
-import { parseSessionRequests, parseSessionUsage, sessionUsageDelta } from "../../shared/session-tokens.ts";
-import { resolveEffectiveThinking } from "../../shared/model-info.ts";
-import { formatAcceptancePrompt, stripAcceptanceReport, evaluateAcceptance, buildSkippedAcceptanceLedger, acceptanceFailureMessage } from "../shared/acceptance.ts";
-import { waitForImportedAsyncRoot } from "./chain-root-attachment.ts";
-import { initialTurnBudgetState, appendTurnBudgetSystemPrompt, turnBudgetState, shouldAbortForTurnBudget, formatTurnBudgetOutput, turnBudgetExceededMessage, turnBudgetSoftNote } from "../shared/turn-budget.ts";
 import { initialToolBudgetState, toolBudgetState } from "../shared/tool-budget.ts";
-import { resolveWatchdogConfig } from "../../watchdog/settings.ts";
-import type { ProtocolOutputLimit } from "../shared/child-protocol.ts";
-import { type ChildWatchdogStateSnapshot, resolveChildWatchdogConfig } from "../../watchdog/child-status.ts";
+import {
+	appendTurnBudgetSystemPrompt,
+	formatTurnBudgetOutput,
+	initialTurnBudgetState,
+	shouldAbortForTurnBudget,
+	turnBudgetExceededMessage,
+	turnBudgetSoftNote,
+	turnBudgetState,
+} from "../shared/turn-budget.ts";
 import { costSummaryFromAttempts } from "./attempt-usage.ts";
-import { type ChildEvent, type RunPiStreamingResult, runPiStreaming, isTerminalAssistantStop } from "./child-stream.ts";
+import { waitForImportedAsyncRoot } from "./chain-root-attachment.ts";
+import { type ChildEvent, isTerminalAssistantStop, type RunPiStreamingResult, runPiStreaming } from "./child-stream.ts";
+import { deliverStopRequest, deliverTimeoutRequest } from "./control-channel.ts";
 
 function findLatestSessionFile(sessionDir: string): string | null {
 	try {
@@ -157,7 +189,12 @@ export async function runSingleStep(
 		});
 		try {
 			const imported = await waitForImportedAsyncRoot(step.importAsyncRoot, {
-				shouldAbort: () => importTimedOut || importStopped || ctx.timeoutSignal?.aborted === true || ctx.stopSignal?.aborted === true || ctx.skipAcceptance?.() === true,
+				shouldAbort: () =>
+					importTimedOut ||
+					importStopped ||
+					ctx.timeoutSignal?.aborted === true ||
+					ctx.stopSignal?.aborted === true ||
+					ctx.skipAcceptance?.() === true,
 				timeoutMessage: importStopped || ctx.stopSignal?.aborted === true ? ctx.stopMessage : ctx.timeoutMessage,
 			});
 			try {
@@ -166,8 +203,15 @@ export async function runSingleStep(
 				// Output files are observability only for imported roots.
 			}
 			const stopped = importStopped || imported.stopped === true || ctx.stopSignal?.aborted === true;
-			const timedOut = !stopped && (importTimedOut || imported.timedOut === true || ctx.timeoutSignal?.aborted === true || ctx.skipAcceptance?.() === true);
-			const message = stopped ? ctx.stopMessage ?? "Subagent stopped by user." : ctx.timeoutMessage ?? "Subagent timed out.";
+			const timedOut =
+				!stopped &&
+				(importTimedOut ||
+					imported.timedOut === true ||
+					ctx.timeoutSignal?.aborted === true ||
+					ctx.skipAcceptance?.() === true);
+			const message = stopped
+				? (ctx.stopMessage ?? "Subagent stopped by user.")
+				: (ctx.timeoutMessage ?? "Subagent timed out.");
 			return {
 				agent: imported.agent,
 				output: timedOut || stopped ? message : imported.output,
@@ -194,9 +238,14 @@ export async function runSingleStep(
 		}
 	}
 
-	const effectiveStructuredOutput = step.structuredOutput ?? (step.structuredOutputSchema
-		? createStructuredOutputRuntime(step.structuredOutputSchema, path.join(path.dirname(ctx.outputFile), "structured-output"))
-		: undefined);
+	const effectiveStructuredOutput =
+		step.structuredOutput ??
+		(step.structuredOutputSchema
+			? createStructuredOutputRuntime(
+					step.structuredOutputSchema,
+					path.join(path.dirname(ctx.outputFile), "structured-output"),
+				)
+			: undefined);
 	const placeholderRegex = new RegExp(ctx.placeholder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
 	let task = step.task.replace(placeholderRegex, () => ctx.previousOutput);
 	if (ctx.outputs) task = resolveOutputReferences(task, ctx.outputs);
@@ -231,11 +280,12 @@ export async function runSingleStep(
 	}
 	transcriptWriter?.writeInitialUserMessage(task);
 
-	const candidates = step.modelCandidates && step.modelCandidates.length > 0
-		? step.modelCandidates
-		: step.model
-			? [step.model]
-			: [undefined];
+	const candidates =
+		step.modelCandidates && step.modelCandidates.length > 0
+			? step.modelCandidates
+			: step.model
+				? [step.model]
+				: [undefined];
 	const attemptedModels: string[] = [];
 	const modelAttempts: ModelAttempt[] = [];
 	const priorRequestIds = new Set(parseSessionRequests(step.sessionFile ?? sessionDir).map((request) => request.id));
@@ -255,7 +305,8 @@ export async function runSingleStep(
 		const outputSnapshot = captureSingleOutputSnapshot(step.outputPath);
 		if (effectiveStructuredOutput) {
 			try {
-				if (fs.existsSync(effectiveStructuredOutput.outputPath)) fs.unlinkSync(effectiveStructuredOutput.outputPath);
+				if (fs.existsSync(effectiveStructuredOutput.outputPath))
+					fs.unlinkSync(effectiveStructuredOutput.outputPath);
 			} catch {
 				// Missing/stale structured-output files are handled after the child exits.
 			}
@@ -263,14 +314,15 @@ export async function runSingleStep(
 		const watchdogConfig = resolveWatchdogConfig(step.cwd ?? ctx.cwd);
 		const childWatchdog = watchdogConfig.ok
 			? resolveChildWatchdogConfig({
-				config: watchdogConfig.config,
-				agent: step.agent,
-				runId: ctx.id,
-				childIndex: ctx.flatIndex,
-			})
+					config: watchdogConfig.config,
+					agent: step.agent,
+					runId: ctx.id,
+					childIndex: ctx.flatIndex,
+				})
 			: undefined;
 		const parentPermissionMode = step.parentPermissionMode ?? snapshotParentPermissionMode(step.parentSessionId);
-		const childPermission = step.permissions === "read-only" || parentPermissionMode === "read-only" ? "read-only" : "full";
+		const childPermission =
+			step.permissions === "read-only" || parentPermissionMode === "read-only" ? "read-only" : "full";
 		const excludeTools = resolveChildExcludeTools({
 			permissions: childPermission,
 			fanoutAuthorized: Array.isArray(step.tools) && step.tools.includes("subagent"),
@@ -291,7 +343,11 @@ export async function runSingleStep(
 			childPermission,
 			childId: step.childId ?? step.agent,
 			childDescription: step.description ?? step.agent,
-			systemPrompt: appendTurnBudgetSystemPrompt(step.systemPrompt && !step.systemPrompt.includes("You are `") ? step.systemPrompt : "", ctx.turnBudget) || undefined,
+			systemPrompt:
+				appendTurnBudgetSystemPrompt(
+					step.systemPrompt && !step.systemPrompt.includes("You are `") ? step.systemPrompt : "",
+					ctx.turnBudget,
+				) || undefined,
 			systemPromptMode: "append",
 			cwd: step.cwd ?? ctx.cwd,
 			promptFileStem: step.childId ?? step.agent,
@@ -348,25 +404,42 @@ export async function runSingleStep(
 				turnBudget = turnBudgetState(
 					ctx.turnBudget,
 					turnCount,
-					shouldAbortForTurnBudget(ctx.turnBudget, turnCount, lastAssistantMessage ? isTerminalAssistantStop(lastAssistantMessage) : false),
+					shouldAbortForTurnBudget(
+						ctx.turnBudget,
+						turnCount,
+						lastAssistantMessage ? isTerminalAssistantStop(lastAssistantMessage) : false,
+					),
 				);
 			}
 		}
-		const toolAvailabilityError = run.exitCode === 0 && !run.error
-			? readChildToolDiagnosticError(toolDiagnosticPath)
-			: undefined;
+		const toolAvailabilityError =
+			run.exitCode === 0 && !run.error ? readChildToolDiagnosticError(toolDiagnosticPath) : undefined;
 		cleanupTempDir(tempDir);
 
-		const hiddenError = run.exitCode === 0 && !run.error && !toolAvailabilityError ? detectSubagentError(run.messages) : null;
+		const hiddenError =
+			run.exitCode === 0 && !run.error && !toolAvailabilityError ? detectSubagentError(run.messages) : null;
 		const missingStructuredOutput = effectiveStructuredOutput
 			? !fs.existsSync(effectiveStructuredOutput.outputPath)
 			: false;
-		const emptyOutputError = run.exitCode === 0 && !run.error && !toolAvailabilityError && !hiddenError?.hasError && !run.finalOutput.trim() && (!effectiveStructuredOutput || missingStructuredOutput)
-			? "Subagent produced no output (possible model cold-start or empty response)."
-			: undefined;
+		const emptyOutputError =
+			run.exitCode === 0 &&
+			!run.error &&
+			!toolAvailabilityError &&
+			!hiddenError?.hasError &&
+			!run.finalOutput.trim() &&
+			(!effectiveStructuredOutput || missingStructuredOutput)
+				? "Subagent produced no output (possible model cold-start or empty response)."
+				: undefined;
 		let structuredOutput: unknown;
 		let structuredError: string | undefined;
-		if (effectiveStructuredOutput && run.exitCode === 0 && !run.error && !toolAvailabilityError && !hiddenError?.hasError && !emptyOutputError) {
+		if (
+			effectiveStructuredOutput &&
+			run.exitCode === 0 &&
+			!run.error &&
+			!toolAvailabilityError &&
+			!hiddenError?.hasError &&
+			!emptyOutputError
+		) {
 			const structured = readStructuredOutput({
 				schema: effectiveStructuredOutput.schema,
 				schemaPath: effectiveStructuredOutput.schemaPath,
@@ -375,36 +448,45 @@ export async function runSingleStep(
 			if (structured.error) structuredError = structured.error;
 			else structuredOutput = structured.value;
 		}
-		const completionGuard = run.exitCode === 0 && !run.error && !toolAvailabilityError && !hiddenError?.hasError && !emptyOutputError && step.completionGuard !== false
-			? evaluateCompletionMutationGuard({
-				permissions: childPermission,
-				task: taskForCompletionGuard,
-				messages: run.messages,
-				tools: step.tools,
-				mcpDirectTools: step.mcpDirectTools,
-			})
-			: undefined;
+		const completionGuard =
+			run.exitCode === 0 &&
+			!run.error &&
+			!toolAvailabilityError &&
+			!hiddenError?.hasError &&
+			!emptyOutputError &&
+			step.completionGuard !== false
+				? evaluateCompletionMutationGuard({
+						permissions: childPermission,
+						task: taskForCompletionGuard,
+						messages: run.messages,
+						tools: step.tools,
+						mcpDirectTools: step.mcpDirectTools,
+					})
+				: undefined;
 		const completionGuardTriggered = completionGuard?.triggered === true && !run.observedMutationAttempt;
 		const completionGuardError = completionGuardTriggered
 			? "Subagent completed without making edits for an implementation task.\nIt appears to have returned planning or scratchpad output instead of applying changes."
 			: undefined;
-		const effectiveExitCode = toolAvailabilityError || completionGuardTriggered || structuredError
-			? 1
-			: hiddenError?.hasError
-				? (hiddenError.exitCode ?? 1)
-				: emptyOutputError
-					? 1
-					: run.error && run.exitCode === 0
+		const effectiveExitCode =
+			toolAvailabilityError || completionGuardTriggered || structuredError
+				? 1
+				: hiddenError?.hasError
+					? (hiddenError.exitCode ?? 1)
+					: emptyOutputError
 						? 1
-						: run.exitCode;
-		const error = toolAvailabilityError
-			?? completionGuardError
-			?? structuredError
-			?? (hiddenError?.hasError
+						: run.error && run.exitCode === 0
+							? 1
+							: run.exitCode;
+		const error =
+			toolAvailabilityError ??
+			completionGuardError ??
+			structuredError ??
+			(hiddenError?.hasError
 				? hiddenError.details
 					? `${hiddenError.errorType} failed (exit ${effectiveExitCode}): ${hiddenError.details}`
 					: `${hiddenError.errorType} failed with exit code ${effectiveExitCode}`
-				: emptyOutputError ?? (run.error || (run.exitCode !== 0 && run.stderr.trim() ? run.stderr.trim() : undefined)));
+				: (emptyOutputError ??
+					(run.error || (run.exitCode !== 0 && run.stderr.trim() ? run.stderr.trim() : undefined))));
 		const attempt: ModelAttempt = {
 			model: candidate ?? run.model ?? step.model ?? "default",
 			success: effectiveExitCode === 0 && !error,
@@ -418,13 +500,32 @@ export async function runSingleStep(
 		finalOutputSnapshot = outputSnapshot;
 		if (step.toolBudget) {
 			const toolMessages = run.messages.filter((message) => message.role === "toolResult");
-			const blockedMessage = toolMessages.find((message) => extractTextFromContent(message.content).includes("Tool budget hard limit reached"));
+			const blockedMessage = toolMessages.find((message) =>
+				extractTextFromContent(message.content).includes("Tool budget hard limit reached"),
+			);
 			toolBudgetBlocked = Boolean(blockedMessage);
-			toolBudget = toolBudgetState(step.toolBudget, toolMessages.length, blockedMessage ? (blockedMessage as { toolName?: string }).toolName : undefined);
+			toolBudget = toolBudgetState(
+				step.toolBudget,
+				toolMessages.length,
+				blockedMessage ? (blockedMessage as { toolName?: string }).toolName : undefined,
+			);
 		}
-		finalResult = { ...run, exitCode: effectiveExitCode, model: candidate ?? run.model, error, structuredOutput } as RunPiStreamingResult & { structuredOutput?: unknown };
+		finalResult = {
+			...run,
+			exitCode: effectiveExitCode,
+			model: candidate ?? run.model,
+			error,
+			structuredOutput,
+		} as RunPiStreamingResult & { structuredOutput?: unknown };
 		if (run.turnBudgetExceeded) break;
-		if (run.stopped || run.timedOut || ctx.timeoutSignal?.aborted || ctx.stopSignal?.aborted || ctx.skipAcceptance?.()) break;
+		if (
+			run.stopped ||
+			run.timedOut ||
+			ctx.timeoutSignal?.aborted ||
+			ctx.stopSignal?.aborted ||
+			ctx.skipAcceptance?.()
+		)
+			break;
 		if (attempt.success || completionGuardTriggered) break;
 		if (!isRetryableModelFailure(error) || index === candidates.length - 1) break;
 		attemptNotes.push(formatModelAttemptNote(attempt, candidates[index + 1]));
@@ -432,11 +533,14 @@ export async function runSingleStep(
 
 	const rawOutput = finalResult?.finalOutput ?? "";
 	const outputForPersistence = stripAcceptanceReport(rawOutput);
-	const resolvedOutput = step.outputPath && finalResult?.exitCode === 0
-		? resolveSingleOutput(step.outputPath, outputForPersistence, finalOutputSnapshot, ctx.sessionCwd ?? ctx.cwd)
-		: { fullOutput: outputForPersistence };
+	const resolvedOutput =
+		step.outputPath && finalResult?.exitCode === 0
+			? resolveSingleOutput(step.outputPath, outputForPersistence, finalOutputSnapshot, ctx.sessionCwd ?? ctx.cwd)
+			: { fullOutput: outputForPersistence };
 	const output = stripAcceptanceReport(resolvedOutput.fullOutput);
-	const outputReference = resolvedOutput.savedPath ? formatSavedOutputReference(resolvedOutput.savedPath, output) : undefined;
+	const outputReference = resolvedOutput.savedPath
+		? formatSavedOutputReference(resolvedOutput.savedPath, output)
+		: undefined;
 	let outputForSummary = output;
 	if (attemptNotes.length > 0) {
 		outputForSummary = `${attemptNotes.join("\n")}\n\n${outputForSummary}`.trim();
@@ -444,7 +548,10 @@ export async function runSingleStep(
 	if (finalResult?.stopped && !outputForSummary.trim()) {
 		outputForSummary = ctx.stopMessage ?? "Subagent stopped by user.";
 	} else if (!finalResult?.timedOut && !finalResult?.stopped && finalResult?.turnBudgetExceeded && turnBudget) {
-		outputForSummary = formatTurnBudgetOutput(turnBudgetExceededMessage(turnBudget, turnBudget.turnCount), outputForSummary);
+		outputForSummary = formatTurnBudgetOutput(
+			turnBudgetExceededMessage(turnBudget, turnBudget.turnCount),
+			outputForSummary,
+		);
 	} else if (!finalResult?.timedOut && !finalResult?.stopped && turnBudget?.outcome === "wrap-up-requested") {
 		const note = turnBudgetSoftNote(turnBudget, turnBudget.wrapUpRequestedAtTurn ?? turnBudget.turnCount);
 		outputForSummary = outputForSummary.trim() ? `${note}\n\n${outputForSummary}` : note;
@@ -463,41 +570,81 @@ export async function runSingleStep(
 		saveError: resolvedOutput.saveError,
 	});
 	outputForSummary = finalizedOutput.displayOutput;
-	const acceptance = step.effectiveAcceptance && !finalResult?.stopped && !finalResult?.turnBudgetExceeded && !ctx.timeoutSignal?.aborted && !ctx.stopSignal?.aborted && !ctx.skipAcceptance?.()
-		? await evaluateAcceptance({
-			acceptance: step.effectiveAcceptance,
-			output: outputForAcceptance,
-			fileOutput: childWrittenOutput !== undefined && step.outputPath
-				? { content: childWrittenOutput, path: step.outputPath, authoritative: step.outputMode === "file-only" }
-				: undefined,
-			cwd: step.cwd ?? ctx.cwd,
-			signal: combinedAbortSignal([ctx.timeoutSignal, ctx.stopSignal]),
-			abortMessage: ctx.stopSignal?.aborted ? ctx.stopMessage ?? "Subagent stopped by user." : ctx.timeoutMessage ?? "Subagent timed out.",
-		})
-		: undefined;
+	const acceptance =
+		step.effectiveAcceptance &&
+		!finalResult?.stopped &&
+		!finalResult?.turnBudgetExceeded &&
+		!ctx.timeoutSignal?.aborted &&
+		!ctx.stopSignal?.aborted &&
+		!ctx.skipAcceptance?.()
+			? await evaluateAcceptance({
+					acceptance: step.effectiveAcceptance,
+					output: outputForAcceptance,
+					fileOutput:
+						childWrittenOutput !== undefined && step.outputPath
+							? {
+									content: childWrittenOutput,
+									path: step.outputPath,
+									authoritative: step.outputMode === "file-only",
+								}
+							: undefined,
+					cwd: step.cwd ?? ctx.cwd,
+					signal: combinedAbortSignal([ctx.timeoutSignal, ctx.stopSignal]),
+					abortMessage: ctx.stopSignal?.aborted
+						? (ctx.stopMessage ?? "Subagent stopped by user.")
+						: (ctx.timeoutMessage ?? "Subagent timed out."),
+				})
+			: undefined;
 	const stoppedAfterAcceptance = finalResult?.stopped === true || ctx.stopSignal?.aborted === true;
-	const timedOutAfterAcceptance = !stoppedAfterAcceptance && (finalResult?.timedOut === true || ctx.timeoutSignal?.aborted === true);
+	const timedOutAfterAcceptance =
+		!stoppedAfterAcceptance && (finalResult?.timedOut === true || ctx.timeoutSignal?.aborted === true);
 	const turnBudgetExceeded = finalResult?.turnBudgetExceeded === true;
 	const effectiveAcceptance = step.effectiveAcceptance
 		? stoppedAfterAcceptance
-			? buildSkippedAcceptanceLedger(step.effectiveAcceptance, { id: "stopped", message: "Acceptance was not evaluated because the subagent was stopped." })
+			? buildSkippedAcceptanceLedger(step.effectiveAcceptance, {
+					id: "stopped",
+					message: "Acceptance was not evaluated because the subagent was stopped.",
+				})
 			: timedOutAfterAcceptance
-				? buildSkippedAcceptanceLedger(step.effectiveAcceptance, { id: "timeout", message: "Acceptance was not evaluated because the subagent timed out." })
+				? buildSkippedAcceptanceLedger(step.effectiveAcceptance, {
+						id: "timeout",
+						message: "Acceptance was not evaluated because the subagent timed out.",
+					})
 				: turnBudgetExceeded
-					? buildSkippedAcceptanceLedger(step.effectiveAcceptance, { id: "turn-budget", message: "Acceptance was not evaluated because the subagent exceeded its turn budget." })
+					? buildSkippedAcceptanceLedger(step.effectiveAcceptance, {
+							id: "turn-budget",
+							message: "Acceptance was not evaluated because the subagent exceeded its turn budget.",
+						})
 					: acceptance
 		: undefined;
 	const acceptanceFailure = effectiveAcceptance ? acceptanceFailureMessage(effectiveAcceptance) : undefined;
-	const acceptanceCanFailRun = acceptanceFailure && effectiveAcceptance?.explicit && (finalResult?.exitCode ?? 1) === 0 && !finalResult?.interrupted && !timedOutAfterAcceptance && !stoppedAfterAcceptance && !turnBudgetExceeded;
-	const effectiveFinalExitCode = timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded ? 1 : acceptanceCanFailRun ? 1 : finalResult?.exitCode ?? 1;
+	const acceptanceCanFailRun =
+		acceptanceFailure &&
+		effectiveAcceptance?.explicit &&
+		(finalResult?.exitCode ?? 1) === 0 &&
+		!finalResult?.interrupted &&
+		!timedOutAfterAcceptance &&
+		!stoppedAfterAcceptance &&
+		!turnBudgetExceeded;
+	const effectiveFinalExitCode =
+		timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded
+			? 1
+			: acceptanceCanFailRun
+				? 1
+				: (finalResult?.exitCode ?? 1);
 	const effectiveFinalError = stoppedAfterAcceptance
-		? ctx.stopMessage ?? "Subagent stopped by user."
+		? (ctx.stopMessage ?? "Subagent stopped by user.")
 		: timedOutAfterAcceptance
-			? ctx.timeoutMessage ?? "Subagent timed out."
+			? (ctx.timeoutMessage ?? "Subagent timed out.")
 			: turnBudgetExceeded
-				? finalResult?.error ?? (turnBudget ? turnBudgetExceededMessage(turnBudget, turnBudget.turnCount) : "Subagent exceeded turn budget.")
+				? (finalResult?.error ??
+					(turnBudget
+						? turnBudgetExceededMessage(turnBudget, turnBudget.turnCount)
+						: "Subagent exceeded turn budget."))
 				: acceptanceCanFailRun
-					? (finalResult?.error ? `${finalResult.error}\n${acceptanceFailure}` : acceptanceFailure)
+					? finalResult?.error
+						? `${finalResult.error}\n${acceptanceFailure}`
+						: acceptanceFailure
 					: finalResult?.error;
 
 	if (artifactPaths && ctx.artifactConfig?.enabled !== false) {
@@ -507,27 +654,33 @@ export async function runSingleStep(
 		if (ctx.artifactConfig?.includeMetadata !== false) {
 			fs.writeFileSync(
 				artifactPaths.metadataPath,
-				JSON.stringify({
-					runId: ctx.id,
-					agent: step.agent,
-					task,
-					exitCode: effectiveFinalExitCode,
-					model: finalResult?.model,
-					attemptedModels: attemptedModels.length > 0 ? attemptedModels : undefined,
-					modelAttempts,
-					error: effectiveFinalError,
-					acceptance: effectiveAcceptance,
-					...(transcriptWriter ? { transcriptPath: artifactPaths.transcriptPath } : {}),
-					transcriptError: transcriptWriter?.getError(),
-					skills: step.skills,
-					timestamp: Date.now(),
-				}, null, 2),
+				JSON.stringify(
+					{
+						runId: ctx.id,
+						agent: step.agent,
+						task,
+						exitCode: effectiveFinalExitCode,
+						model: finalResult?.model,
+						attemptedModels: attemptedModels.length > 0 ? attemptedModels : undefined,
+						modelAttempts,
+						error: effectiveFinalError,
+						acceptance: effectiveAcceptance,
+						...(transcriptWriter ? { transcriptPath: artifactPaths.transcriptPath } : {}),
+						transcriptError: transcriptWriter?.getError(),
+						skills: step.skills,
+						timestamp: Date.now(),
+					},
+					null,
+					2,
+				),
 				{ encoding: "utf-8", mode: 0o600 },
 			);
 		}
 	}
 
-	const usageRequests = parseSessionRequests(step.sessionFile ?? sessionDir).filter((request) => Boolean(step.sessionFile) || !priorRequestIds.has(request.id));
+	const usageRequests = parseSessionRequests(step.sessionFile ?? sessionDir).filter(
+		(request) => Boolean(step.sessionFile) || !priorRequestIds.has(request.id),
+	);
 	return {
 		childId: step.childId,
 		description: step.description,
@@ -537,8 +690,8 @@ export async function runSingleStep(
 		exitCode: effectiveFinalExitCode,
 		error: effectiveFinalError,
 		protocolError: finalResult?.protocolError,
-		sessionFile: step.sessionFile ?? (sessionDir ? findLatestSessionFile(sessionDir) ?? undefined : undefined),
-		receiptUsage: step.sessionFile ? parseSessionUsage(step.sessionFile) ?? undefined : undefined,
+		sessionFile: step.sessionFile ?? (sessionDir ? (findLatestSessionFile(sessionDir) ?? undefined) : undefined),
+		receiptUsage: step.sessionFile ? (parseSessionUsage(step.sessionFile) ?? undefined) : undefined,
 		usageRequests: usageRequests.length > 0 ? usageRequests : undefined,
 		intercomTarget: ctx.childIntercomTarget,
 		model: finalResult?.model,
@@ -548,18 +701,29 @@ export async function runSingleStep(
 		artifactPaths,
 		transcriptPath: transcriptWriter ? artifactPaths?.transcriptPath : undefined,
 		transcriptError: transcriptWriter?.getError(),
-		interrupted: timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded ? false : finalResult?.interrupted,
+		interrupted:
+			timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded ? false : finalResult?.interrupted,
 		timedOut: timedOutAfterAcceptance ? true : finalResult?.timedOut,
 		stopped: stoppedAfterAcceptance ? true : finalResult?.stopped,
 		turnBudget,
 		turnBudgetExceeded: turnBudgetExceeded || undefined,
-		wrapUpRequested: finalResult?.wrapUpRequested || turnBudget?.outcome === "wrap-up-requested" || turnBudgetExceeded || undefined,
+		wrapUpRequested:
+			finalResult?.wrapUpRequested || turnBudget?.outcome === "wrap-up-requested" || turnBudgetExceeded || undefined,
 		toolBudget,
 		toolBudgetBlocked: toolBudgetBlocked || undefined,
 		completionGuardTriggered: completionGuardTriggeredFinal,
-		structuredOutput: timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded ? undefined : (finalResult as (RunPiStreamingResult & { structuredOutput?: unknown }) | undefined)?.structuredOutput,
-		structuredOutputPath: timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded ? undefined : effectiveStructuredOutput?.outputPath,
-		structuredOutputSchemaPath: timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded ? undefined : effectiveStructuredOutput?.schemaPath,
+		structuredOutput:
+			timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded
+				? undefined
+				: (finalResult as (RunPiStreamingResult & { structuredOutput?: unknown }) | undefined)?.structuredOutput,
+		structuredOutputPath:
+			timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded
+				? undefined
+				: effectiveStructuredOutput?.outputPath,
+		structuredOutputSchemaPath:
+			timedOutAfterAcceptance || stoppedAfterAcceptance || turnBudgetExceeded
+				? undefined
+				: effectiveStructuredOutput?.schemaPath,
 		acceptance: effectiveAcceptance,
 		watchdog: finalResult?.watchdog,
 	};

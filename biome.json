@@ -38,8 +38,7 @@
 			"!pi/**/*",
 			"!hermes-agent/**/*",
 			"!kimi-cli/**/*",
-			"!extension-repos/**/*",
-			"!packages/coding-agent/src/builtin-extensions/**/*"
+			"!extension-repos/**/*"
 		]
 	}
 }

@@ -1,10 +1,10 @@
 import { Text } from "@earendil-works/pi-tui";
-import type { ExtensionAPI, ToolRenderContext } from "../core/extensions/types.ts";
-import { toolStatusDotFromContext } from "../modes/interactive/tool-renderers/render-utils.ts";
-import { onBrowserEnabledChange, readBrowserSettings } from "../core/browser/settings.ts";
-import { BROWSER_DESCRIPTION, type BrowserInput, BrowserParams } from "../core/browser/schema.ts";
 import type { BrowserSession } from "../core/browser/runtime.ts";
+import { BROWSER_DESCRIPTION, type BrowserInput, BrowserParams } from "../core/browser/schema.ts";
+import { onBrowserEnabledChange, readBrowserSettings } from "../core/browser/settings.ts";
+import type { ExtensionAPI, ToolRenderContext } from "../core/extensions/types.ts";
 import type { Theme } from "../core/theme/theme.ts";
+import { toolStatusDotFromContext } from "../modes/interactive/tool-renderers/render-utils.ts";
 
 const BROWSER_ACTIVITY_TICK_MS = 18;
 
@@ -55,7 +55,11 @@ export function describeBrowserActivity(input: BrowserInput, state: BrowserActiv
 		return failed ? `Failed to fill ${target}` : pending ? `Filling ${target}` : `Filled ${target}`;
 	}
 	if (input.interaction === "select") {
-		return failed ? `Failed to select an option in ${target}` : pending ? `Selecting an option in ${target}` : `Selected an option in ${target}`;
+		return failed
+			? `Failed to select an option in ${target}`
+			: pending
+				? `Selecting an option in ${target}`
+				: `Selected an option in ${target}`;
 	}
 	if (input.interaction === "check") {
 		const verb = input.checked === false ? "uncheck" : "check";
@@ -65,7 +69,11 @@ export function describeBrowserActivity(input: BrowserInput, state: BrowserActiv
 	}
 	if (input.interaction === "press") {
 		const key = input.value || "a key";
-		return failed ? `Failed to press ${key} on ${target}` : pending ? `Pressing ${key} on ${target}` : `Pressed ${key} on ${target}`;
+		return failed
+			? `Failed to press ${key} on ${target}`
+			: pending
+				? `Pressing ${key} on ${target}`
+				: `Pressed ${key} on ${target}`;
 	}
 	return failed ? `Failed to click ${target}` : pending ? `Clicking ${target}` : `Clicked ${target}`;
 }
@@ -125,15 +133,15 @@ export function renderBrowserActivity(
 	theme: Theme,
 	context: ToolRenderContext<unknown, BrowserInput>,
 ): Text {
-	const component = context.lastComponent instanceof BrowserActivityText
-		? context.lastComponent
-		: new BrowserActivityText();
+	const component =
+		context.lastComponent instanceof BrowserActivityText ? context.lastComponent : new BrowserActivityText();
 	const state: BrowserActivityState = context.isPartial ? "pending" : context.isError ? "error" : "success";
 	const activity = describeBrowserActivity(args, state);
 	const animate = context.executionStarted || context.result === undefined;
 	component.setActivity(
 		activity,
-		(text) => `${toolStatusDotFromContext(context, theme)} ${theme.fg(state === "error" ? "error" : "toolTitle", text)}`,
+		(text) =>
+			`${toolStatusDotFromContext(context, theme)} ${theme.fg(state === "error" ? "error" : "toolTitle", text)}`,
 		animate,
 		context.requestRender,
 	);
@@ -166,7 +174,8 @@ export default function browserExtension(pi: ExtensionAPI): void {
 		});
 	});
 	pi.on("agent_end", async (event) => {
-		if (event.messages.some((message) => message.role === "assistant" && message.stopReason === "aborted")) await close();
+		if (event.messages.some((message) => message.role === "assistant" && message.stopReason === "aborted"))
+			await close();
 	});
 	pi.registerTool({
 		name: "browser",
@@ -180,7 +189,8 @@ export default function browserExtension(pi: ExtensionAPI): void {
 			}
 			const current = generation;
 			const { BrowserSession } = await import("../core/browser/runtime.ts");
-			if (current !== generation || signal?.aborted) throw new Error("Browser call cancelled during initialization.");
+			if (current !== generation || signal?.aborted)
+				throw new Error("Browser call cancelled during initialization.");
 			session ??= new BrowserSession(readBrowserSettings().allowPrivate);
 			return session.run(input, signal);
 		},

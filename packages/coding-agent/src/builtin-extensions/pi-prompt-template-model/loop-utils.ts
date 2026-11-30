@@ -16,7 +16,11 @@ interface CollectedSummaryData {
 	lastAssistantText: string;
 }
 
-function collectAssistantActions(messages: Message[], filesRead: Set<string>, filesWritten: Set<string>): { commandCount: number; lastText: string } {
+function collectAssistantActions(
+	messages: Message[],
+	filesRead: Set<string>,
+	filesWritten: Set<string>,
+): { commandCount: number; lastText: string } {
 	let commandCount = 0;
 	let lastText = "";
 
@@ -69,7 +73,9 @@ function collectSummaryData(entries: SessionEntry[]): CollectedSummaryData {
 		const messageGroups =
 			delegated.parallelResults && delegated.parallelResults.length > 0
 				? delegated.parallelResults.map((result) => result.messages ?? [])
-				: delegated.messages ? [delegated.messages] : [];
+				: delegated.messages
+					? [delegated.messages]
+					: [];
 		for (const messages of messageGroups) {
 			const collected = collectAssistantActions(messages, filesRead, filesWritten);
 			commandCount += collected.commandCount;
@@ -112,10 +118,16 @@ function formatSummary(header: string, entries: SessionEntry[], preserveOutcome 
 	return summary;
 }
 
-export function generateIterationSummary(entries: SessionEntry[], task: string, iteration: number, totalIterations: number | null): string {
-	const header = totalIterations !== null
-		? `[Loop iteration ${iteration}/${totalIterations}]\nTask: "${task}"`
-		: `[Loop iteration ${iteration}]\nTask: "${task}"`;
+export function generateIterationSummary(
+	entries: SessionEntry[],
+	task: string,
+	iteration: number,
+	totalIterations: number | null,
+): string {
+	const header =
+		totalIterations !== null
+			? `[Loop iteration ${iteration}/${totalIterations}]\nTask: "${task}"`
+			: `[Loop iteration ${iteration}]\nTask: "${task}"`;
 	return formatSummary(header, entries);
 }
 
@@ -158,7 +170,10 @@ export function didIterationMakeChanges(entries: SessionEntry[]): boolean {
 	return false;
 }
 
-export function getIterationEntries(ctx: Pick<ExtensionContext, "sessionManager">, startId: string | null): SessionEntry[] {
+export function getIterationEntries(
+	ctx: Pick<ExtensionContext, "sessionManager">,
+	startId: string | null,
+): SessionEntry[] {
 	const branch = ctx.sessionManager.getBranch();
 	if (!startId) return branch;
 	const startIdx = branch.findIndex((e) => e.id === startId);

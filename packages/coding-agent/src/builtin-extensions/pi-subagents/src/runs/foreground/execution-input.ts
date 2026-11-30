@@ -1,14 +1,26 @@
 // Checks and normalizes a subagent call's parameters before a run starts: mode, chain bindings, repeated counts,
 // prompt-driven children, timeout and tool budget.
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
-import { type DelegatedTaskInput, normalizeChildSpec } from "../../shared/child-spec.ts";
-import { type ChainStep, isParallelStep, isDynamicParallelStep, type SequentialStep, type Materialized } from "../../shared/settings.ts";
 import { normalizeSkillInput } from "../../agents/skills.ts";
-import { validateChainOutputBindingsWithContext, ChainOutputValidationError } from "../shared/chain-outputs.ts";
+import { type DelegatedTaskInput, normalizeChildSpec } from "../../shared/child-spec.ts";
+import {
+	type ChainStep,
+	isDynamicParallelStep,
+	isParallelStep,
+	type Materialized,
+	type SequentialStep,
+} from "../../shared/settings.ts";
+import type {
+	ChildRuntimeConfig,
+	ChildSpec,
+	Details,
+	ResolvedToolBudget,
+	ToolBudgetConfig,
+} from "../../shared/types.ts";
 import { validateExecutionAcceptance } from "../shared/acceptance.ts";
+import { ChainOutputValidationError, validateChainOutputBindingsWithContext } from "../shared/chain-outputs.ts";
 import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
-import type { Details, ChildSpec, ChildRuntimeConfig, ResolvedToolBudget, ToolBudgetConfig } from "../../shared/types.ts";
-import type { SubagentParamsLike, MaterializedParams, TaskParam } from "./executor-types.ts";
+import type { MaterializedParams, SubagentParamsLike, TaskParam } from "./executor-types.ts";
 import { withForkContext } from "./fork-policy.ts";
 
 export function validateExecutionInput(
@@ -42,7 +54,12 @@ export function validateExecutionInput(
 
 	if (hasSingle && !params.description) {
 		return {
-			content: [{ type: "text", text: "description is required and must be a concise single-line label (max 80 characters)." }],
+			content: [
+				{
+					type: "text",
+					text: "description is required and must be a concise single-line label (max 80 characters).",
+				},
+			],
 			isError: true,
 			details: { mode: "single" as const, results: [] },
 		};
@@ -74,14 +91,24 @@ export function validateExecutionInput(
 			const missingTaskIndex = firstStep.parallel.findIndex((t) => !t.task);
 			if (missingTaskIndex !== -1) {
 				return {
-					content: [{ type: "text", text: `First parallel step: task ${missingTaskIndex + 1} must have a task (no previous output to reference)` }],
+					content: [
+						{
+							type: "text",
+							text: `First parallel step: task ${missingTaskIndex + 1} must have a task (no previous output to reference)`,
+						},
+					],
 					isError: true,
 					details: { mode: "chain" as const, results: [] },
 				};
 			}
 		} else if (isDynamicParallelStep(firstStep)) {
 			return {
-				content: [{ type: "text", text: "First step in chain cannot be dynamic fanout; expand.from requires a prior structured named output" }],
+				content: [
+					{
+						type: "text",
+						text: "First step in chain cannot be dynamic fanout; expand.from requires a prior structured named output",
+					},
+				],
 				isError: true,
 				details: { mode: "chain" as const, results: [] },
 			};
@@ -105,7 +132,9 @@ export function validateExecutionInput(
 				const missing = step.parallel.findIndex((t) => !t.description);
 				if (missing !== -1) {
 					return {
-						content: [{ type: "text", text: `description is required (step ${i + 1}, parallel task ${missing + 1})` }],
+						content: [
+							{ type: "text", text: `description is required (step ${i + 1}, parallel task ${missing + 1})` },
+						],
 						isError: true,
 						details: { mode: "chain" as const, results: [] },
 					};
@@ -124,7 +153,10 @@ export function validateExecutionInput(
 	return null;
 }
 
-export function validateExecutionChainBindings(params: SubagentParamsLike, dynamicFanoutMaxItems?: number): AgentToolResult<Details> | null {
+export function validateExecutionChainBindings(
+	params: SubagentParamsLike,
+	dynamicFanoutMaxItems?: number,
+): AgentToolResult<Details> | null {
 	if ((params.chain?.length ?? 0) === 0) return null;
 	try {
 		validateChainOutputBindingsWithContext(params.chain as ChainStep[], { maxItems: dynamicFanoutMaxItems });
@@ -185,7 +217,10 @@ export function internalizePromptDrivenChildren(
 ): { params: MaterializedParams; agents: ChildRuntimeConfig[] } {
 	const agents: ChildRuntimeConfig[] = [];
 	let flatIndex = 0;
-	const normalize = <T extends DelegatedTaskInput>(input: T, defaultTask?: string): { input: Materialized<T>; spec: ChildSpec } => {
+	const normalize = <T extends DelegatedTaskInput>(
+		input: T,
+		defaultTask?: string,
+	): { input: Materialized<T>; spec: ChildSpec } => {
 		const spec = normalizeChildSpec(input, {
 			parentMode: options.parentMode,
 			runId: options.runId,
@@ -253,24 +288,37 @@ export function resolveForegroundTimeout(params: SubagentParamsLike): { timeoutM
 	const rawTimeout = params.timeoutMs;
 	const rawMaxRuntime = params.maxRuntimeMs;
 	if (rawTimeout === undefined && rawMaxRuntime === undefined) return {};
-	for (const [name, value] of [["timeoutMs", rawTimeout], ["maxRuntimeMs", rawMaxRuntime]] as const) {
+	for (const [name, value] of [
+		["timeoutMs", rawTimeout],
+		["maxRuntimeMs", rawMaxRuntime],
+	] as const) {
 		if (value === undefined) continue;
 		if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
 			return { error: `${name} must be a positive integer.` };
 		}
 	}
 	if (rawTimeout !== undefined && rawMaxRuntime !== undefined && rawTimeout !== rawMaxRuntime) {
-		return { error: "timeoutMs and maxRuntimeMs are aliases; provide only one value or use the same value for both." };
+		return {
+			error: "timeoutMs and maxRuntimeMs are aliases; provide only one value or use the same value for both.",
+		};
 	}
 	return { timeoutMs: rawTimeout ?? rawMaxRuntime };
 }
 
-export function resolveToolBudget(raw: unknown, label = "toolBudget"): { toolBudget?: ResolvedToolBudget; error?: string } {
+export function resolveToolBudget(
+	raw: unknown,
+	label = "toolBudget",
+): { toolBudget?: ResolvedToolBudget; error?: string } {
 	const resolved = validateToolBudgetConfig(raw, label);
 	return { toolBudget: resolved.budget, error: resolved.error };
 }
 
-export function resolveEffectiveToolBudget(input: { stepBudget?: ToolBudgetConfig; runBudget?: ResolvedToolBudget; agentBudget?: ToolBudgetConfig; configBudget?: ToolBudgetConfig }): { toolBudget?: ResolvedToolBudget; error?: string } {
+export function resolveEffectiveToolBudget(input: {
+	stepBudget?: ToolBudgetConfig;
+	runBudget?: ResolvedToolBudget;
+	agentBudget?: ToolBudgetConfig;
+	configBudget?: ToolBudgetConfig;
+}): { toolBudget?: ResolvedToolBudget; error?: string } {
 	if (input.stepBudget !== undefined) return resolveToolBudget(input.stepBudget, "toolBudget");
 	if (input.runBudget !== undefined) return { toolBudget: input.runBudget };
 	if (input.agentBudget !== undefined) return resolveToolBudget(input.agentBudget, "agent.toolBudget");
@@ -285,7 +333,7 @@ function expandTopLevelTaskCounts(tasks: TaskParam[]): { tasks?: TaskParam[]; er
 		if (rawCount !== undefined && (typeof rawCount !== "number" || !Number.isInteger(rawCount) || rawCount < 1)) {
 			return { error: `tasks[${taskIndex}].count must be an integer >= 1` };
 		}
-		const { count, ...concreteTask } = task;
+		const { count: _count, ...concreteTask } = task;
 		for (let repeat = 0; repeat < (rawCount ?? 1); repeat++) {
 			expanded.push({ ...concreteTask });
 		}
@@ -308,7 +356,7 @@ function expandChainParallelCounts(chain: ChainStep[]): { chain?: ChainStep[]; e
 			if (rawCount !== undefined && (typeof rawCount !== "number" || !Number.isInteger(rawCount) || rawCount < 1)) {
 				return { error: `chain[${stepIndex}].parallel[${taskIndex}].count must be an integer >= 1` };
 			}
-			const { count, ...concreteTask } = task;
+			const { count: _count, ...concreteTask } = task;
 			for (let repeat = 0; repeat < (rawCount ?? 1); repeat++) {
 				expandedParallel.push({ ...concreteTask });
 			}
@@ -318,7 +366,10 @@ function expandChainParallelCounts(chain: ChainStep[]): { chain?: ChainStep[]; e
 	return { chain: expandedChain };
 }
 
-export function normalizeRepeatedParallelCounts(params: SubagentParamsLike): { params?: SubagentParamsLike; error?: AgentToolResult<Details> } {
+export function normalizeRepeatedParallelCounts(params: SubagentParamsLike): {
+	params?: SubagentParamsLike;
+	error?: AgentToolResult<Details>;
+} {
 	if (params.tasks) {
 		const expandedTasks = expandTopLevelTaskCounts(params.tasks);
 		if (expandedTasks.error) {

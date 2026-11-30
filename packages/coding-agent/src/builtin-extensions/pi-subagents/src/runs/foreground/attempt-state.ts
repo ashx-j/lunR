@@ -1,31 +1,32 @@
 // The state one foreground model attempt (`runSingleAttempt`) shares across its child process, event
 // handling and finalization, plus the control-event queue and the snapshots its progress updates send.
-import { parseSessionUsage } from "../../shared/session-tokens.ts";
-import { splitKnownThinkingSuffix } from "../../shared/model-info.ts";
+
 import { existsSync, unlinkSync } from "node:fs";
 import type { Message } from "@earendil-works/pi-ai";
-import type { ChildSpec } from "../../shared/types.ts";
 import type { ChildTranscriptWriter } from "../../shared/child-transcript.ts";
+import { splitKnownThinkingSuffix } from "../../shared/model-info.ts";
+import { parseSessionUsage } from "../../shared/session-tokens.ts";
 import type {
 	AgentProgress,
 	ArtifactPaths,
+	ChildSpec,
 	ControlEvent,
 	RunSyncOptions,
 	SingleResult,
 	Usage,
 } from "../../shared/types.ts";
-import {
-	DEFAULT_CONTROL_CONFIG,
-	claimControlNotification,
-	shouldNotifyControlEvent,
-} from "../shared/subagent-control.ts";
+import { resolveChildWatchdogConfig } from "../../watchdog/child-status.ts";
+import { resolveWatchdogConfig } from "../../watchdog/settings.ts";
 import { resolveChildExcludeTools } from "../shared/child-tools.ts";
 import { applyThinkingSuffix, buildPiArgs } from "../shared/pi-args.ts";
 import type { SingleOutputSnapshot } from "../shared/single-output.ts";
-import { appendTurnBudgetSystemPrompt, initialTurnBudgetState } from "../shared/turn-budget.ts";
+import {
+	claimControlNotification,
+	DEFAULT_CONTROL_CONFIG,
+	shouldNotifyControlEvent,
+} from "../shared/subagent-control.ts";
 import { initialToolBudgetState } from "../shared/tool-budget.ts";
-import { resolveWatchdogConfig } from "../../watchdog/settings.ts";
-import { resolveChildWatchdogConfig } from "../../watchdog/child-status.ts";
+import { appendTurnBudgetSystemPrompt, initialTurnBudgetState } from "../shared/turn-budget.ts";
 
 /** The output text written to the output artifact, keyed by the attempt's result. */
 export const artifactOutputByResult = new WeakMap<SingleResult, string>();
@@ -33,14 +34,26 @@ export const artifactOutputByResult = new WeakMap<SingleResult, string>();
 export const acceptanceOutputByResult = new WeakMap<SingleResult, string>();
 
 export function emptyUsage(): Required<Usage> {
-	return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0, unknownRequests: 0, partialRequests: 0, unknownCosts: 0 };
+	return {
+		input: 0,
+		output: 0,
+		cacheRead: 0,
+		cacheWrite: 0,
+		cost: 0,
+		turns: 0,
+		unknownRequests: 0,
+		partialRequests: 0,
+		unknownCosts: 0,
+	};
 }
 
 export function formatTimeoutMessage(timeoutMs: number): string {
 	return `Subagent timed out after ${timeoutMs}ms.`;
 }
 
-function resolveAttemptTimeout(options: RunSyncOptions): { timeoutMs: number; remainingMs: number; message: string } | undefined {
+function resolveAttemptTimeout(
+	options: RunSyncOptions,
+): { timeoutMs: number; remainingMs: number; message: string } | undefined {
 	if (options.timeoutMs === undefined) return undefined;
 	const deadlineAt = options.deadlineAt ?? Date.now() + options.timeoutMs;
 	return {
@@ -70,15 +83,20 @@ export function snapshotProgress(progress: AgentProgress): AgentProgress {
 export function snapshotResult(result: SingleResult, progress: AgentProgress): SingleResult {
 	return {
 		...result,
-		messages: result.outputMode === "file-only" && result.savedOutputPath ? undefined : result.messages ? [...result.messages] : undefined,
+		messages:
+			result.outputMode === "file-only" && result.savedOutputPath
+				? undefined
+				: result.messages
+					? [...result.messages]
+					: undefined,
 		usage: { ...result.usage },
 		skills: result.skills ? [...result.skills] : undefined,
 		attemptedModels: result.attemptedModels ? [...result.attemptedModels] : undefined,
 		modelAttempts: result.modelAttempts
 			? result.modelAttempts.map((attempt) => ({
-				...attempt,
-				usage: attempt.usage ? { ...attempt.usage } : undefined,
-			}))
+					...attempt,
+					usage: attempt.usage ? { ...attempt.usage } : undefined,
+				}))
 			: undefined,
 		controlEvents: result.controlEvents ? result.controlEvents.map((event) => ({ ...event })) : undefined,
 		progress,
@@ -127,18 +145,23 @@ export function createAttemptState(
 	const watchdogConfig = resolveWatchdogConfig(options.cwd ?? runtimeCwd);
 	const childWatchdog = watchdogConfig.ok
 		? resolveChildWatchdogConfig({
-			config: watchdogConfig.config,
-			agent: spec.childId,
-			runId: options.runId,
-			childIndex: options.index ?? 0,
-		})
+				config: watchdogConfig.config,
+				agent: spec.childId,
+				runId: options.runId,
+				childIndex: options.index ?? 0,
+			})
 		: undefined;
 	const excludeTools = resolveChildExcludeTools({
 		permissions: spec.effectivePermissions,
 		fanoutAuthorized: spec.fanoutAuthorized,
 	});
 	const appendPrompt = appendTurnBudgetSystemPrompt(shared.systemPrompt, options.turnBudget);
-	const { args, env: sharedEnv, tempDir, toolDiagnosticPath } = buildPiArgs({
+	const {
+		args,
+		env: sharedEnv,
+		tempDir,
+		toolDiagnosticPath,
+	} = buildPiArgs({
 		baseArgs: ["--mode", "json", "-p"],
 		task,
 		sessionEnabled: shared.sessionEnabled,
@@ -174,7 +197,9 @@ export function createAttemptState(
 		waitToolEnabled: options.waitToolEnabled,
 	});
 
-	const thinkingFromModel = modelArg ? splitKnownThinkingSuffix(modelArg).thinkingSuffix.slice(1) || undefined : undefined;
+	const thinkingFromModel = modelArg
+		? splitKnownThinkingSuffix(modelArg).thinkingSuffix.slice(1) || undefined
+		: undefined;
 	// messages and usage start filled in here and are only replaced by full values.
 	const result: SingleResult & { messages: Message[]; usage: Required<Usage> } = {
 		childId: spec.childId,
@@ -234,9 +259,24 @@ export function createAttemptState(
 		observedMutationAttempt: false,
 	};
 	return {
-		runtimeCwd, spec, task, options, shared,
-		usageBeforeAttempt, childWatchdog, args, sharedEnv, tempDir, toolDiagnosticPath,
-		result, startTime, controlConfig, allControlEvents, emittedControlEventKeys, progress, attemptTimeout,
+		runtimeCwd,
+		spec,
+		task,
+		options,
+		shared,
+		usageBeforeAttempt,
+		childWatchdog,
+		args,
+		sharedEnv,
+		tempDir,
+		toolDiagnosticPath,
+		result,
+		startTime,
+		controlConfig,
+		allControlEvents,
+		emittedControlEventKeys,
+		progress,
+		attemptTimeout,
 		...flags,
 	};
 }

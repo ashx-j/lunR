@@ -1,26 +1,30 @@
 import { createHash } from "node:crypto";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { computeWatchdogRepoChangeSignature, eventIndicatesRepoEdit, type WatchdogRepoChangeSignature } from "./change-signature.ts";
+import {
+	computeWatchdogRepoChangeSignature,
+	eventIndicatesRepoEdit,
+	type WatchdogRepoChangeSignature,
+} from "./change-signature.ts";
 import { WatchdogEmissionGuard } from "./emission-guard.ts";
 import {
 	collectWatchdogLspDiagnostics,
 	formatWatchdogLspDiagnosticsBlock,
+	type WatchdogLspDiagnosticsFunction,
 	WatchdogLspDiagnosticsLedger,
 	watchdogWarningFromLspDiagnostics,
-	type WatchdogLspDiagnosticsFunction,
 } from "./lsp-diagnostics.ts";
 import { resolveWatchdogConfig } from "./settings.ts";
 import { formatWatchdogTurnDelta } from "./turn-delta.ts";
-import {
-	type ResolvedWatchdogConfig,
-	type WatchdogEndpointConfig,
-	type WatchdogLspRuntimeSnapshot,
-	type WatchdogRuntimeStatus,
-	type WatchdogSettingsError,
-	type WatchdogSettingsResult,
-	type WatchdogSettingsSource,
-	type WatchdogWarning,
-	type WatchdogWarningDetails,
+import type {
+	ResolvedWatchdogConfig,
+	WatchdogEndpointConfig,
+	WatchdogLspRuntimeSnapshot,
+	WatchdogRuntimeStatus,
+	WatchdogSettingsError,
+	WatchdogSettingsResult,
+	WatchdogSettingsSource,
+	WatchdogWarning,
+	WatchdogWarningDetails,
 } from "./types.ts";
 import { normalizeWatchdogWarningDetails } from "./warning-format.ts";
 
@@ -40,7 +44,10 @@ export interface WatchdogReviewRequest {
 	signal?: AbortSignal;
 }
 
-export type WatchdogReviewFunction = (request: WatchdogReviewRequest) => Promise<WatchdogReviewResult | void> | WatchdogReviewResult | void;
+export type WatchdogReviewFunction = (
+	request: WatchdogReviewRequest,
+	// biome-ignore lint/suspicious/noConfusingVoidType: void lets a reviewer return nothing, as in core extension handlers.
+) => Promise<WatchdogReviewResult | void> | WatchdogReviewResult | void;
 
 export interface WatchdogRuntimeSnapshot {
 	status: WatchdogRuntimeStatus;
@@ -106,7 +113,10 @@ function reviewInputSignature(input: string): string {
 
 export class MainWatchdogRuntime {
 	private cwd: string;
-	private readonly resolveConfig: (cwd: string, options?: { session?: Record<string, unknown> }) => WatchdogSettingsResult;
+	private readonly resolveConfig: (
+		cwd: string,
+		options?: { session?: Record<string, unknown> },
+	) => WatchdogSettingsResult;
 	private readonly review: WatchdogReviewFunction;
 	private readonly reviewConnected: boolean;
 	private readonly reviewDescription: string;
@@ -164,22 +174,27 @@ export class MainWatchdogRuntime {
 		this.cwd = ctx.cwd;
 		this.sessionOverrideEnabled = undefined;
 		this.sessionModelOverride = undefined;
-		this.reset("session_start", { clearReviewInputSignature: true, clearChangeSignature: true, clearLspLedger: true });
+		this.reset("session_start", {
+			clearReviewInputSignature: true,
+			clearChangeSignature: true,
+			clearLspLedger: true,
+		});
 		this.refreshConfig(ctx.cwd);
 	}
 
 	refreshConfig(cwd = this.cwd): WatchdogSettingsResult {
 		this.cwd = cwd;
 		const wasEnabled = this.isEnabled();
-		const session = this.sessionOverrideEnabled === undefined && this.sessionModelOverride === undefined
-			? undefined
-			: {
-				...(this.sessionOverrideEnabled === undefined ? {} : { enabled: this.sessionOverrideEnabled }),
-				main: {
-					...(this.sessionOverrideEnabled === undefined ? {} : { enabled: this.sessionOverrideEnabled }),
-					...(this.sessionModelOverride ?? {}),
-				},
-			};
+		const session =
+			this.sessionOverrideEnabled === undefined && this.sessionModelOverride === undefined
+				? undefined
+				: {
+						...(this.sessionOverrideEnabled === undefined ? {} : { enabled: this.sessionOverrideEnabled }),
+						main: {
+							...(this.sessionOverrideEnabled === undefined ? {} : { enabled: this.sessionOverrideEnabled }),
+							...(this.sessionModelOverride ?? {}),
+						},
+					};
 		this.configResult = this.resolveConfig(this.cwd, session === undefined ? undefined : { session });
 		if (this.configResult.config.maxWarnings !== this.guardMaxWarnings) {
 			this.guardMaxWarnings = this.configResult.config.maxWarnings;
@@ -199,7 +214,10 @@ export class MainWatchdogRuntime {
 		return this.getSnapshot();
 	}
 
-	setSessionModel(patch: { model?: string | null; thinking?: WatchdogEndpointConfig["thinking"] | null }, cwd = this.cwd): WatchdogRuntimeSnapshot {
+	setSessionModel(
+		patch: { model?: string | null; thinking?: WatchdogEndpointConfig["thinking"] | null },
+		cwd = this.cwd,
+	): WatchdogRuntimeSnapshot {
 		const next = { ...(this.sessionModelOverride ?? {}) };
 		if (patch.model === null) delete next.model;
 		else if (patch.model !== undefined) next.model = patch.model;
@@ -226,7 +244,10 @@ export class MainWatchdogRuntime {
 		return this.getSnapshot();
 	}
 
-	reset(_reason = "reset", options: { clearReviewInputSignature?: boolean; clearChangeSignature?: boolean; clearLspLedger?: boolean } = {}): void {
+	reset(
+		_reason = "reset",
+		options: { clearReviewInputSignature?: boolean; clearChangeSignature?: boolean; clearLspLedger?: boolean } = {},
+	): void {
 		this.abortActiveAgentEnd();
 		this.epoch++;
 		this.status = "idle";
@@ -371,7 +392,10 @@ export class MainWatchdogRuntime {
 	}
 
 	recordDisplayedWarning(warning: WatchdogWarning): WatchdogWarningDetails {
-		const details = normalizeWatchdogWarningDetails(warning, { state: "displayed", source: warning.source ?? "main" });
+		const details = normalizeWatchdogWarningDetails(warning, {
+			state: "displayed",
+			source: warning.source ?? "main",
+		});
 		this.lastWarning = details;
 		return details;
 	}
@@ -418,7 +442,13 @@ export class MainWatchdogRuntime {
 	}
 
 	private isAgentEndCurrent(epoch: number, agentEndId: number): boolean {
-		return !this.disposed && this.epoch === epoch && this.activeAgentEndId === agentEndId && this.waitingAtAgentEnd && this.isEnabled();
+		return (
+			!this.disposed &&
+			this.epoch === epoch &&
+			this.activeAgentEndId === agentEndId &&
+			this.waitingAtAgentEnd &&
+			this.isEnabled()
+		);
 	}
 
 	private isCurrent(epoch: number, reviewId: number): boolean {
@@ -475,14 +505,16 @@ export class MainWatchdogRuntime {
 		this.status = "reviewing";
 		let timeout: ReturnType<typeof setTimeout> | undefined;
 		const abortController = new AbortController();
-		const reviewPromise = Promise.resolve().then(() => this.review({
-			delta,
-			epoch: reviewEpoch,
-			reviewId,
-			config: this.configResult.config,
-			signal: abortController.signal,
-			emitWarning: (warning) => this.acceptWarning(reviewEpoch, reviewId, warning),
-		}));
+		const reviewPromise = Promise.resolve().then(() =>
+			this.review({
+				delta,
+				epoch: reviewEpoch,
+				reviewId,
+				config: this.configResult.config,
+				signal: abortController.signal,
+				emitWarning: (warning) => this.acceptWarning(reviewEpoch, reviewId, warning),
+			}),
+		);
 		try {
 			const result = await Promise.race([
 				reviewPromise,
@@ -558,11 +590,18 @@ export class MainWatchdogRuntime {
 			return current;
 		}
 		return this.observedRepoEditThisTurn
-			? { root: cwd, key: `observed-edit:${this.epoch}:${this.reviewIdCounter}:${this.pendingDeltaChars}`, changedPaths: [] }
+			? {
+					root: cwd,
+					key: `observed-edit:${this.epoch}:${this.reviewIdCounter}:${this.pendingDeltaChars}`,
+					changedPaths: [],
+				}
 			: undefined;
 	}
 
-	private async collectLspDiagnostics(changeSignature: WatchdogRepoChangeSignature | undefined, current: { epoch: number; agentEndId: number; signal: AbortSignal }): Promise<string> {
+	private async collectLspDiagnostics(
+		changeSignature: WatchdogRepoChangeSignature | undefined,
+		current: { epoch: number; agentEndId: number; signal: AbortSignal },
+	): Promise<string> {
 		const config = this.configResult.config.lsp;
 		if (!config.enabled || !changeSignature?.changedPaths.length) {
 			this.lastLspSnapshot = {
@@ -616,12 +655,13 @@ export class MainWatchdogRuntime {
 	}
 
 	private lspSnapshot(): WatchdogLspRuntimeSnapshot {
-		if (this.lastLspSnapshot) return {
-			...this.lastLspSnapshot,
-			checkedPaths: [...this.lastLspSnapshot.checkedPaths],
-			skippedPaths: [...this.lastLspSnapshot.skippedPaths],
-			diagnostics: [...this.lastLspSnapshot.diagnostics],
-		};
+		if (this.lastLspSnapshot)
+			return {
+				...this.lastLspSnapshot,
+				checkedPaths: [...this.lastLspSnapshot.checkedPaths],
+				skippedPaths: [...this.lastLspSnapshot.skippedPaths],
+				diagnostics: [...this.lastLspSnapshot.diagnostics],
+			};
 		const enabled = this.isEnabled() && this.configResult.config.lsp.enabled;
 		return {
 			enabled,
@@ -640,7 +680,11 @@ export class MainWatchdogRuntime {
 		if (entry.length > MAX_REVIEW_INPUT_CHARS) entry = entry.slice(-MAX_REVIEW_INPUT_CHARS);
 		this.pendingDeltas.push(entry);
 		this.pendingDeltaChars += entry.length;
-		while (this.pendingDeltas.length > 1 && this.pendingDeltaChars + (this.pendingDeltas.length - 1) * REVIEW_DELTA_SEPARATOR.length > MAX_REVIEW_INPUT_CHARS) {
+		while (
+			this.pendingDeltas.length > 1 &&
+			this.pendingDeltaChars + (this.pendingDeltas.length - 1) * REVIEW_DELTA_SEPARATOR.length >
+				MAX_REVIEW_INPUT_CHARS
+		) {
 			const removed = this.pendingDeltas.shift();
 			if (removed) this.pendingDeltaChars -= removed.length;
 		}
@@ -652,20 +696,17 @@ export class MainWatchdogRuntime {
 			? ["Changed repo paths:", ...changeSignature.changedPaths.slice(0, 200).map((file) => `- ${file}`)].join("\n")
 			: "";
 		const contextPieces = [changes, lspBlock].filter(Boolean);
-		if (!contextPieces.length) return input.length > MAX_REVIEW_INPUT_CHARS ? input.slice(-MAX_REVIEW_INPUT_CHARS) : input;
+		if (!contextPieces.length)
+			return input.length > MAX_REVIEW_INPUT_CHARS ? input.slice(-MAX_REVIEW_INPUT_CHARS) : input;
 
 		const maxContextLength = Math.floor(MAX_REVIEW_INPUT_CHARS / 2);
 		const maxPieceLength = Math.max(1_000, Math.floor(maxContextLength / contextPieces.length));
-		const boundedContext = contextPieces.map((piece) => piece.length > maxPieceLength
-			? `${piece.slice(0, maxPieceLength - 6)}\n- ...`
-			: piece).join(REVIEW_DELTA_SEPARATOR);
+		const boundedContext = contextPieces
+			.map((piece) => (piece.length > maxPieceLength ? `${piece.slice(0, maxPieceLength - 6)}\n- ...` : piece))
+			.join(REVIEW_DELTA_SEPARATOR);
 		const separatorLength = input ? REVIEW_DELTA_SEPARATOR.length : 0;
 		const inputBudget = MAX_REVIEW_INPUT_CHARS - boundedContext.length - separatorLength;
-		const boundedInput = inputBudget <= 0
-			? ""
-			: input.length > inputBudget
-				? input.slice(-inputBudget)
-				: input;
+		const boundedInput = inputBudget <= 0 ? "" : input.length > inputBudget ? input.slice(-inputBudget) : input;
 		return [boundedContext, boundedInput].filter(Boolean).join(REVIEW_DELTA_SEPARATOR);
 	}
 

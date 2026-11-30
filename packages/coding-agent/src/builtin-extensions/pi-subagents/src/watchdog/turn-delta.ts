@@ -26,17 +26,31 @@ export interface WatchdogTurnDeltaInput {
 function textFromContent(content: unknown): string {
 	if (typeof content === "string") return content;
 	if (Array.isArray(content)) {
-		return content.map((block) => {
-			if (typeof block === "string") return block;
-			if (block && typeof block === "object") {
-				const item = block as { type?: string; text?: unknown; thinking?: unknown; content?: unknown; name?: unknown; input?: unknown; args?: unknown; arguments?: unknown };
-				if (item.type === "text" && typeof item.text === "string") return item.text;
-				if (item.type === "thinking" && typeof item.thinking === "string") return ["Thinking:", item.thinking].join("\n");
-				if (item.type === "toolCall") return formatToolCall(item.name, item.input ?? item.args ?? item.arguments);
-				if (typeof item.content === "string") return item.content;
-			}
-			return "";
-		}).filter(Boolean).join("\n");
+		return content
+			.map((block) => {
+				if (typeof block === "string") return block;
+				if (block && typeof block === "object") {
+					const item = block as {
+						type?: string;
+						text?: unknown;
+						thinking?: unknown;
+						content?: unknown;
+						name?: unknown;
+						input?: unknown;
+						args?: unknown;
+						arguments?: unknown;
+					};
+					if (item.type === "text" && typeof item.text === "string") return item.text;
+					if (item.type === "thinking" && typeof item.thinking === "string")
+						return ["Thinking:", item.thinking].join("\n");
+					if (item.type === "toolCall")
+						return formatToolCall(item.name, item.input ?? item.args ?? item.arguments);
+					if (typeof item.content === "string") return item.content;
+				}
+				return "";
+			})
+			.filter(Boolean)
+			.join("\n");
 	}
 	if (content === undefined || content === null) return "";
 	return formatValue(content);
@@ -47,7 +61,7 @@ function formatValue(value: unknown, indent = ""): string {
 	if (value === undefined) return "undefined";
 	if (value === null || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
 	if (Array.isArray(value)) {
-		return value.map((item, index) => `${indent}- ${formatValue(item, `${indent}  `)}`).join("\n");
+		return value.map((item) => `${indent}- ${formatValue(item, `${indent}  `)}`).join("\n");
 	}
 	if (typeof value === "object") {
 		const lines: string[] = [];
@@ -65,9 +79,10 @@ function redactEditWriteInput(input: unknown): unknown {
 	if (!input || typeof input !== "object") return input;
 	const sanitized: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-		sanitized[key] = ["oldText", "newText", "content"].includes(key) && typeof value === "string"
-			? `[omitted ${value.length} chars; use tool result diff]`
-			: redactEditWriteInput(value);
+		sanitized[key] =
+			["oldText", "newText", "content"].includes(key) && typeof value === "string"
+				? `[omitted ${value.length} chars; use tool result diff]`
+				: redactEditWriteInput(value);
 	}
 	return sanitized;
 }
@@ -82,11 +97,26 @@ function formatToolCall(name: unknown, input: unknown): string {
 	return [`Tool call: ${toolName}`, "Arguments:", formatToolArguments(toolName, input ?? {})].join("\n");
 }
 
-function formatToolResult(name: string, content: unknown, details: unknown, error: unknown, isError: boolean | undefined): string {
+function formatToolResult(
+	name: string,
+	content: unknown,
+	details: unknown,
+	error: unknown,
+	isError: boolean | undefined,
+): string {
 	const failed = isError === true || Boolean(error);
 	const lines = [`Tool result: ${name}`];
-	if (failed) lines.push(`Error: ${error ? (typeof error === "string" ? error : formatValue(error)) : "tool reported an error"}`);
-	if (!failed && details && typeof details === "object" && "diff" in details && typeof (details as { diff?: unknown }).diff === "string") {
+	if (failed)
+		lines.push(
+			`Error: ${error ? (typeof error === "string" ? error : formatValue(error)) : "tool reported an error"}`,
+		);
+	if (
+		!failed &&
+		details &&
+		typeof details === "object" &&
+		"diff" in details &&
+		typeof (details as { diff?: unknown }).diff === "string"
+	) {
 		lines.push("Diff:", (details as { diff: string }).diff);
 	} else {
 		const body = textFromContent(content);
@@ -106,18 +136,32 @@ function messagesFromEvent(event: unknown): unknown[] {
 		return [{ role: "toolCall", name: input.toolName ?? input.name, input: input.args ?? input.input }];
 	}
 	if (input.type === "tool_execution_end" || input.event === "tool_execution_end") {
-		const result = input.result && typeof input.result === "object" && !Array.isArray(input.result) ? input.result as Record<string, unknown> : undefined;
-		return [{
-			role: "toolResult",
-			toolName: input.toolName ?? input.name,
-			content: result?.content ?? input.content ?? input.result,
-			details: result?.details ?? input.details,
-			error: input.error,
-			isError: input.isError,
-		}];
+		const result =
+			input.result && typeof input.result === "object" && !Array.isArray(input.result)
+				? (input.result as Record<string, unknown>)
+				: undefined;
+		return [
+			{
+				role: "toolResult",
+				toolName: input.toolName ?? input.name,
+				content: result?.content ?? input.content ?? input.result,
+				details: result?.details ?? input.details,
+				error: input.error,
+				isError: input.isError,
+			},
+		];
 	}
 	if (input.type === "tool_result" || input.event === "tool_result") {
-		return [{ role: "toolResult", toolName: input.toolName ?? input.name, content: input.content, details: input.details, error: input.error, isError: input.isError }];
+		return [
+			{
+				role: "toolResult",
+				toolName: input.toolName ?? input.name,
+				content: input.content,
+				details: input.details,
+				error: input.error,
+				isError: input.isError,
+			},
+		];
 	}
 	return [];
 }
@@ -132,9 +176,16 @@ export function formatWatchdogReviewMessage(message: unknown): string | undefine
 		if (input.stopReason === "stop") lines.push("Assistant stop: stop");
 		return lines.join("\n");
 	}
-	if (input.role === "toolCall") return formatToolCall(input.name ?? input.toolName, input.input ?? input.args ?? input.arguments);
+	if (input.role === "toolCall")
+		return formatToolCall(input.name ?? input.toolName, input.input ?? input.args ?? input.arguments);
 	if (input.role === "toolResult" || input.role === "tool") {
-		return formatToolResult(input.toolName ?? input.name ?? "tool", input.content, input.details, input.error, input.isError);
+		return formatToolResult(
+			input.toolName ?? input.name ?? "tool",
+			input.content,
+			input.details,
+			input.error,
+			input.isError,
+		);
 	}
 	if (input.role === "user") {
 		const text = textFromContent(input.content);
@@ -145,7 +196,8 @@ export function formatWatchdogReviewMessage(message: unknown): string | undefine
 
 export function formatWatchdogTurnDelta(input: WatchdogTurnDeltaInput): string {
 	const sections: string[] = [];
-	if (input.includeUserPrompt && input.userPrompt?.trim()) sections.push(["User prompt:", input.userPrompt].join("\n"));
+	if (input.includeUserPrompt && input.userPrompt?.trim())
+		sections.push(["User prompt:", input.userPrompt].join("\n"));
 	for (const message of input.messages ?? []) {
 		const section = formatWatchdogReviewMessage(message);
 		if (section) sections.push(section);

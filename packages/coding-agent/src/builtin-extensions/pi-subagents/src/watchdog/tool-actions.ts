@@ -30,7 +30,12 @@ function buildRecommendationText(ctx: ExtensionContext): string {
 function buildCheckText(runtime: MainWatchdogRuntime | undefined, ctx: ExtensionContext): string {
 	if (!runtime) return "Subagent watchdog runtime is unavailable.";
 	const snapshot = runtime.getSnapshot(ctx.cwd);
-	if (!snapshot.configOk) return ["Subagent watchdog config check", "Config errors:", ...snapshot.errors.map((error) => `- ${error.message}`)].join("\n");
+	if (!snapshot.configOk)
+		return [
+			"Subagent watchdog config check",
+			"Config errors:",
+			...snapshot.errors.map((error) => `- ${error.message}`),
+		].join("\n");
 	const lines = ["Subagent watchdog config check", "Config: ok"];
 	if (snapshot.config.main.model) {
 		const resolved = resolveWatchdogModelInput(ctx, snapshot.config.main.model);
@@ -48,7 +53,12 @@ function buildCheckText(runtime: MainWatchdogRuntime | undefined, ctx: Extension
 	return lines.join("\n");
 }
 
-export function handleWatchdogToolAction(action: string, _params: unknown, ctx: ExtensionContext, runtime?: MainWatchdogRuntime): AgentToolResult<Details> {
+export function handleWatchdogToolAction(
+	action: string,
+	_params: unknown,
+	ctx: ExtensionContext,
+	runtime?: MainWatchdogRuntime,
+): AgentToolResult<Details> {
 	try {
 		if (action === "watchdog.status") {
 			if (!runtime) return result("Subagent watchdog runtime is unavailable.", true);

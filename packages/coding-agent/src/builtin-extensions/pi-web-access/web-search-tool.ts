@@ -1,14 +1,23 @@
+import { StringEnum } from "@earendil-works/pi-ai/compat";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
-import { StringEnum } from "@earendil-works/pi-ai/compat";
+import {
+	GroupedCallText,
+	toolGroupTree,
+	toolStatusDotFromContext,
+} from "../../modes/interactive/tool-renderers/render-utils.ts";
+import { openCuratorBrowser } from "./curator-browser.ts";
 import type { ExtractedContent } from "./extract.ts";
+import {
+	collectSearchQueries,
+	formatSearchCallTitle,
+	formatSearchChrome,
+	formatSearchDetail,
+} from "./render-search-chrome.ts";
+import { buildSearchErrorPlan, type SearchErrorDetails } from "./render-search-error.ts";
 import type { QueryResultData } from "./storage.ts";
 import type { SummaryGenerationContext, SummaryMeta } from "./summary-review.ts";
-import { buildSearchErrorPlan, type SearchErrorDetails } from "./render-search-error.ts";
-import { collectSearchQueries, formatSearchCallTitle, formatSearchChrome, formatSearchDetail } from "./render-search-chrome.ts";
-import { GroupedCallText, toolGroupTree, toolStatusDotFromContext } from "../../modes/interactive/tool-renderers/render-utils.ts";
-import { openCuratorBrowser } from "./curator-browser.ts";
 import {
 	type CuratorWorkflow,
 	loadConfig,
@@ -38,36 +47,54 @@ export function registerWebSearchTool(state: WebAccessState) {
 	registerWebTool(state, {
 		name: "web_search",
 		label: "Web Search",
-		description:
-			`Search the web using OpenAI, Brave, Parallel, Tavily, Exa, Perplexity, or Gemini. Use web_search for discovery and fetch_content for reading URLs. When the browser tool is available, use it for JavaScript-rendered inspection or explicit website interaction; never automatically fall back to browser. Returns an AI-synthesized answer with source citations. OpenAI web_search uses a Codex subscription or OpenAI API key. For comprehensive research, prefer queries (plural) with 2-4 varied angles over a single query — each query gets its own synthesized answer, so varying phrasing and scope gives much broader coverage. When includeContent is true, full page content is fetched in the background. Searches auto-open the interactive browser curator and stream results live; set workflow to "none" to skip curation or "auto-summary" for a model-generated summary without the browser curator. Provider auto-selects: OpenAI when suitable and available, then Exa, Brave, Parallel, Tavily, Perplexity, Gemini API, then Gemini Web.`,
+		description: `Search the web using OpenAI, Brave, Parallel, Tavily, Exa, Perplexity, or Gemini. Use web_search for discovery and fetch_content for reading URLs. When the browser tool is available, use it for JavaScript-rendered inspection or explicit website interaction; never automatically fall back to browser. Returns an AI-synthesized answer with source citations. OpenAI web_search uses a Codex subscription or OpenAI API key. For comprehensive research, prefer queries (plural) with 2-4 varied angles over a single query — each query gets its own synthesized answer, so varying phrasing and scope gives much broader coverage. When includeContent is true, full page content is fetched in the background. Searches auto-open the interactive browser curator and stream results live; set workflow to "none" to skip curation or "auto-summary" for a model-generated summary without the browser curator. Provider auto-selects: OpenAI when suitable and available, then Exa, Brave, Parallel, Tavily, Perplexity, Gemini API, then Gemini Web.`,
 		promptSnippet:
 			"Use for web research questions. Prefer {queries:[...]} with 2-4 varied angles over a single query for broader coverage.",
 		parameters: Type.Object({
-			query: Type.Optional(Type.String({ description: "Single search query. For research tasks, prefer 'queries' with multiple varied angles instead." })),
-			queries: Type.Optional(Type.Array(Type.String(), { description: "Multiple queries searched in sequence, each returning its own synthesized answer. Prefer this for research — vary phrasing, scope, and angle across 2-4 queries to maximize coverage. Good: ['React vs Vue performance benchmarks 2026', 'React vs Vue developer experience comparison', 'React ecosystem size vs Vue ecosystem']. Bad: ['React vs Vue', 'React vs Vue comparison', 'React vs Vue review'] (too similar, redundant results)." })),
+			query: Type.Optional(
+				Type.String({
+					description:
+						"Single search query. For research tasks, prefer 'queries' with multiple varied angles instead.",
+				}),
+			),
+			queries: Type.Optional(
+				Type.Array(Type.String(), {
+					description:
+						"Multiple queries searched in sequence, each returning its own synthesized answer. Prefer this for research — vary phrasing, scope, and angle across 2-4 queries to maximize coverage. Good: ['React vs Vue performance benchmarks 2026', 'React vs Vue developer experience comparison', 'React ecosystem size vs Vue ecosystem']. Bad: ['React vs Vue', 'React vs Vue comparison', 'React vs Vue review'] (too similar, redundant results).",
+				}),
+			),
 			numResults: Type.Optional(Type.Number({ description: "Results per query (default: 5, max: 20)" })),
 			includeContent: Type.Optional(Type.Boolean({ description: "Fetch full page content (async)" })),
 			recencyFilter: Type.Optional(
 				StringEnum(["day", "week", "month", "year"] as const, { description: "Filter by recency" }),
 			),
-			domainFilter: Type.Optional(Type.Array(Type.String(), { description: "Limit to domains (prefix with - to exclude)" })),
+			domainFilter: Type.Optional(
+				Type.Array(Type.String(), { description: "Limit to domains (prefix with - to exclude)" }),
+			),
 			provider: Type.Optional(
-				StringEnum(["auto", "openai", "brave", "parallel", "tavily", "exa", "perplexity", "gemini"] as const, { description: "Search provider (default: auto)" }),
+				StringEnum(["auto", "openai", "brave", "parallel", "tavily", "exa", "perplexity", "gemini"] as const, {
+					description: "Search provider (default: auto)",
+				}),
 			),
 			workflow: Type.Optional(
 				StringEnum(["none", "summary-review", "auto-summary"] as const, {
-					description: "Search workflow mode: none = no curator, summary-review = open curator with auto summary draft (default), auto-summary = generate summary without opening curator",
+					description:
+						"Search workflow mode: none = no curator, summary-review = open curator with auto summary draft (default), auto-summary = generate summary without opening curator",
 				}),
 			),
 		}),
 
 		async execute(callId, params, incomingSignal, onUpdate, ctx) {
 			const generation = state.sessionGeneration;
-			const signal = incomingSignal ? AbortSignal.any([incomingSignal, state.sessionAbort.signal]) : state.sessionAbort.signal;
+			const signal = incomingSignal
+				? AbortSignal.any([incomingSignal, state.sessionAbort.signal])
+				: state.sessionAbort.signal;
 			assertActiveRequest(state, generation, signal);
 			const rawQueryList: unknown[] = Array.isArray(params.queries)
 				? params.queries
-				: (params.query !== undefined ? [params.query] : []);
+				: params.query !== undefined
+					? [params.query]
+					: [];
 			const queryList = normalizeQueryList(rawQueryList);
 			const configWorkflow = loadConfigForExtensionInit().workflow;
 			const workflow = resolveWorkflow(params.workflow ?? configWorkflow, ctx?.hasUI !== false);
@@ -98,9 +125,7 @@ export function registerWebSearchTool(state: WebAccessState) {
 				const searchResults = new Map<number, QueryResultData>();
 				const allInlineContent: ExtractedContent[] = [];
 				const searchAbort = new AbortController();
-				const searchSignal = signal
-					? AbortSignal.any([signal, searchAbort.signal])
-					: searchAbort.signal;
+				const searchSignal = signal ? AbortSignal.any([signal, searchAbort.signal]) : searchAbort.signal;
 				let cancelled = false;
 
 				const bootstrap = await loadCuratorBootstrap(params.provider, ctx, {
@@ -110,7 +135,8 @@ export function registerWebSearchTool(state: WebAccessState) {
 				assertActiveRequest(state, generation, signal);
 				const availableProviders = bootstrap.availableProviders;
 				const defaultProvider = bootstrap.defaultProvider;
-				const rawSearchProvider = normalizeProviderInput(params.provider ?? loadConfig().provider ?? "auto") ?? "auto";
+				const rawSearchProvider =
+					normalizeProviderInput(params.provider ?? loadConfig().provider ?? "auto") ?? "auto";
 				const searchProvider = rawSearchProvider === "auto" ? "auto" : defaultProvider;
 				const curatorTimeoutSeconds = bootstrap.timeoutSeconds;
 				const curatorWorkflow: CuratorWorkflow = "summary-review";
@@ -162,14 +188,16 @@ export function registerWebSearchTool(state: WebAccessState) {
 				const cancel = (reason: "user" | "stale" = "stale") => {
 					if (cancelled) return;
 					const conn = activeCurators.get(callId)?.getConnectionState();
-					finish(buildCurationCancelledReturn(reason, {
-						queries: Array.from(searchResults.values()),
-						queryCount: queryList.length,
-						browserConnected: conn?.browserConnected,
-						lastHeartbeatAgeMs: conn?.lastHeartbeatAgeMs,
-						curatorUrl: pc.curatorUrl,
-						browserOpenError: pc.browserOpenError,
-					}));
+					finish(
+						buildCurationCancelledReturn(reason, {
+							queries: Array.from(searchResults.values()),
+							queryCount: queryList.length,
+							browserConnected: conn?.browserConnected,
+							lastHeartbeatAgeMs: conn?.lastHeartbeatAgeMs,
+							curatorUrl: pc.curatorUrl,
+							browserOpenError: pc.browserOpenError,
+						}),
+					);
 				};
 
 				pc.finish = finish;
@@ -204,14 +232,20 @@ export function registerWebSearchTool(state: WebAccessState) {
 						if (curator) {
 							curator.pushResult(qi, {
 								answer,
-								results: results.map(r => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
+								results: results.map((r) => ({ title: r.title, url: r.url, domain: extractDomain(r.url) })),
 								provider,
 							});
 						}
 					} catch (err) {
 						if (signal?.aborted || cancelled || searchAbort.signal.aborted) break;
 						const message = err instanceof Error ? err.message : String(err);
-						searchResults.set(qi, { query: queryList[qi], answer: "", results: [], error: message, provider: requestedProvider });
+						searchResults.set(qi, {
+							query: queryList[qi],
+							answer: "",
+							results: [],
+							error: message,
+							provider: requestedProvider,
+						});
 						const curator = activeCurators.get(callId);
 						if (curator) {
 							curator.pushError(qi, message, requestedProvider);
@@ -230,7 +264,9 @@ export function registerWebSearchTool(state: WebAccessState) {
 					curator.searchesDone();
 					if (pc.browserOpenError) {
 						pc.onUpdate?.({
-							content: [{ type: "text", text: `All searches complete. Open the curator manually: ${pc.curatorUrl}` }],
+							content: [
+								{ type: "text", text: `All searches complete. Open the curator manually: ${pc.curatorUrl}` },
+							],
 							details: {
 								phase: "curator-fallback",
 								progress: 1,
@@ -242,7 +278,9 @@ export function registerWebSearchTool(state: WebAccessState) {
 						});
 					} else {
 						pc.onUpdate?.({
-							content: [{ type: "text", text: "All searches complete — waiting for summary approval in browser..." }],
+							content: [
+								{ type: "text", text: "All searches complete — waiting for summary approval in browser..." },
+							],
 							details: {
 								phase: "curating",
 								progress: 1,
@@ -293,9 +331,8 @@ export function registerWebSearchTool(state: WebAccessState) {
 				} catch (err) {
 					assertActiveRequest(state, generation, signal);
 					const message = err instanceof Error ? err.message : String(err);
-					const requestedProvider = typeof resolvedProvider === "string" && resolvedProvider !== "auto"
-						? resolvedProvider
-						: undefined;
+					const requestedProvider =
+						typeof resolvedProvider === "string" && resolvedProvider !== "auto" ? resolvedProvider : undefined;
 					searchResults.push({ query, answer: "", results: [], error: message, provider: requestedProvider });
 				}
 			}
@@ -321,7 +358,12 @@ export function registerWebSearchTool(state: WebAccessState) {
 				};
 				const summaryModelChoices = await loadSummaryModelChoices(summaryContext);
 				const summaryReview = await ensureSummaryReview(state);
-				const generated = await summaryReview.generateSummaryDraft(searchResults, summaryContext, signal, summaryModelChoices.defaultSummaryModel ?? undefined);
+				const generated = await summaryReview.generateSummaryDraft(
+					searchResults,
+					summaryContext,
+					signal,
+					summaryModelChoices.defaultSummaryModel ?? undefined,
+				);
 				approvedSummary = generated.summary;
 				summaryMeta = generated.meta;
 			}
@@ -347,7 +389,10 @@ export function registerWebSearchTool(state: WebAccessState) {
 			if (call.empty) {
 				return new Text(theme.fg("toolTitle", theme.bold("search ")) + theme.fg("error", "(no query)"), 0, 0);
 			}
-			const detail = formatSearchDetail(queryList, compact ? (context?.result?.details as WebSearchDetails | undefined) : undefined);
+			const detail = formatSearchDetail(
+				queryList,
+				compact ? (context?.result?.details as WebSearchDetails | undefined) : undefined,
+			);
 			const header = new GroupedCallText("", 0, 0);
 			header.setCall({
 				role: context?.groupRole ?? "singleton",
@@ -367,18 +412,29 @@ export function registerWebSearchTool(state: WebAccessState) {
 				if (details?.phase === "curator-fallback") {
 					const lines = [theme.fg("warning", "Open the search curator manually:")];
 					if (details?.curatorUrl) lines.push(theme.fg("muted", `  ${details.curatorUrl}`));
-					if (details?.browserOpenError) lines.push(theme.fg("dim", `  auto-open failed: ${details.browserOpenError}`));
+					if (details?.browserOpenError)
+						lines.push(theme.fg("dim", `  auto-open failed: ${details.browserOpenError}`));
 					const timeout = typeof details?.timeoutSeconds === "number" ? details.timeoutSeconds : undefined;
 					const shortcut = typeof details?.shortcut === "string" ? details.shortcut : curateKey;
-					lines.push(theme.fg("dim", timeout ? `  auto-submits after ${timeout}s idle; ${shortcut} reopens` : `  ${shortcut} reopens`));
+					lines.push(
+						theme.fg(
+							"dim",
+							timeout ? `  auto-submits after ${timeout}s idle; ${shortcut} reopens` : `  ${shortcut} reopens`,
+						),
+					);
 					return new Text(lines.join("\n"), 0, 0);
 				}
-				if (details?.phase === "curating" || details?.phase === "waiting-for-approval" || details?.phase === "generating-summary") {
-					const phaseText = details?.phase === "generating-summary"
-						? "generating summary draft..."
-						: details?.phase === "waiting-for-approval"
-							? "summary draft ready; approve in browser..."
-							: "waiting for summary approval in browser...";
+				if (
+					details?.phase === "curating" ||
+					details?.phase === "waiting-for-approval" ||
+					details?.phase === "generating-summary"
+				) {
+					const phaseText =
+						details?.phase === "generating-summary"
+							? "generating summary draft..."
+							: details?.phase === "waiting-for-approval"
+								? "summary draft ready; approve in browser..."
+								: "waiting for summary approval in browser...";
 					const lines = [theme.fg("accent", phaseText)];
 					if (details?.curatorUrl) {
 						lines.push(theme.fg("muted", `  ${details.curatorUrl}`));
@@ -396,7 +452,7 @@ export function registerWebSearchTool(state: WebAccessState) {
 					const progress = details?.progress ?? 0;
 					const bar = "\u2588".repeat(Math.floor(progress * 10)) + "\u2591".repeat(10 - Math.floor(progress * 10));
 					const query = details?.currentQuery || "";
-					const display = query.length > 40 ? query.slice(0, 37) + "..." : query;
+					const display = query.length > 40 ? `${query.slice(0, 37)}...` : query;
 					return new Text(theme.fg("accent", `[${bar}] ${display}`), 0, 0);
 				}
 				const progress = details?.progress ?? 0;

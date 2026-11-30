@@ -1,6 +1,16 @@
 // The step result and status.json shapes the async runner writes, and helpers that edit one step's live fields.
 import { getArtifactPaths } from "../../shared/artifacts.ts";
-import type { TurnBudgetState, ToolBudgetState, ModelAttempt, CostSummary, ArtifactPaths, Usage, AsyncStatus, AsyncParallelGroupStatus, ArtifactConfig } from "../../shared/types.ts";
+import type {
+	ArtifactConfig,
+	ArtifactPaths,
+	AsyncParallelGroupStatus,
+	AsyncStatus,
+	CostSummary,
+	ModelAttempt,
+	ToolBudgetState,
+	TurnBudgetState,
+	Usage,
+} from "../../shared/types.ts";
 import type { ProtocolOutputLimit } from "../shared/child-protocol.ts";
 
 export interface StepResult {
@@ -64,7 +74,10 @@ export type RunnerStatusStep = NonNullable<AsyncStatus["steps"]>[number] & {
 	exitCode?: number | null;
 };
 
-export type RunnerStatusPayload = Omit<AsyncStatus, "steps" | "parallelGroups" | "pid" | "cwd" | "currentStep" | "chainStepCount" | "lastUpdate"> & {
+export type RunnerStatusPayload = Omit<
+	AsyncStatus,
+	"steps" | "parallelGroups" | "pid" | "cwd" | "currentStep" | "chainStepCount" | "lastUpdate"
+> & {
 	pid: number;
 	cwd: string;
 	currentStep: number;
@@ -84,7 +97,12 @@ export function resolveAsyncStepTranscriptPath(input: {
 	flatIndex: number;
 	flatStepCount: number;
 }): string | undefined {
-	if (!input.artifactsDir || input.artifactConfig?.enabled === false || input.artifactConfig?.includeTranscript === false) return undefined;
+	if (
+		!input.artifactsDir ||
+		input.artifactConfig?.enabled === false ||
+		input.artifactConfig?.includeTranscript === false
+	)
+		return undefined;
 	return getArtifactPaths(
 		input.artifactsDir,
 		input.runId,

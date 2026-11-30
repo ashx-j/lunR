@@ -87,7 +87,10 @@ export async function fetchRemoteUrl(
 		if (redirects === maxRedirects) throw new Error(`Too many redirects fetching ${current.toString()}`);
 
 		current = await validateRemoteUrl(new URL(location, current), options);
-		if (response.status === 303 || ((response.status === 301 || response.status === 302) && requestInit.method?.toUpperCase() === "POST")) {
+		if (
+			response.status === 303 ||
+			((response.status === 301 || response.status === 302) && requestInit.method?.toUpperCase() === "POST")
+		) {
 			const { body: _body, ...nextInit } = requestInit;
 			requestInit = { ...nextInit, method: "GET" };
 		}
@@ -97,7 +100,10 @@ export async function fetchRemoteUrl(
 }
 
 function normalizeHostname(hostname: string): string {
-	return hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+	return hostname
+		.toLowerCase()
+		.replace(/^\[|\]$/g, "")
+		.replace(/\.$/, "");
 }
 
 function assertPublicAddress(address: string, hostname: string, allowRanges: ParsedCidr[] = []): void {
@@ -116,10 +122,11 @@ function assertPublicAddress(address: string, hostname: string, allowRanges: Par
 }
 
 function isBlockedIPv4(address: string): boolean {
-	const parts = address.split(".").map(part => Number(part));
-	if (parts.length !== 4 || parts.some(part => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+	const parts = address.split(".").map((part) => Number(part));
+	if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
 	const [a, b] = parts;
-	return a === 0 ||
+	return (
+		a === 0 ||
 		a === 10 ||
 		a === 127 ||
 		(a === 100 && b >= 64 && b <= 127) ||
@@ -127,7 +134,8 @@ function isBlockedIPv4(address: string): boolean {
 		(a === 172 && b >= 16 && b <= 31) ||
 		(a === 192 && b === 168) ||
 		(a === 198 && (b === 18 || b === 19)) ||
-		a >= 224;
+		a >= 224
+	);
 }
 
 function isBlockedIPv6(address: string): boolean {
@@ -135,12 +143,12 @@ function isBlockedIPv6(address: string): boolean {
 	if (!groups) return true;
 
 	const first = groups[0];
-	if (groups.every(group => group === 0)) return true;
-	if (groups.slice(0, 7).every(group => group === 0) && groups[7] === 1) return true;
+	if (groups.every((group) => group === 0)) return true;
+	if (groups.slice(0, 7).every((group) => group === 0) && groups[7] === 1) return true;
 	if ((first & 0xfe00) === 0xfc00) return true;
 	if ((first & 0xffc0) === 0xfe80) return true;
 
-	const isMappedIPv4 = groups.slice(0, 5).every(group => group === 0) && groups[5] === 0xffff;
+	const isMappedIPv4 = groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff;
 	if (isMappedIPv4) {
 		const ipv4 = [groups[6] >> 8, groups[6] & 0xff, groups[7] >> 8, groups[7] & 0xff].join(".");
 		return isBlockedIPv4(ipv4);
@@ -154,7 +162,7 @@ function parseIPv6(address: string): number[] | null {
 		const lastColon = address.lastIndexOf(":");
 		const ipv4 = address.slice(lastColon + 1);
 		if (net.isIP(ipv4) !== 4) return null;
-		const octets = ipv4.split(".").map(part => Number(part));
+		const octets = ipv4.split(".").map((part) => Number(part));
 		address = `${address.slice(0, lastColon)}:${((octets[0] << 8) | octets[1]).toString(16)}:${((octets[2] << 8) | octets[3]).toString(16)}`;
 	}
 
@@ -167,11 +175,11 @@ function parseIPv6(address: string): number[] | null {
 	if (pieces.length === 1 && missing !== 0) return null;
 	if (pieces.length === 2 && missing < 0) return null;
 
-	const groups = [...left, ...Array(missing).fill("0"), ...right].map(part => {
+	const groups = [...left, ...Array(missing).fill("0"), ...right].map((part) => {
 		if (!/^[0-9a-f]{1,4}$/i.test(part)) return -1;
 		return parseInt(part, 16);
 	});
-	return groups.length === 8 && groups.every(group => group >= 0 && group <= 0xffff) ? groups : null;
+	return groups.length === 8 && groups.every((group) => group >= 0 && group <= 0xffff) ? groups : null;
 }
 
 /** Parse `allowRanges` config value into validated CIDR rules. Throws on malformed entries. */
