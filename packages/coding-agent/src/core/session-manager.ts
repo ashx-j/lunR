@@ -819,8 +819,17 @@ function renameReplacing(from: string, to: string): void {
 	renameSync(from, to);
 }
 
+/**
+ * Removes saved-login values (`core/saved-login-redaction.ts`): from each serialized JSONL line the
+ * manager writes, and from summary text before it enters the session and the model's context.
+ */
+export interface SessionSavedLoginFilter {
+	redactSessionLine(line: string): string;
+	redactText(text: string): string;
+}
+
 /** Atomically replace a log without changing the manager that owns it. */
-function writeSessionEntries(file: string, entries: FileEntry[]): void {
+function writeSessionEntries(file: string, entries: FileEntry[], serialize: (entry: FileEntry) => string): void {
 	const mode = existsSync(file) ? statSync(file).mode & 0o777 : SESSION_FILE_MODE;
 	const temp = `${file}.${randomUUID()}.tmp`;
 	const fd = openSync(temp, "wx", mode);
@@ -828,7 +837,7 @@ function writeSessionEntries(file: string, entries: FileEntry[]): void {
 		try {
 			fchmodSync(fd, mode);
 			for (const entry of entries) {
-				writeFileSync(fd, `${JSON.stringify(entry)}\n`);
+				writeFileSync(fd, `${serialize(entry)}\n`);
 			}
 			fsyncSync(fd);
 		} finally {
@@ -860,6 +869,7 @@ export class SessionManager {
 	private persist: boolean;
 	private flushed: boolean = false;
 	private needsAppendSeparator = false;
+	private savedLoginFilter: SessionSavedLoginFilter | undefined;
 	private fileEntries: FileEntry[] = [];
 	private byId: Map<string, SessionEntry> = new Map();
 	private labelsById: Map<string, string> = new Map();
@@ -1121,13 +1131,24 @@ export class SessionManager {
 		this.assertWritable();
 		if (!this.persist || !this.sessionFile) return;
 		const file = this.ownership?.owner.file ?? this.sessionFile;
-		writeSessionEntries(file, this.fileEntries);
+		writeSessionEntries(file, this.fileEntries, (entry) => this.serialize(entry));
 		this.needsAppendSeparator = false;
+	}
+
+	/** Set by AgentSession, so every line this manager writes from now on is filtered. */
+	setSavedLoginFilter(filter: SessionSavedLoginFilter | undefined): void {
+		this.savedLoginFilter = filter;
+	}
+
+	/** The one place an entry becomes a JSONL line. */
+	private serialize(entry: FileEntry): string {
+		const line = JSON.stringify(entry);
+		return this.savedLoginFilter ? this.savedLoginFilter.redactSessionLine(line) : line;
 	}
 
 	private _appendToFile(entry: SessionEntry): void {
 		if (!this.sessionFile) return;
-		appendFileSync(this.sessionFile, `${this.needsAppendSeparator ? "\n" : ""}${JSON.stringify(entry)}\n`, {
+		appendFileSync(this.sessionFile, `${this.needsAppendSeparator ? "\n" : ""}${this.serialize(entry)}\n`, {
 			mode: SESSION_FILE_MODE,
 		});
 		this.needsAppendSeparator = false;
@@ -1176,7 +1197,7 @@ export class SessionManager {
 			const fd = openSync(this.sessionFile, "wx", SESSION_FILE_MODE);
 			try {
 				for (const e of this.fileEntries) {
-					writeFileSync(fd, `${JSON.stringify(e)}\n`);
+					writeFileSync(fd, `${this.serialize(e)}\n`);
 				}
 			} finally {
 				closeSync(fd);
@@ -1268,7 +1289,8 @@ export class SessionManager {
 			id: generateId(this.byId),
 			parentId: this.leafId,
 			timestamp: new Date(Math.max(Date.now(), this.newestTimestampFrom(firstKeptEntryId) + 1)).toISOString(),
-			summary,
+			// The summary replaces history in the model's context, so it gets the text filter too.
+			summary: this.savedLoginFilter ? this.savedLoginFilter.redactText(summary) : summary,
 			firstKeptEntryId,
 			tokensBefore,
 			details,
@@ -1591,7 +1613,7 @@ export class SessionManager {
 			parentId: branchFromId,
 			timestamp: new Date().toISOString(),
 			fromId: branchFromId ?? "root",
-			summary,
+			summary: this.savedLoginFilter ? this.savedLoginFilter.redactText(summary) : summary,
 			details,
 			fromHook,
 		};
@@ -1673,7 +1695,7 @@ export class SessionManager {
 			try {
 				nextOwnership.bindSession(newSessionId);
 				if (hasAssistant) {
-					writeSessionEntries(nextOwnership.owner.file, entries);
+					writeSessionEntries(nextOwnership.owner.file, entries, (entry) => this.serialize(entry));
 					wroteFork = true;
 				}
 				this.ownership?.release();

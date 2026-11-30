@@ -120,6 +120,7 @@ import { READ_ONLY_MODE_ADDENDUM } from "./plan-mode.ts";
 import { expandPromptTemplate, type PromptTemplate } from "./prompt-templates.ts";
 import { withoutDeletedHeaders } from "./provider-headers.ts";
 import type { ResourceExtensionPaths, ResourceLoader } from "./resource-loader.ts";
+import { SAVED_LOGIN_WITHHELD } from "./saved-login-redaction.ts";
 import { SessionCompaction, type SessionCompactionHost } from "./session-compaction.ts";
 import type { SessionEntry, SessionManager } from "./session-manager.ts";
 import { CURRENT_SESSION_VERSION, getLatestCompactionEntry, type SessionHeader } from "./session-manager.ts";
@@ -476,6 +477,7 @@ export class AgentSession {
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
 		this.sessionManager = config.sessionManager;
+		this.sessionManager.setSavedLoginFilter(config.modelRuntime.savedLogins);
 		this.settingsManager = config.settingsManager;
 		const childProcess = isSubagentChildProcess();
 		const parentAutoReview = childProcess ? process.env[SUBAGENT_CHILD_AUTO_REVIEW_ENV] : undefined;
@@ -938,6 +940,9 @@ export class AgentSession {
 
 		// Emit to extensions first
 		await this._emitExtensionEvent(event);
+		// After any extension replacement and before listeners, persistence and the next request: the loop
+		// adds this same object to its context only after message_end listeners return.
+		if (event.type === "message_end") this._scrubSavedLogins(event.message);
 
 		// Notify all listeners
 		this._emit(event.type === "agent_end" ? { ...event, willRetry: this._willRetryAfterAgentEnd(event) } : event);
@@ -1020,6 +1025,39 @@ export class AgentSession {
 			}
 		}
 		return undefined;
+	}
+
+	/**
+	 * Replaces saved-login values (`core/saved-login-redaction.ts`) in the text of a message entering
+	 * history, in place, so agent state, the loop's context and every later request share it. Every
+	 * message the agent loop produces passes here at message_end, including its own error and refusal
+	 * results; `sendCustomMessage` and `recordBashResult` call it for the messages they add outside the
+	 * loop. Only tool results, custom messages and `!` output are filtered, and only their text: details
+	 * never reach a request, and the session file gets every line filtered by `SessionManager`. If
+	 * redaction throws, the text is replaced with SAVED_LOGIN_WITHHELD instead of going on raw.
+	 */
+	private _scrubSavedLogins(message: AgentMessage): void {
+		const savedLogins = this._modelRuntime.savedLogins;
+		// Undefined only for test doubles of the model runtime.
+		if (!savedLogins) return;
+		try {
+			if (message.role === "toolResult") {
+				message.content = savedLogins.redactContent(message.content) ?? message.content;
+			} else if (message.role === "custom") {
+				message.content = savedLogins.redactMessageContent(message.content);
+			} else if (message.role === "bashExecution") {
+				message.output = savedLogins.redactText(message.output);
+			}
+		} catch {
+			if (message.role === "toolResult") {
+				message.content = [{ type: "text", text: SAVED_LOGIN_WITHHELD }];
+				message.isError = true;
+			} else if (message.role === "custom") {
+				message.content = SAVED_LOGIN_WITHHELD;
+			} else if (message.role === "bashExecution") {
+				message.output = SAVED_LOGIN_WITHHELD;
+			}
+		}
 	}
 
 	private _replaceMessageInPlace(target: AgentMessage, replacement: AgentMessage): void {
@@ -2330,12 +2368,15 @@ export class AgentSession {
 		} else if (options?.triggerTurn) {
 			await this._runAgentPrompt(appMessage);
 		} else {
+			// Queued messages above keep the sender's details object for hasQueuedCustomMessage; the
+			// loop scrubs them at message_end. This one enters history here.
+			this._scrubSavedLogins(appMessage);
 			this.agent.state.messages.push(appMessage);
 			this.sessionManager.appendCustomMessageEntry(
-				message.customType,
-				message.content,
-				message.display,
-				message.details,
+				appMessage.customType,
+				appMessage.content,
+				appMessage.display,
+				appMessage.details,
 			);
 			this._emit({ type: "message_start", message: appMessage });
 			this._emit({ type: "message_end", message: appMessage });
@@ -3107,6 +3148,7 @@ export class AgentSession {
 			timestamp: Date.now(),
 			excludeFromContext: options?.excludeFromContext,
 		};
+		this._scrubSavedLogins(bashMessage);
 
 		// If agent is streaming, defer adding to avoid breaking tool_use/tool_result ordering
 		if (this.isStreaming) {
