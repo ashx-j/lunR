@@ -18,7 +18,7 @@ interface JsonlWriterDeps {
 	maxBytes?: number;
 }
 
-interface JsonlWriter {
+export interface JsonlWriter {
 	writeLine(line: string): void;
 	close(): Promise<void>;
 }
