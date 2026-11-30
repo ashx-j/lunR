@@ -4,6 +4,7 @@ Read before reversing a past choice or picking up postponed work. Append new dec
 
 ## Decisions
 
+- 2026-11-30: the system prompt tells the model to change files with `edit` and `write` instead of bash scripts (reverses the 2026-11-14 choice in #272 to leave the line out), because bash edits get no diff card, no `/rollback` entry and no type errors, and the bash-card route (#394) is parked. Measured on 27 benchmark runs per build: `edit` and `write` calls 8 to 47 (Claude Code 31), pass 26 to 27 of 27, output tokens +4.4%, requests unchanged.
 - 2026-11-30: keep `// @ts-nocheck` on `pi-mcp-adapter/server-manager.ts`, because the SDK's `setNotificationHandler` types accept only schemas from the zod the SDK resolves (3.25.76), the SDK exports no schema for the adapter's own notification, and lunR's code can import only zod 4.4.3 with types; each way out is a dependency change, an untyped import or a different SDK hook.
 - 2026-11-28: expand `$HOME` and `${HOME}` in the existing saved-login bash matcher (`core/credential-files.ts`) instead of rewriting the matcher for more spellings (#387, closed), because the rewrite allowed 19 commands the old code refused and its glob matching stalled lunR; one spelling per change, compared against the old function on real commands.
 - 2026-11-27: re-open the tracked documents on a restarted language server as soon as it is ready, not on the next edit, because tsserver loads the project on the first didOpen (2.5 s for a one-file project here) and each edit during that load waited the 0.5 s diagnostics cap.

@@ -92,6 +92,8 @@ export function buildSystemPrompt(options: BuildSystemPromptOptions): string {
 	const guidelines = [
 		has("bash") && "Use bash for file operations like ls, rg, find",
 		hasRead && "Use read to examine files instead of cat or sed.",
+		has("edit") &&
+			"Change files with edit and write, not through bash with sed, awk, heredocs or one-off scripts, unless the change is mechanical across many files. Only edit and write show the user a diff, can be undone with /rollback and return type errors.",
 		has("todo") &&
 			"Use todo for meaningful multi-step work. Every update must send the complete list, with exactly one item in progress at a time.",
 		automaticSubagentDelegation &&
