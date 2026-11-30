@@ -33,10 +33,23 @@ function valueImportSpecifiers(source: string): string[] {
 	return specs;
 }
 
+// index.ts registers the tools and commands through these sibling files.
+const REGISTRATION_FILES = [
+	"index.ts",
+	"web-config.ts",
+	"web-format.ts",
+	"web-state.ts",
+	"curator-browser.ts",
+	"web-search-tool.ts",
+	"content-tools.ts",
+	"search-commands.ts",
+];
+
 describe("pi-web-access startup dependency reduction", () => {
 	it("keeps index registration free of heavy value imports", () => {
-		const source = readFileSync(join(webAccessDir, "index.ts"), "utf8");
-		const specs = valueImportSpecifiers(source);
+		const specs = REGISTRATION_FILES.flatMap((file) =>
+			valueImportSpecifiers(readFileSync(join(webAccessDir, file), "utf8")),
+		);
 		for (const heavy of HEAVY_STATIC_IMPORT_TARGETS) {
 			expect(specs, `index must not value-import ${heavy}`).not.toContain(heavy);
 		}
