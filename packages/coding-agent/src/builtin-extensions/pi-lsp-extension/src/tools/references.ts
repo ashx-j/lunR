@@ -91,7 +91,7 @@ export function createReferencesTool(
 
         return { content: [{ type: "text", text: resultText }], details: { count: locations.length } };
       } catch (err) {
-        // Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
+        // Kept as on dev: reads `.message` of whatever was thrown.
         return { content: [{ type: "text", text: `LSP references request failed: ${(err as Error).message}` }], details: { count: 0 } };
       }
     },

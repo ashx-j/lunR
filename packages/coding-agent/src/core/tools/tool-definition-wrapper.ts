@@ -1,12 +1,11 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import type { TSchema } from "typebox";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 
 /** Wrap a ToolDefinition into an AgentTool for the core runtime. */
-export function wrapToolDefinition<TParams extends TSchema, TDetails = unknown>(
-	definition: ToolDefinition<TParams, TDetails>,
+export function wrapToolDefinition<TDetails = unknown>(
+	definition: ToolDefinition<any, TDetails>,
 	ctxFactory?: () => ExtensionContext,
-): AgentTool<TParams, TDetails> {
+): AgentTool<any, TDetails> {
 	return {
 		name: definition.name,
 		label: definition.label,
@@ -20,7 +19,6 @@ export function wrapToolDefinition<TParams extends TSchema, TDetails = unknown>(
 }
 
 /** Wrap multiple ToolDefinitions into AgentTools for the core runtime. */
-// `any` keeps a list of differently typed tools assignable: each tool's renderers take its own argument type.
 export function wrapToolDefinitions(
 	definitions: ToolDefinition<any, any>[],
 	ctxFactory?: () => ExtensionContext,
@@ -34,12 +32,12 @@ export function wrapToolDefinitions(
  * This keeps AgentSession's internal registry definition-first even when a caller
  * provides plain AgentTool overrides that do not include prompt metadata or renderers.
  */
-export function createToolDefinitionFromAgentTool(tool: AgentTool): ToolDefinition<TSchema, unknown> {
+export function createToolDefinitionFromAgentTool(tool: AgentTool<any>): ToolDefinition<any, unknown> {
 	return {
 		name: tool.name,
 		label: tool.label,
 		description: tool.description,
-		parameters: tool.parameters,
+		parameters: tool.parameters as any,
 		prepareArguments: tool.prepareArguments,
 		executionMode: tool.executionMode,
 		execute: async (toolCallId, params, signal, onUpdate) => tool.execute(toolCallId, params, signal, onUpdate),

@@ -22,16 +22,18 @@ const permittedAnyKeywords = new Map([
 	// ToolRenderContext/ToolDefinition/defineTool/registerTool "any tool" defaults and AnyToolDefinition (8),
 	// and the tool_execution_* event payloads that published extensions read without narrowing (4).
 	["core/extensions/types.ts", 12],
-	// ToolDef = ToolDefinition<any, any>: a list of differently typed tools.
-	["core/tools/index.ts", 2],
-	// wrapToolDefinitions: a list of differently typed tools in, AgentTool<any>[] out.
-	["core/tools/tool-definition-wrapper.ts", 3],
-	// ToolExecutionComponent holds and renders any tool's ToolDefinition (public constructor parameter).
-	["modes/interactive/components/tool-execution.ts", 8],
+	// Tool = AgentTool<any>, the published return type of createCodingTools/createReadOnlyTools, and
+	// ToolDef = ToolDefinition<any, any>, a list of differently typed tools.
+	["core/tools/index.ts", 3],
+	// The published wrappers between ToolDefinition and AgentTool, kept as on dev.
+	["core/tools/tool-definition-wrapper.ts", 8],
+	// ToolExecutionComponent holds and renders any tool's ToolDefinition (public constructor parameter), and
+	// passes its loosely typed result content to the renderer, kept as on dev.
+	["modes/interactive/components/tool-execution.ts", 9],
 	// ToolRenderer's "any tool" generic defaults.
 	["modes/interactive/tool-renderers/render-utils.ts", 3],
 ]);
-const anyKeywordCounts = new Map();
+const anyKeywordLines = new Map();
 
 const ignoredDirectories = new Set([".git", "builtin-extensions", "coverage", "dist", "node_modules"]);
 const ignoredRootDirectories = new Set(["codex", "extension-repos", "hermes-agent", "kimi-cli", "pi"]);
@@ -88,7 +90,9 @@ for (const file of files.sort()) {
 
 	function visit(node) {
 		if (countsAny && node.kind === ts.SyntaxKind.AnyKeyword) {
-			anyKeywordCounts.set(fromSrc, (anyKeywordCounts.get(fromSrc) ?? 0) + 1);
+			const lines = anyKeywordLines.get(fromSrc) ?? [];
+			lines.push(sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1);
+			anyKeywordLines.set(fromSrc, lines);
 		}
 		if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
 			checkSpecifier(node.moduleSpecifier);
@@ -122,14 +126,14 @@ if (layerFailures.length > 0) {
 	);
 	for (const failure of layerFailures) console.error(`  ${failure}`);
 }
+// A file whose count is off is reported with the lines of all its `any` sites, to find the changed one.
 const anyFailures = [];
-for (const [file, count] of anyKeywordCounts) {
+for (const file of new Set([...anyKeywordLines.keys(), ...permittedAnyKeywords.keys()])) {
+	const lines = anyKeywordLines.get(file) ?? [];
 	const permitted = permittedAnyKeywords.get(file) ?? 0;
-	if (count > permitted) anyFailures.push(`${file}: ${count} \`any\` keywords, ${permitted} permitted`);
-}
-for (const [file, permitted] of permittedAnyKeywords) {
-	const count = anyKeywordCounts.get(file) ?? 0;
-	if (count < permitted) anyFailures.push(`${file}: ${count} \`any\` keywords, ${permitted} permitted; lower the entry`);
+	if (lines.length === permitted) continue;
+	const hint = lines.length < permitted ? "; lower the entry" : "";
+	anyFailures.push(`${file}: ${lines.length} \`any\` keywords, ${permitted} permitted${hint} (lines ${lines.join(", ") || "none"})`);
 }
 if (anyFailures.length > 0) {
 	console.error(

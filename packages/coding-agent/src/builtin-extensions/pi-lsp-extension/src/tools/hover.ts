@@ -95,7 +95,7 @@ export function createHoverTool(
           const text = resolvedFrom ? `${resolvedFrom}\n\n${hoverText}` : hoverText;
           return { content: [{ type: "text", text }], details: { hasResult: true } };
         } catch (err) {
-          // Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
+          // Kept as on dev: reads `.message` of whatever was thrown.
           return { content: [{ type: "text", text: `LSP hover request failed: ${(err as Error).message}` }], details: { hasResult: false } };
         }
       }

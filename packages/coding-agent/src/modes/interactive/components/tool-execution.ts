@@ -1,4 +1,3 @@
-import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import { Box, type Component, Container, getCapabilities, Image, Spacer, Text, type TUI } from "@earendil-works/pi-tui";
 import type { ToolDefinition, ToolRenderContext } from "../../../core/extensions/types.ts";
 import { theme } from "../../../core/theme/theme.ts";
@@ -17,20 +16,6 @@ import {
 export interface ToolExecutionOptions {
 	showImages?: boolean;
 	imageWidthCells?: number;
-}
-
-/**
- * Narrows a result block for a tool renderer, which takes text and image blocks. updateResult keeps
- * accepting plain `{ type: string }` blocks, as its published signature does. Tool results hold only
- * text and image blocks, so for them the renderer gets the same blocks as before, in a new array.
- */
-function isRenderableResultBlock(block: {
-	type: string;
-	text?: string;
-	data?: string;
-	mimeType?: string;
-}): block is TextContent | ImageContent {
-	return block.type === "text" || block.type === "image";
 }
 
 export class ToolExecutionComponent extends Container {
@@ -524,7 +509,7 @@ export class ToolExecutionComponent extends Container {
 				} else {
 					try {
 						const component = resultRenderer(
-							{ content: this.result.content.filter(isRenderableResultBlock), details: this.result.details },
+							{ content: this.result.content as any, details: this.result.details },
 							{ expanded: this.expanded, isPartial: this.isPartial },
 							theme,
 							this.getRenderContext(this.resultRendererComponent),

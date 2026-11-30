@@ -182,9 +182,8 @@ export default function lspExtension(pi: ExtensionAPI) {
     try {
       fn(ctx);
     } catch (err) {
-      // Reads `message` from any thrown object, as `err?.message` did; a primitive or null has none.
-      const message = (typeof err === "object" || typeof err === "function") && err !== null && "message" in err ? err.message : undefined;
-      if (typeof message === "string" && message.includes("stale after session")) {
+      // Kept as on dev: reads `.message` of whatever was thrown.
+      if (typeof (err as Error | undefined)?.message === "string" && (err as Error).message.includes("stale after session")) {
         // Session was replaced/reloaded — drop the stale ctx and move on.
         latestCtx = null;
         return;
@@ -383,15 +382,17 @@ export default function lspExtension(pi: ExtensionAPI) {
       if (isReadToolResult(event) && !event.isError) {
         const services = host.getServicesIfReady();
         if (services) {
-          const path = event.input?.path;
-          if (typeof path === "string" && path) await services.fileSync.handleFileRead(path);
+          // Kept as on dev: the tool input's path is not checked here.
+          const path = (event.input as { path?: string })?.path;
+          if (path) await services.fileSync.handleFileRead(path);
           if (host.getGeneration() !== generation) return;
         }
       }
 
       if ((isWriteToolResult(event) || isEditToolResult(event)) && !event.isError) {
-        const path = event.input?.path;
-        if (typeof path === "string" && path) {
+        // Kept as on dev: the tool input's path is not checked here.
+        const path = (event.input as { path?: string })?.path;
+        if (path) {
           const services = await ensureRuntime();
           if (host.getGeneration() !== generation) return;
           await services.fileSync.handleFileWrite(path);
@@ -551,7 +552,7 @@ export default function lspExtension(pi: ExtensionAPI) {
         ctx.ui.notify(`${languageId} server restarted successfully.${lombokNote}`, "info");
         ctx.ui.setStatus("lsp", ctx.ui.theme.fg("accent", `LSP: ${languageId} ready`));
       } catch (err) {
-        // Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
+        // Kept as on dev: reads `.message` of whatever was thrown.
         ctx.ui.notify(`Failed to restart ${languageId}: ${(err as Error).message}`, "error");
         ctx.ui.setStatus("lsp", ctx.ui.theme.fg("error", `LSP: ${languageId} restart failed`));
       }

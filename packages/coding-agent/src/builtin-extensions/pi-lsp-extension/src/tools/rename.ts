@@ -134,7 +134,7 @@ export function createRenameTool(
 
         return { content: [{ type: "text", text }], details: { fileCount, editCount } };
       } catch (err) {
-        // Dev read `.message` from any thrown value: undefined for a non-Error, a TypeError for null. A check would change that, so this stays an assertion.
+        // Kept as on dev: reads `.message` of whatever was thrown.
         return { content: [{ type: "text", text: `LSP rename request failed: ${(err as Error).message}` }], details: { fileCount: 0, editCount: 0 } };
       }
     },
