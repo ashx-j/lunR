@@ -208,6 +208,9 @@ export class McpOAuthProvider implements OAuthClientProvider {
 	 * Save client information from dynamic registration.
 	 */
 	async saveClientInformation(info: OAuthClientInformationFull): Promise<void> {
+		// A configured client stays in the server config. The SDK calls this to stamp it with its
+		// issuer on each refresh; storing it would copy the configured secret into tokens.json.
+		if (this.config.clientId) return;
 		throwIfAborted(this.flowState?.signal);
 		const redirectUris = info.redirect_uris ?? (this.redirectUrl ? [this.redirectUrl] : undefined);
 		const clientInfo: StoredClientInfo = {

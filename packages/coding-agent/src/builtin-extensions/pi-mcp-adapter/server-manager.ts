@@ -396,9 +396,10 @@ export class McpServerManager {
 		}
 	}
 
-	// setNotificationHandler's types accept only schemas built with the SDK's own zod (3.25.76), and
-	// this schema uses lunR's zod 4. The fallback slot sees every method without a registered
-	// handler; nothing else sets it on these clients, and the SDK ignores such methods without it.
+	// The fallback slot sees every method without a registered handler; nothing else sets it on these
+	// clients, and the SDK ignores such methods without it. It was chosen while the SDK had its own
+	// zod 3 and rejected this zod 4 schema; since 2026-12-01 they share zod 4, so
+	// setNotificationHandler would also work.
 	private attachAdapterNotificationHandlers(serverName: string, client: Client): void {
 		client.fallbackNotificationHandler = async (notification) => {
 			if (notification.method !== SERVER_STREAM_RESULT_PATCH_METHOD) return;

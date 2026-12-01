@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { updateClientInfo, updateTokens } from "../src/builtin-extensions/pi-mcp-adapter/mcp-auth.ts";
+import { getAuthEntry, updateClientInfo, updateTokens } from "../src/builtin-extensions/pi-mcp-adapter/mcp-auth.ts";
 import { McpOAuthProvider } from "../src/builtin-extensions/pi-mcp-adapter/mcp-oauth-provider.ts";
 
 const serverUrl = "https://mcp.example/mcp";
@@ -21,17 +21,14 @@ afterEach(() => {
 	rmSync(dir, { recursive: true, force: true });
 });
 
-// The SDK stamps saved credentials with the authorization server that issued them and refuses to
-// send them to another one. That only works if the provider stores and returns the stamp.
-it("does not send a refresh token to an authorization server that did not issue it", async () => {
-	let authorizationServer = "https://as-a.example";
-	const tokenRequests: Array<{ url: string; body: string }> = [];
+/** Fake fetch for an MCP server whose metadata names `authorizationServer()`, and for the authorization servers; records token requests. */
+function fakeServers(authorizationServer: () => string, tokenRequests: Array<{ url: string; body: string }> = []) {
 	const json = (body: object) =>
 		new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
-	const fetchFn = async (input: string | URL | Request, init?: RequestInit) => {
+	return async (input: string | URL | Request, init?: RequestInit) => {
 		const url = new URL(input instanceof Request ? input.url : input);
 		if (url.pathname.includes("oauth-protected-resource")) {
-			return json({ resource: serverUrl, authorization_servers: [authorizationServer] });
+			return json({ resource: serverUrl, authorization_servers: [authorizationServer()] });
 		}
 		if (url.pathname.includes("oauth-authorization-server")) {
 			return json({
@@ -50,6 +47,14 @@ it("does not send a refresh token to an authorization server that did not issue 
 		if (url.pathname === "/register") return json({ client_id: `client-${url.hostname}`, redirect_uris: [] });
 		return new Response("not found", { status: 404 });
 	};
+}
+
+// The SDK stamps saved credentials with the authorization server that issued them and refuses to
+// send them to another one. That only works if the provider stores and returns the stamp.
+it("does not send a refresh token to an authorization server that did not issue it", async () => {
+	let authorizationServer = "https://as-a.example";
+	const tokenRequests: Array<{ url: string; body: string }> = [];
+	const fetchFn = fakeServers(() => authorizationServer, tokenRequests);
 
 	updateClientInfo("srv", { clientId: "client-a" }, serverUrl);
 	updateTokens("srv", { accessToken: "old", refreshToken: "refresh-a" }, serverUrl);
@@ -63,4 +68,15 @@ it("does not send a refresh token to an authorization server that did not issue 
 	authorizationServer = "https://as-b.example";
 	await auth(provider, { serverUrl, fetchFn }).catch(() => undefined);
 	expect(tokenRequests.filter((request) => request.url.startsWith("https://as-b.example"))).toEqual([]);
+});
+
+// The SDK also stamps a configured client on each refresh, through saveClientInformation().
+it("keeps a configured client secret out of the token file", async () => {
+	updateTokens("srv", { accessToken: "old", refreshToken: "refresh-a" }, serverUrl);
+	const config = { clientId: "cfg-id", clientSecret: "cfg-secret" };
+	const provider = new McpOAuthProvider("srv", serverUrl, config, { onRedirect: () => {} });
+
+	const fetchFn = fakeServers(() => "https://as-a.example");
+	await expect(auth(provider, { serverUrl, fetchFn })).resolves.toBe("AUTHORIZED");
+	expect(getAuthEntry("srv")?.clientInfo).toBeUndefined();
 });
