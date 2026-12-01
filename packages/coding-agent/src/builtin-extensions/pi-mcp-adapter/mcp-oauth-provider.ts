@@ -196,6 +196,11 @@ export class McpOAuthProvider implements OAuthClientProvider {
 		return {
 			client_id: this.flowClientInfo.clientId,
 			client_secret: this.flowClientInfo.clientSecret,
+			// The SDK writes a registration without `issuer` back once, stamped, through
+			// saveClientInformation(); returning the dates keeps them in that write.
+			client_id_issued_at: this.flowClientInfo.clientIdIssuedAt,
+			client_secret_expires_at: this.flowClientInfo.clientSecretExpiresAt,
+			issuer: this.flowClientInfo.issuer,
 		};
 	}
 
@@ -203,6 +208,9 @@ export class McpOAuthProvider implements OAuthClientProvider {
 	 * Save client information from dynamic registration.
 	 */
 	async saveClientInformation(info: OAuthClientInformationFull): Promise<void> {
+		// A configured client stays in the server config. The SDK calls this to stamp it with its
+		// issuer on each refresh; storing it would copy the configured secret into tokens.json.
+		if (this.config.clientId) return;
 		throwIfAborted(this.flowState?.signal);
 		const redirectUris = info.redirect_uris ?? (this.redirectUrl ? [this.redirectUrl] : undefined);
 		const clientInfo: StoredClientInfo = {
@@ -211,6 +219,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 			clientIdIssuedAt: info.client_id_issued_at,
 			clientSecretExpiresAt: info.client_secret_expires_at,
 			redirectUris,
+			issuer: info.issuer,
 		};
 		if (this.flowState) {
 			this.flowClientInfo = clientInfo;
@@ -236,6 +245,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 				? Math.max(0, Math.floor(entry.tokens.expiresAt - Date.now() / 1000))
 				: undefined,
 			scope: entry.tokens.scope,
+			issuer: entry.tokens.issuer,
 		};
 	}
 
@@ -249,6 +259,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 			refreshToken: tokens.refresh_token,
 			expiresAt: tokens.expires_in ? Date.now() / 1000 + tokens.expires_in : undefined,
 			scope: tokens.scope,
+			issuer: tokens.issuer,
 		};
 		// Keep the completed flow's registration with its tokens if another
 		// same-name endpoint replaced the shared credential entry meanwhile.

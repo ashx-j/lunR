@@ -7,7 +7,7 @@ import {
 } from "../../../scripts/distribution-lock-graph.mjs";
 
 describe("published dependency resolution", () => {
-	it("resolves exact direct versions and preserves the source Zod split", () => {
+	it("resolves exact direct versions and ships one Zod", () => {
 		const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 		const { packages } = JSON.parse(readFileSync(new URL("../npm-shrinkwrap.json", import.meta.url), "utf8"));
 		expect(validateDependencyEdges(packages)).toEqual([]);
@@ -16,10 +16,11 @@ describe("published dependency resolution", () => {
 			const expected = String(version).replace(/^npm:.*@/, "");
 			expect(packages[resolveDependencyPath(packages, name, "")].version, name).toBe(expected);
 		}
-		expect(packages[resolveDependencyPath(packages, "zod", "")].version).toBe("4.4.3");
+		// Nested zod 3 copies carried a high advisory (GHSA-mrhx-c7xc-m3w5); the SDKs share lunR's zod 4.
 		for (const name of ["@mistralai/mistralai", "@modelcontextprotocol/sdk"]) {
-			expect(packages[resolveDependencyPath(packages, "zod", `node_modules/${name}`)].version).toBe("3.25.76");
+			expect(resolveDependencyPath(packages, "zod", `node_modules/${name}`)).toBe("node_modules/zod");
 		}
+		expect(Object.keys(packages).filter((path) => path.endsWith("node_modules/zod"))).toEqual(["node_modules/zod"]);
 		expect(
 			Object.values(packages).filter((entry) => entry && typeof entry === "object" && "os" in entry),
 		).not.toHaveLength(0);
