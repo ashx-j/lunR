@@ -6,6 +6,7 @@ import { AuthStorage } from "../src/core/auth-storage.ts";
 import { ModelRegistry } from "../src/core/model-registry.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
+import { initTheme, theme } from "../src/core/theme/theme.ts";
 import {
 	clearPlanUsageCache,
 	footerPlanLabel,
@@ -24,7 +25,6 @@ import {
 	usageBar,
 	usageLevelColor,
 } from "../src/modes/interactive/components/usage-view.ts";
-import { initTheme, theme } from "../src/modes/interactive/theme/theme.ts";
 
 initTheme("moon", false);
 

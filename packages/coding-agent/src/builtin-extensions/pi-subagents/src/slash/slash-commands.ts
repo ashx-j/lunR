@@ -1,45 +1,42 @@
-// @ts-nocheck
-import { getPromptTemplateChains } from "../../../../core/prompt-chain-bridge.ts";
-import { collectUsageRequests, totalRequestUsage, collectChildUsage } from "../../../../core/usage-accounting.ts";
 import { randomUUID } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type Component, Key, matchesKey, type TUI } from "@earendil-works/pi-tui";
+import { getPromptTemplateChains } from "../../../../core/prompt-chain-bridge.ts";
+import { collectChildUsage, collectUsageRequests, totalRequestUsage } from "../../../../core/usage-accounting.ts";
 import { keyText } from "../../../../modes/interactive/components/keybinding-hints.ts";
-import { Key, matchesKey, type Component, type TUI } from "@earendil-works/pi-tui";
-import type { SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
-import type { ChainStep } from "../shared/settings.ts";
-import { formatTokens, shortenPath } from "../shared/formatters.ts";
-import { listAsyncRuns, formatAsyncRunProgressLabel, type AsyncRunSummary } from "../runs/background/async-status.ts";
+import { type AsyncRunSummary, formatAsyncRunProgressLabel, listAsyncRuns } from "../runs/background/async-status.ts";
 import { scheduledRunStorePath } from "../runs/background/scheduled-runs.ts";
+import type { SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
+import { validateAcceptanceInput } from "../runs/shared/acceptance.ts";
 import { SUBAGENT_FANOUT_CHILD_ENV } from "../runs/shared/pi-args.ts";
 import { assertJsonSchemaObject } from "../runs/shared/structured-output.ts";
-import { validateAcceptanceInput } from "../runs/shared/acceptance.ts";
-import type { SlashSubagentResponse, SlashSubagentUpdate } from "./slash-bridge.ts";
-import { chooseChainRoute, discoverPromptWorkflows, registerPromptWorkflowCommands, runWorkflowChain } from "./prompt-workflows.ts";
-import { openSubagentFleet } from "../tui/fleet.ts";
+import { formatTokens, shortenPath } from "../shared/formatters.ts";
+import type { ChainStep } from "../shared/settings.ts";
 import {
-	applySlashUpdate,
-	buildSlashInitialResult,
-	failSlashResult,
-	finalizeSlashResult,
-	resolveSlashMessageDetails,
-} from "./slash-live-state.ts";
-import {
+	ASYNC_DIR,
+	type JsonSchemaObject,
+	type SingleResult,
 	SLASH_RESULT_TYPE,
-	SLASH_TEXT_RESULT_TYPE,
 	SLASH_SUBAGENT_CANCEL_EVENT,
 	SLASH_SUBAGENT_REQUEST_EVENT,
 	SLASH_SUBAGENT_RESPONSE_EVENT,
 	SLASH_SUBAGENT_STARTED_EVENT,
 	SLASH_SUBAGENT_UPDATE_EVENT,
-	ASYNC_DIR,
-	type Details,
-	type JsonSchemaObject,
-	type SingleResult,
+	SLASH_TEXT_RESULT_TYPE,
 	type SubagentState,
 	type Usage,
 } from "../shared/types.ts";
+import { openSubagentFleet } from "../tui/fleet.ts";
+import {
+	chooseChainRoute,
+	discoverPromptWorkflows,
+	registerPromptWorkflowCommands,
+	runWorkflowChain,
+} from "./prompt-workflows.ts";
+import type { SlashSubagentResponse, SlashSubagentUpdate } from "./slash-bridge.ts";
+import { applySlashUpdate, buildSlashInitialResult, failSlashResult, finalizeSlashResult } from "./slash-live-state.ts";
 
 interface InlineConfig {
 	output?: string | false;
@@ -73,22 +70,58 @@ const parseInlineConfig = (raw: string): InlineConfig => {
 		const key = trimmed.slice(0, eq).trim();
 		const val = trimmed.slice(eq + 1).trim();
 		switch (key) {
-			case "output": config.output = val === "false" ? false : val; break;
-			case "outputMode": if (val === "inline" || val === "file-only") config.outputMode = val; break;
-			case "reads": config.reads = val === "false" ? false : val.split("+").filter(Boolean); break;
-			case "tier": if (val === "light" || val === "standard" || val === "heavy") config.tier = val; break;
-			case "model": if (val) config.model = val; break;
-			case "thinking": if (["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(val)) config.thinking = val as InlineConfig["thinking"]; break;
-			case "permissions": if (val === "full" || val === "read-only") config.permissions = val; break;
-			case "skill": case "skills": config.skill = val === "false" ? false : val.split("+").filter(Boolean); break;
-			case "progress": config.progress = val !== "false"; break;
-			case "as": config.as = val || undefined; break;
-			case "label": config.label = val || undefined; break;
-			case "phase": config.phase = val || undefined; break;
-			case "cwd": config.cwd = val || undefined; break;
-			case "count": { const n = Number(val); if (Number.isInteger(n) && n > 0) config.count = n; break; }
-			case "outputSchema": config.outputSchema = val || undefined; break;
-			case "acceptance": config.acceptance = val || undefined; break;
+			case "output":
+				config.output = val === "false" ? false : val;
+				break;
+			case "outputMode":
+				if (val === "inline" || val === "file-only") config.outputMode = val;
+				break;
+			case "reads":
+				config.reads = val === "false" ? false : val.split("+").filter(Boolean);
+				break;
+			case "tier":
+				if (val === "light" || val === "standard" || val === "heavy") config.tier = val;
+				break;
+			case "model":
+				if (val) config.model = val;
+				break;
+			case "thinking":
+				if (["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(val))
+					config.thinking = val as InlineConfig["thinking"];
+				break;
+			case "permissions":
+				if (val === "full" || val === "read-only") config.permissions = val;
+				break;
+			case "skill":
+			case "skills":
+				config.skill = val === "false" ? false : val.split("+").filter(Boolean);
+				break;
+			case "progress":
+				config.progress = val !== "false";
+				break;
+			case "as":
+				config.as = val || undefined;
+				break;
+			case "label":
+				config.label = val || undefined;
+				break;
+			case "phase":
+				config.phase = val || undefined;
+				break;
+			case "cwd":
+				config.cwd = val || undefined;
+				break;
+			case "count": {
+				const n = Number(val);
+				if (Number.isInteger(n) && n > 0) config.count = n;
+				break;
+			}
+			case "outputSchema":
+				config.outputSchema = val || undefined;
+				break;
+			case "acceptance":
+				config.acceptance = val || undefined;
+				break;
 		}
 	}
 	return config;
@@ -98,7 +131,10 @@ const parseAgentToken = (token: string): { name: string; config: InlineConfig } 
 	const bracket = token.indexOf("[");
 	if (bracket === -1) return { name: token, config: {} };
 	const end = token.lastIndexOf("]");
-	return { name: token.slice(0, bracket), config: parseInlineConfig(token.slice(bracket + 1, end !== -1 ? end : undefined)) };
+	return {
+		name: token.slice(0, bracket),
+		config: parseInlineConfig(token.slice(bracket + 1, end !== -1 ? end : undefined)),
+	};
 };
 
 export const extractExecutionFlags = (rawArgs: string): { args: string; async?: boolean } => {
@@ -160,11 +196,18 @@ function scheduledStopTargets(ctx: ExtensionContext, state: SubagentState): Stop
 	} catch {
 		return [];
 	}
-	const jobs = parsed && typeof parsed === "object" && Array.isArray((parsed as { jobs?: unknown }).jobs)
-		? (parsed as { jobs: Array<Record<string, unknown>> }).jobs
-		: [];
+	const jobs =
+		parsed && typeof parsed === "object" && Array.isArray((parsed as { jobs?: unknown }).jobs)
+			? (parsed as { jobs: Array<Record<string, unknown>> }).jobs
+			: [];
 	return jobs
-		.filter((job) => job.state === "scheduled" && typeof job.id === "string" && typeof job.name === "string" && typeof job.runAt === "number")
+		.filter(
+			(job) =>
+				job.state === "scheduled" &&
+				typeof job.id === "string" &&
+				typeof job.name === "string" &&
+				typeof job.runAt === "number",
+		)
 		.sort((left, right) => Number(left.runAt) - Number(right.runAt))
 		.map((job) => ({
 			kind: "scheduled" as const,
@@ -212,6 +255,9 @@ class SubagentsStopSelector implements Component {
 		this.done = done;
 	}
 
+	// render() reads no cached layout, so there is nothing to clear.
+	invalidate(): void {}
+
 	handleInput(data: string): void {
 		if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c")) {
 			this.done({ confirmed: false });
@@ -246,25 +292,37 @@ class SubagentsStopSelector implements Component {
 
 	render(width: number): string[] {
 		const contentWidth = Math.max(40, Math.min(this.width, width || this.width));
-		const lines = [this.theme.bold("Stop subagent run"), this.theme.fg("dim", "Select a current-session async run to stop, or a scheduled run to cancel."), ""];
+		const lines = [
+			this.theme.bold("Stop subagent run"),
+			this.theme.fg("dim", "Select a current-session async run to stop, or a scheduled run to cancel."),
+			"",
+		];
 		const maxRows = 10;
 		const start = Math.max(0, Math.min(this.selected - maxRows + 1, Math.max(0, this.targets.length - maxRows)));
 		for (let index = start; index < Math.min(this.targets.length, start + maxRows); index++) {
 			const target = this.targets[index]!;
 			const selected = index === this.selected;
 			const marker = selected ? "›" : " ";
-				const actionLabel = target.actionLabel;
-			const action = target.kind === "scheduled" ? this.theme.fg("warning", actionLabel) : this.theme.fg("accent", actionLabel);
+			const actionLabel = target.actionLabel;
+			const action =
+				target.kind === "scheduled" ? this.theme.fg("warning", actionLabel) : this.theme.fg("accent", actionLabel);
 			const labelWidth = Math.max(0, contentWidth - marker.length - actionLabel.length - 2);
 			lines.push(`${marker} ${action} ${target.label.slice(0, labelWidth)}`);
 			if (selected) lines.push(this.theme.fg("dim", `  ${target.detail}`.slice(0, contentWidth)));
 		}
-		if (this.targets.length > maxRows) lines.push(this.theme.fg("dim", `Showing ${start + 1}-${Math.min(this.targets.length, start + maxRows)} of ${this.targets.length}`));
+		if (this.targets.length > maxRows)
+			lines.push(
+				this.theme.fg(
+					"dim",
+					`Showing ${start + 1}-${Math.min(this.targets.length, start + maxRows)} of ${this.targets.length}`,
+				),
+			);
 		lines.push("");
 		if (this.confirming) {
 			const target = this.targets[this.selected]!;
 			lines.push(this.theme.fg("warning", `Confirm: ${target.actionLabel} ${target.id}?`));
-			if (target.kind === "async") lines.push(this.theme.fg("dim", "Stop ends this run; use interrupt for a resumable pause."));
+			if (target.kind === "async")
+				lines.push(this.theme.fg("dim", "Stop ends this run; use interrupt for a resumable pause."));
 			lines.push(this.theme.fg("dim", "Enter/Y confirms · N returns · Esc cancels"));
 		} else {
 			lines.push(this.theme.fg("dim", "↑/↓ select · Enter confirm · Esc cancel"));
@@ -273,11 +331,21 @@ class SubagentsStopSelector implements Component {
 	}
 }
 
-function emptyUsage(): Usage {
-	return { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0, unknownRequests: 0, partialRequests: 0, unknownCosts: 0 };
+function emptyUsage(): Required<Usage> {
+	return {
+		input: 0,
+		output: 0,
+		cacheRead: 0,
+		cacheWrite: 0,
+		cost: 0,
+		turns: 0,
+		unknownRequests: 0,
+		partialRequests: 0,
+		unknownCosts: 0,
+	};
 }
 
-function addUsage(target: Usage, source: Usage): void {
+function addUsage(target: Required<Usage>, source: Usage): void {
 	target.input += source.input;
 	target.output += source.output;
 	target.cacheRead += source.cacheRead;
@@ -307,16 +375,16 @@ function buildSubagentCostReport(ctx: ExtensionContext): string {
 	const parentTotals = totalRequestUsage(collectUsageRequests(entries));
 	Object.assign(parent, { ...parentTotals, turns: collectUsageRequests(entries).length });
 	for (const child of collectChildUsage(entries)) {
-		children.push({ label: `Child ${children.length + 1} (${child.label})`, usage: child, sessionFile: child.sessionFile });
+		children.push({
+			label: `Child ${children.length + 1} (${child.label})`,
+			usage: child,
+			sessionFile: child.sessionFile,
+		});
 		addUsage(childTotal, child);
 	}
 	addUsage(total, parent);
 	addUsage(total, childTotal);
-	const lines = [
-		"Subagent cost",
-		"",
-		formatCostUsage("Parent", parent),
-	];
+	const lines = ["Subagent cost", "", formatCostUsage("Parent", parent)];
 	if (children.length === 0) {
 		lines.push("No subagent child usage found in this session.");
 	} else {
@@ -341,9 +409,11 @@ async function requestSlashRun(
 
 		const startTimeoutMs = 15_000;
 		const startTimeout = setTimeout(() => {
-			finish(() => reject(new Error(
-				"Slash subagent bridge did not start within 15s. Ensure the extension is loaded correctly.",
-			)));
+			finish(() =>
+				reject(
+					new Error("Slash subagent bridge did not start within 15s. Ensure the extension is loaded correctly."),
+				),
+			);
 		}, startTimeoutMs);
 
 		const onStarted = (data: unknown) => {
@@ -376,11 +446,11 @@ async function requestSlashRun(
 
 		const onTerminalInput = ctx.hasUI
 			? ctx.ui.onTerminalInput((input) => {
-				if (!matchesKey(input, Key.escape)) return undefined;
-				pi.events.emit(SLASH_SUBAGENT_CANCEL_EVENT, { requestId });
-				finish(() => reject(new Error("Cancelled")));
-				return { consume: true };
-			})
+					if (!matchesKey(input, Key.escape)) return undefined;
+					pi.events.emit(SLASH_SUBAGENT_CANCEL_EVENT, { requestId });
+					finish(() => reject(new Error("Cancelled")));
+					return { consume: true };
+				})
 			: undefined;
 
 		const unsubStarted = pi.events.on(SLASH_SUBAGENT_STARTED_EVENT, onStarted);
@@ -404,9 +474,9 @@ async function requestSlashRun(
 		// If not started, no bridge received the request.
 		if (!started && done) return;
 		if (!started) {
-			finish(() => reject(new Error(
-				"No slash subagent bridge responded. Ensure the subagent extension is loaded correctly.",
-			)));
+			finish(() =>
+				reject(new Error("No slash subagent bridge responded. Ensure the subagent extension is loaded correctly.")),
+			);
 		}
 	});
 }
@@ -425,9 +495,7 @@ function formatExportPathList(paths: string[]): string {
 }
 
 function collectResultPaths(results: SingleResult[], getPath: (result: SingleResult) => string | undefined): string[] {
-	return results
-		.map(getPath)
-		.filter((file): file is string => typeof file === "string" && file.length > 0);
+	return results.map(getPath).filter((file): file is string => typeof file === "string" && file.length > 0);
 }
 
 function buildSlashExportText(response: SlashSubagentResponse): string {
@@ -460,11 +528,7 @@ function persistSlashSessionSnapshot(ctx: ExtensionContext): void {
 	}
 }
 
-async function runSlashSubagent(
-	pi: ExtensionAPI,
-	ctx: ExtensionContext,
-	params: SubagentParamsLike,
-): Promise<void> {
+async function runSlashSubagent(pi: ExtensionAPI, ctx: ExtensionContext, params: SubagentParamsLike): Promise<void> {
 	if (ctx.hasUI) ctx.ui.setToolsExpanded(false);
 	const requestId = randomUUID();
 	const initialDetails = buildSlashInitialResult(requestId, params);
@@ -514,31 +578,61 @@ async function runSlashSubagent(
 	}
 }
 
-
-export interface GroupConfig { concurrency?: number; failFast?: boolean; worktree?: boolean }
-export interface ParsedStep { kind: "step"; name: string; config: InlineConfig; task?: string }
-export interface ParsedGroup { kind: "group"; tasks: ParsedStep[]; config: GroupConfig }
+export interface GroupConfig {
+	concurrency?: number;
+	failFast?: boolean;
+	worktree?: boolean;
+}
+export interface ParsedStep {
+	kind: "step";
+	name: string;
+	config: InlineConfig;
+	task?: string;
+}
+export interface ParsedGroup {
+	kind: "group";
+	tasks: ParsedStep[];
+	config: GroupConfig;
+}
 export type ParsedGroupStep = ParsedStep | ParsedGroup;
 
 export const PARALLEL_GROUP_USAGE =
 	'Usage: /chain a[tier=standard] "task" -> (b[tier=light] "task" | c[tier=light] "task") -> d[tier=standard]';
 
 // lunr: /run needs a tier on the name, with no space before the bracket.
-const RUN_USAGE = "Usage: /run <name>[tier=light|standard|heavy] <task> [--foreground], for example /run review[tier=standard] check the diff";
+const RUN_USAGE =
+	"Usage: /run <name>[tier=light|standard|heavy] <task> [--foreground], for example /run review[tier=standard] check the diff";
 
 export class SlashParseError extends Error {}
 
 // Walk `input` tracking quote/paren state; returns true if parens are unbalanced.
 function findUnmatchedCloseParen(input: string): boolean {
-	let depth = 0, inSingle = false, inDouble = false;
+	let depth = 0,
+		inSingle = false,
+		inDouble = false;
 	for (let i = 0; i < input.length; i++) {
 		const ch = input[i]!;
-		if (inSingle) { if (ch === "'") inSingle = false; continue; }
-		if (inDouble) { if (ch === '"') inDouble = false; continue; }
-		if (ch === "'") { inSingle = true; continue; }
-		if (ch === '"') { inDouble = true; continue; }
+		if (inSingle) {
+			if (ch === "'") inSingle = false;
+			continue;
+		}
+		if (inDouble) {
+			if (ch === '"') inDouble = false;
+			continue;
+		}
+		if (ch === "'") {
+			inSingle = true;
+			continue;
+		}
+		if (ch === '"') {
+			inDouble = true;
+			continue;
+		}
 		if (ch === "(") depth++;
-		else if (ch === ")") { depth--; if (depth < 0) return true; }
+		else if (ch === ")") {
+			depth--;
+			if (depth < 0) return true;
+		}
 	}
 	return depth !== 0;
 }
@@ -546,13 +640,28 @@ function findUnmatchedCloseParen(input: string): boolean {
 // Split on top-level " -> ", ignoring arrows inside quotes or parentheses.
 function splitOnArrow(input: string): string[] {
 	const segments: string[] = [];
-	let depth = 0, inSingle = false, inDouble = false, start = 0;
+	let depth = 0,
+		inSingle = false,
+		inDouble = false,
+		start = 0;
 	for (let i = 0; i < input.length; i++) {
 		const ch = input[i]!;
-		if (inSingle) { if (ch === "'") inSingle = false; continue; }
-		if (inDouble) { if (ch === '"') inDouble = false; continue; }
-		if (ch === "'") { inSingle = true; continue; }
-		if (ch === '"') { inDouble = true; continue; }
+		if (inSingle) {
+			if (ch === "'") inSingle = false;
+			continue;
+		}
+		if (inDouble) {
+			if (ch === '"') inDouble = false;
+			continue;
+		}
+		if (ch === "'") {
+			inSingle = true;
+			continue;
+		}
+		if (ch === '"') {
+			inDouble = true;
+			continue;
+		}
 		if (ch === "(") depth++;
 		else if (ch === ")") depth--;
 		else if (depth === 0 && ch === "-" && input[i + 1] === ">" && input[i + 2] === " ") {
@@ -568,13 +677,28 @@ function splitOnArrow(input: string): string[] {
 // Split a group's inner text on top-level " | ", ignoring pipes inside quotes/parens.
 function splitGroupTasks(inner: string): string[] {
 	const parts: string[] = [];
-	let depth = 0, inSingle = false, inDouble = false, start = 0;
+	let depth = 0,
+		inSingle = false,
+		inDouble = false,
+		start = 0;
 	for (let i = 0; i < inner.length; i++) {
 		const ch = inner[i]!;
-		if (inSingle) { if (ch === "'") inSingle = false; continue; }
-		if (inDouble) { if (ch === '"') inDouble = false; continue; }
-		if (ch === "'") { inSingle = true; continue; }
-		if (ch === '"') { inDouble = true; continue; }
+		if (inSingle) {
+			if (ch === "'") inSingle = false;
+			continue;
+		}
+		if (inDouble) {
+			if (ch === '"') inDouble = false;
+			continue;
+		}
+		if (ch === "'") {
+			inSingle = true;
+			continue;
+		}
+		if (ch === '"') {
+			inDouble = true;
+			continue;
+		}
 		if (ch === "(") depth++;
 		else if (ch === ")") depth--;
 		else if (ch === "|" && depth === 0) {
@@ -614,9 +738,17 @@ const parseGroupConfig = (raw: string): GroupConfig => {
 		const key = eq === -1 ? trimmed : trimmed.slice(0, eq).trim();
 		const val = eq === -1 ? "" : trimmed.slice(eq + 1).trim();
 		switch (key) {
-			case "concurrency": { const n = Number(val); if (Number.isInteger(n) && n > 0) config.concurrency = n; break; }
-			case "failFast": config.failFast = eq === -1 ? true : val !== "false"; break;
-			case "worktree": config.worktree = eq === -1 ? true : val !== "false"; break;
+			case "concurrency": {
+				const n = Number(val);
+				if (Number.isInteger(n) && n > 0) config.concurrency = n;
+				break;
+			}
+			case "failFast":
+				config.failFast = eq === -1 ? true : val !== "false";
+				break;
+			case "worktree":
+				config.worktree = eq === -1 ? true : val !== "false";
+				break;
 		}
 	}
 	return config;
@@ -625,15 +757,36 @@ const parseGroupConfig = (raw: string): GroupConfig => {
 // Split `(...)` from an optional trailing `[...]` group-config suffix, respecting
 // quotes and nested parens. Returns the inner group text and the parsed config.
 const splitGroupBody = (trimmed: string): { inner: string; config: GroupConfig } => {
-	let depth = 0, inSingle = false, inDouble = false, closeIdx = -1;
+	let depth = 0,
+		inSingle = false,
+		inDouble = false,
+		closeIdx = -1;
 	for (let i = 0; i < trimmed.length; i++) {
 		const ch = trimmed[i]!;
-		if (inSingle) { if (ch === "'") inSingle = false; continue; }
-		if (inDouble) { if (ch === '"') inDouble = false; continue; }
-		if (ch === "'") { inSingle = true; continue; }
-		if (ch === '"') { inDouble = true; continue; }
+		if (inSingle) {
+			if (ch === "'") inSingle = false;
+			continue;
+		}
+		if (inDouble) {
+			if (ch === '"') inDouble = false;
+			continue;
+		}
+		if (ch === "'") {
+			inSingle = true;
+			continue;
+		}
+		if (ch === '"') {
+			inDouble = true;
+			continue;
+		}
 		if (ch === "(") depth++;
-		else if (ch === ")") { depth--; if (depth === 0) { closeIdx = i; break; } }
+		else if (ch === ")") {
+			depth--;
+			if (depth === 0) {
+				closeIdx = i;
+				break;
+			}
+		}
 	}
 	if (closeIdx === -1) throw new SlashParseError(`Unmatched parentheses in group: '${trimmed}'`);
 	const inner = trimmed.slice(1, closeIdx);
@@ -651,7 +804,9 @@ export function parseGroupSegment(segment: string): ParsedGroup {
 		throw new SlashParseError(`Parallel group must be wrapped in parentheses: '${trimmed}'`);
 	}
 	const { inner, config } = splitGroupBody(trimmed);
-	const rawParts = splitGroupTasks(inner).map((p) => p.trim()).filter((p) => p.length > 0);
+	const rawParts = splitGroupTasks(inner)
+		.map((p) => p.trim())
+		.filter((p) => p.length > 0);
 	if (rawParts.length < 2) {
 		throw new SlashParseError("Parallel group must contain at least two tasks separated by ' | '");
 	}
@@ -728,7 +883,10 @@ const parseAgentArgs = (
 			ctx.ui.notify(usage, "error");
 			return null;
 		}
-		steps = agentsPart.split(/\s+/).filter(Boolean).map((t) => parseSingleTaskToken(t));
+		steps = agentsPart
+			.split(/\s+/)
+			.filter(Boolean)
+			.map((t) => parseSingleTaskToken(t));
 	}
 
 	if (steps.length === 0) {
@@ -753,7 +911,9 @@ const parseAgentArgs = (
 type ChainStepObject = {
 	description: string;
 	permissions: "full" | "read-only";
-	tier: "light" | "standard" | "heavy";
+	tier?: InlineConfig["tier"];
+	model?: string;
+	thinking?: InlineConfig["thinking"];
 	task?: string;
 	output?: string | false;
 	outputMode?: "inline" | "file-only";
@@ -766,16 +926,18 @@ type ChainStepObject = {
 	cwd?: string;
 	count?: number;
 	outputSchema?: JsonSchemaObject;
-	acceptance?: string;
+	acceptance?: "auto" | "attested" | "checked";
 };
 
 const INLINE_ACCEPTANCE_LEVELS = new Set(["auto", "attested", "checked"]);
 
-function validateInlineAcceptanceInput(value: string, agent: string): void {
+function validateInlineAcceptanceInput(value: string, agent: string): asserts value is "auto" | "attested" | "checked" {
 	const errors = validateAcceptanceInput(value, `acceptance for step '${agent}'`);
 	if (errors.length > 0) throw new SlashParseError(errors[0]!);
 	if (!INLINE_ACCEPTANCE_LEVELS.has(value)) {
-		throw new SlashParseError(`Inline acceptance for step '${agent}' supports auto, attested, or checked. Use the subagent tool API or a saved .chain.json file for none or verified acceptance contracts; reviewed is inferred-only.`);
+		throw new SlashParseError(
+			`Inline acceptance for step '${agent}' supports auto, attested, or checked. Use the subagent tool API or a saved .chain.json file for none or verified acceptance contracts; reviewed is inferred-only.`,
+		);
 	}
 }
 
@@ -803,8 +965,10 @@ const mapParsedTaskToStepObject = (
 	opts: { baseCwd: string; inGroup: boolean },
 ): ChainStepObject => {
 	const { name, config, task: stepTask } = step;
-	if (!config.tier && !config.model) throw new SlashParseError(`Step '${name}' requires tier=light|standard|heavy or model=provider/id.`);
-	if (config.tier && config.model) throw new SlashParseError(`Step '${name}' must choose exactly one of tier or model.`);
+	if (!config.tier && !config.model)
+		throw new SlashParseError(`Step '${name}' requires tier=light|standard|heavy or model=provider/id.`);
+	if (config.tier && config.model)
+		throw new SlashParseError(`Step '${name}' must choose exactly one of tier or model.`);
 	if (config.acceptance !== undefined) validateInlineAcceptanceInput(config.acceptance, name);
 	return {
 		description: name,
@@ -869,23 +1033,21 @@ export function buildChainExpressionSteps(
 	}
 	const firstStep = expression.steps[0]!;
 	const firstHasTask =
-		firstStep.kind === "group"
-			? firstStep.tasks.some((t) => Boolean(t.task))
-			: Boolean(firstStep.task);
+		firstStep.kind === "group" ? firstStep.tasks.some((t) => Boolean(t.task)) : Boolean(firstStep.task);
 	if (!firstHasTask) {
 		notify('First step must have a task: /chain name[tier=standard] "task" -> name2[tier=standard]');
 		return null;
 	}
 	const sharedTask =
-		firstStep.kind === "group"
-			? (firstStep.tasks.find((t) => t.task)?.task ?? "")
-			: (firstStep.task ?? "");
+		firstStep.kind === "group" ? (firstStep.tasks.find((t) => t.task)?.task ?? "") : (firstStep.task ?? "");
 	const baseCwd = state.baseCwd;
 	let chain: ChainStep[];
 	try {
 		chain = expression.steps.map((step) => {
 			if (step.kind === "group") {
-				const parallel = step.tasks.map((t) => mapParsedTaskToStepObject(t, undefined, false, { baseCwd, inGroup: true }));
+				const parallel = step.tasks.map((t) =>
+					mapParsedTaskToStepObject(t, undefined, false, { baseCwd, inGroup: true }),
+				);
 				return {
 					parallel,
 					...(step.config.concurrency !== undefined ? { concurrency: step.config.concurrency } : {}),
@@ -902,10 +1064,7 @@ export function buildChainExpressionSteps(
 	return { chain, task: sharedTask };
 }
 
-export function registerSlashCommands(
-	pi: ExtensionAPI,
-	state: SubagentState,
-): void {
+export function registerSlashCommands(pi: ExtensionAPI, state: SubagentState): void {
 	let fleetOpen = false;
 	const showFleet = async (ctx: ExtensionContext) => {
 		state.lastUiContext = ctx;
@@ -931,16 +1090,30 @@ export function registerSlashCommands(
 			const { args: cleanedArgs, async } = extractExecutionFlags(args);
 			const input = cleanedArgs.trim();
 			const firstSpace = input.indexOf(" ");
-			if (!input) { ctx.ui.notify(RUN_USAGE, "error"); return; }
-			const { name: description, config: inline } = parseAgentToken(firstSpace === -1 ? input : input.slice(0, firstSpace));
+			if (!input) {
+				ctx.ui.notify(RUN_USAGE, "error");
+				return;
+			}
+			const { name: description, config: inline } = parseAgentToken(
+				firstSpace === -1 ? input : input.slice(0, firstSpace),
+			);
 			const task = firstSpace === -1 ? "" : input.slice(firstSpace + 1).trim();
-			if (!description || !task || !inline.tier) { ctx.ui.notify(RUN_USAGE, "error"); return; }
+			if (!description || !task || !inline.tier) {
+				ctx.ui.notify(RUN_USAGE, "error");
+				return;
+			}
 
 			let finalTask = task;
 			if (inline.reads && Array.isArray(inline.reads) && inline.reads.length > 0) {
 				finalTask = `[Read from: ${inline.reads.join(", ")}]\n\n${finalTask}`;
 			}
-			const params: SubagentParamsLike = { description, permissions: inline.permissions ?? "full", tier: inline.tier, task: finalTask, clarify: false };
+			const params: SubagentParamsLike = {
+				description,
+				permissions: inline.permissions ?? "full",
+				tier: inline.tier,
+				task: finalTask,
+				clarify: false,
+			};
 			if (inline.output !== undefined) params.output = inline.output;
 			if (inline.outputMode !== undefined) params.outputMode = inline.outputMode;
 			if (inline.skill !== undefined) params.skill = inline.skill;
@@ -957,7 +1130,10 @@ export function registerSlashCommands(
 			const templateChains = getPromptTemplateChains(pi.events);
 			const route = chooseChainRoute(
 				args,
-				(name) => (workflowNames ??= new Set(discoverPromptWorkflows(ctx.cwd).map((workflow) => workflow.name))).has(name),
+				(name) => {
+					workflowNames ??= new Set(discoverPromptWorkflows(ctx.cwd).map((workflow) => workflow.name));
+					return workflowNames.has(name);
+				},
 				() => templateChains?.matches(args, ctx) ?? false,
 			);
 			if (route === "workflow") {
@@ -985,7 +1161,7 @@ export function registerSlashCommands(
 			if (!parsed) return;
 			const tasks = parsed.steps.map(({ name, config, task: stepTask }) => ({
 				description: name,
-				permissions: config.permissions ?? "full" as const,
+				permissions: config.permissions ?? ("full" as const),
 				...(config.tier ? { tier: config.tier } : {}),
 				...(config.model ? { model: config.model } : {}),
 				...(config.thinking ? { thinking: config.thinking } : {}),
@@ -996,8 +1172,14 @@ export function registerSlashCommands(
 				...(config.skill !== undefined ? { skill: config.skill } : {}),
 				...(config.progress !== undefined ? { progress: config.progress } : {}),
 			}));
-			if (tasks.some((task) => !task.tier && !task.model)) { ctx.ui.notify("Every parallel child requires [tier=light|standard|heavy] or [model=provider/id].", "error"); return; }
-			if (tasks.some((task) => task.tier && task.model)) { ctx.ui.notify("Each parallel child must choose exactly one of tier or model.", "error"); return; }
+			if (tasks.some((task) => !task.tier && !task.model)) {
+				ctx.ui.notify("Every parallel child requires [tier=light|standard|heavy] or [model=provider/id].", "error");
+				return;
+			}
+			if (tasks.some((task) => task.tier && task.model)) {
+				ctx.ui.notify("Each parallel child must choose exactly one of tier or model.", "error");
+				return;
+			}
 			const params: SubagentParamsLike = { tasks, clarify: false };
 			if (async !== undefined) params.async = async;
 			await runSlashSubagent(pi, ctx, params);
@@ -1038,7 +1220,10 @@ export function registerSlashCommands(
 			}
 
 			if (process.env[SUBAGENT_FANOUT_CHILD_ENV] === "1") {
-				sendSlashText(pi, "Selector unavailable in child-safe fanout mode. Pass an explicit current-session top-level async run id, for example `/subagents-stop <run-id>` or `subagent({ action: \"stop\", id: \"<run-id>\" })`.");
+				sendSlashText(
+					pi,
+					'Selector unavailable in child-safe fanout mode. Pass an explicit current-session top-level async run id, for example `/subagents-stop <run-id>` or `subagent({ action: "stop", id: "<run-id>" })`.',
+				);
 				return;
 			}
 
@@ -1076,5 +1261,4 @@ export function registerSlashCommands(
 		pi,
 		run: (params, ctx) => runSlashSubagent(pi, ctx, params),
 	});
-
 }

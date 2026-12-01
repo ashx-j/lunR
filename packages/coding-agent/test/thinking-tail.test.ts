@@ -1,11 +1,11 @@
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describe, expect, test, vi } from "vitest";
+import { getMarkdownTheme, initTheme } from "../src/core/theme/theme.ts";
 import {
 	THINKING_TAIL_LINES,
 	ThinkingLineComponent,
 	ThinkingTailComponent,
 } from "../src/modes/interactive/components/thinking-tail.ts";
-import { getMarkdownTheme, initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
 function renderPlain(component: ThinkingTailComponent, width: number): string[] {

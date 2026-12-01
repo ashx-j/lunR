@@ -80,7 +80,10 @@ export default function (pi: ExtensionAPI) {
 		const color = colorForTps(tps);
 		const frame = spinner[spinnerIdx % spinner.length];
 
-		ctx.ui.setStatus("tps", `${color}${frame} ${tps.toFixed(1)} output t/s overall${RESET} ↓ ${formatTokens(outputTokens)} tokens`);
+		ctx.ui.setStatus(
+			"tps",
+			`${color}${frame} ${tps.toFixed(1)} output t/s overall${RESET} ↓ ${formatTokens(outputTokens)} tokens`,
+		);
 	});
 
 	pi.on("message_end", (event, ctx) => {

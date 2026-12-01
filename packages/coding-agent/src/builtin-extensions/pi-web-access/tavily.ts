@@ -62,9 +62,9 @@ function requireApiKey(): string {
 	if (!apiKey) {
 		throw new Error(
 			"Tavily API key not found. Either:\n" +
-			`  1. Create ${CONFIG_PATH} with { "tavilyApiKey": "your-key" }\n` +
-			"  2. Set TAVILY_API_KEY environment variable\n" +
-			"Get a key at https://app.tavily.com/",
+				`  1. Create ${CONFIG_PATH} with { "tavilyApiKey": "your-key" }\n` +
+				"  2. Set TAVILY_API_KEY environment variable\n" +
+				"Get a key at https://app.tavily.com/",
 		);
 	}
 	return apiKey;
@@ -90,7 +90,10 @@ function normalizeDomain(value: string): string | null {
 	return /^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/i.test(input) ? input : null;
 }
 
-function mapDomainFilter(domainFilter: string[] | undefined): { include_domains?: string[]; exclude_domains?: string[] } {
+function mapDomainFilter(domainFilter: string[] | undefined): {
+	include_domains?: string[];
+	exclude_domains?: string[];
+} {
 	if (!domainFilter?.length) return {};
 	const include_domains: string[] = [];
 	const exclude_domains: string[] = [];
@@ -134,12 +137,14 @@ function mapInlineContent(results: TavilyResult[] | undefined): ExtractedContent
 	if (!Array.isArray(results)) return [];
 	return results.flatMap((item) => {
 		if (!item?.url || typeof item.raw_content !== "string" || item.raw_content.trim().length === 0) return [];
-		return [{
-			url: item.url,
-			title: item.title || "",
-			content: item.raw_content,
-			error: null,
-		}];
+		return [
+			{
+				url: item.url,
+				title: item.title || "",
+				content: item.raw_content,
+				error: null,
+			},
+		];
 	});
 }
 
@@ -165,7 +170,7 @@ export async function searchWithTavily(query: string, options: TavilySearchOptio
 		response = await fetch(TAVILY_API_URL, {
 			method: "POST",
 			headers: {
-				"Authorization": `Bearer ${requireApiKey()}`,
+				Authorization: `Bearer ${requireApiKey()}`,
 				"Content-Type": "application/json",
 			},
 			body: JSON.stringify(body),
@@ -186,7 +191,7 @@ export async function searchWithTavily(query: string, options: TavilySearchOptio
 
 	let data: TavilyResponse;
 	try {
-		data = await response.json() as TavilyResponse;
+		data = (await response.json()) as TavilyResponse;
 	} catch (err) {
 		activityMonitor.logComplete(activityId, response.status);
 		throw new Error(`Tavily API returned invalid JSON: ${errorMessage(err)}`);

@@ -1,17 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { activityMonitor } from "./activity.ts";
-import type { SearchResult, SearchResponse, SearchOptions } from "./perplexity.ts";
+import { withGeminiWebRemovedNotice } from "./gemini-web-removed.ts";
 import {
 	loadBrave,
 	loadExa,
 	loadGeminiApi,
-	loadGeminiWeb,
 	loadOpenAISearch,
 	loadParallel,
 	loadPerplexity,
 	loadTavily,
 } from "./lazy.ts";
+import type { SearchOptions, SearchResponse, SearchResult } from "./perplexity.ts";
 import { getWebSearchConfigPath } from "./utils.ts";
 
 export type SearchProvider = "auto" | "openai" | "brave" | "parallel" | "tavily" | "perplexity" | "gemini" | "exa";
@@ -65,7 +65,7 @@ function normalizeSearchModel(value: unknown): string | undefined {
 function normalizeSearchProvider(value: unknown): SearchProvider {
 	const normalized = typeof value === "string" ? value.trim().toLowerCase() : "";
 	const valid: SearchProvider[] = ["auto", "openai", "brave", "parallel", "tavily", "perplexity", "gemini", "exa"];
-	return valid.includes(normalized as SearchProvider) ? normalized as SearchProvider : "auto";
+	return valid.includes(normalized as SearchProvider) ? (normalized as SearchProvider) : "auto";
 }
 
 export interface FullSearchOptions extends SearchOptions {
@@ -84,7 +84,11 @@ function isAbortError(err: unknown): boolean {
 
 function shouldTryOpenAIInAuto(options: SearchOptions): boolean {
 	if (options.recencyFilter) return false;
-	if (typeof options.numResults === "number" && Number.isFinite(options.numResults) && Math.floor(options.numResults) !== 5) {
+	if (
+		typeof options.numResults === "number" &&
+		Number.isFinite(options.numResults) &&
+		Math.floor(options.numResults) !== 5
+	) {
 		return false;
 	}
 	return true;
@@ -95,29 +99,13 @@ async function searchWithGemini(
 	options: SearchOptions,
 	strictErrors: boolean,
 ): Promise<SearchResponse | null> {
-	const errors: string[] = [];
-
 	try {
-		const apiResult = await searchWithGeminiApi(query, options);
-		if (apiResult) return apiResult;
+		return await searchWithGeminiApi(query, options);
 	} catch (err) {
 		if (isAbortError(err)) throw err;
-		errors.push(`Gemini API: ${errorMessage(err)}`);
+		if (strictErrors) throw new Error(`Gemini search failed:\n  - Gemini API: ${errorMessage(err)}`);
+		return null;
 	}
-
-	try {
-		const webResult = await searchWithGeminiWeb(query, options);
-		if (webResult) return webResult;
-	} catch (err) {
-		if (isAbortError(err)) throw err;
-		errors.push(`Gemini Web: ${errorMessage(err)}`);
-	}
-
-	if (strictErrors && errors.length > 0) {
-		throw new Error(`Gemini search failed:\n  - ${errors.join("\n  - ")}`);
-	}
-
-	return null;
 }
 
 export async function search(query: string, options: FullSearchOptions = {}): Promise<AttributedSearchResponse> {
@@ -158,10 +146,11 @@ export async function search(query: string, options: FullSearchOptions = {}): Pr
 		const result = await searchWithGemini(query, options, true);
 		if (result) return { ...result, provider: "gemini" };
 		throw new Error(
-			"Gemini search unavailable. Either:\n" +
-			`  1. Set GEMINI_API_KEY in ${CONFIG_PATH}\n` +
-			"  2. Set GOOGLE_GEMINI_BASE_URL + CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing\n" +
-			"  3. Sign into gemini.google.com in a supported Chromium-based browser"
+			withGeminiWebRemovedNotice(
+				"Gemini search unavailable. Either:\n" +
+					`  1. Set GEMINI_API_KEY in ${CONFIG_PATH}\n` +
+					"  2. Set GOOGLE_GEMINI_BASE_URL + CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing",
+			),
 		);
 	}
 
@@ -271,16 +260,17 @@ export async function search(query: string, options: FullSearchOptions = {}): Pr
 	}
 
 	if (fallbackErrors.length > 0) {
-		throw new Error(`Auto provider search failed:\n  - ${fallbackErrors.join("\n  - ")}`);
+		throw new Error(withGeminiWebRemovedNotice(`Auto provider search failed:\n  - ${fallbackErrors.join("\n  - ")}`));
 	}
 
 	throw new Error(
-		"No search provider available. Either:\n" +
-		"  1. Use /login to sign in with a Codex subscription for OpenAI web search\n" +
-		`  2. Set openaiApiKey, braveApiKey, parallelApiKey, tavilyApiKey, perplexityApiKey, exaApiKey, geminiApiKey, or cloudflareApiKey in ${CONFIG_PATH}\n` +
-		"  3. Set OPENAI_API_KEY, BRAVE_API_KEY, PARALLEL_API_KEY, TAVILY_API_KEY, EXA_API_KEY, PERPLEXITY_API_KEY, GEMINI_API_KEY, or CLOUDFLARE_API_KEY env vars\n" +
-		"  4. Set GOOGLE_GEMINI_BASE_URL with CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing\n" +
-		"  5. Sign into gemini.google.com in a supported Chromium-based browser"
+		withGeminiWebRemovedNotice(
+			"No search provider available. Either:\n" +
+				"  1. Use /login to sign in with a Codex subscription for OpenAI web search\n" +
+				`  2. Set openaiApiKey, braveApiKey, parallelApiKey, tavilyApiKey, perplexityApiKey, exaApiKey, geminiApiKey, or cloudflareApiKey in ${CONFIG_PATH}\n` +
+				"  3. Set OPENAI_API_KEY, BRAVE_API_KEY, PARALLEL_API_KEY, TAVILY_API_KEY, EXA_API_KEY, PERPLEXITY_API_KEY, GEMINI_API_KEY, or CLOUDFLARE_API_KEY env vars\n" +
+				"  4. Set GOOGLE_GEMINI_BASE_URL with CLOUDFLARE_API_KEY for Cloudflare AI Gateway routing",
+		),
 	);
 }
 
@@ -298,26 +288,29 @@ async function searchWithGeminiApi(query: string, options: SearchOptions = {}): 
 			tools: [{ google_search: {} }],
 		};
 
-		const res = await fetch(`${geminiApi.getVersionedApiBase()}/models/${model}:generateContent${geminiApi.buildKeyParam(apiKey)}`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json", ...geminiApi.buildAuthHeaders() },
-			body: JSON.stringify(body),
-			signal: AbortSignal.any([
-				AbortSignal.timeout(60000),
-				...(options.signal ? [options.signal] : []),
-			]),
-		});
+		const res = await fetch(
+			`${geminiApi.getVersionedApiBase()}/models/${model}:generateContent${geminiApi.buildKeyParam(apiKey)}`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json", ...geminiApi.buildAuthHeaders() },
+				body: JSON.stringify(body),
+				signal: AbortSignal.any([AbortSignal.timeout(60000), ...(options.signal ? [options.signal] : [])]),
+			},
+		);
 
 		if (!res.ok) {
 			const errorText = await res.text();
 			throw new Error(`Gemini API error ${res.status}: ${errorText.slice(0, 300)}`);
 		}
 
-		const data = await res.json() as GeminiSearchResponse;
+		const data = (await res.json()) as GeminiSearchResponse;
 		activityMonitor.logComplete(activityId, res.status);
 
-		const answer = data.candidates?.[0]?.content?.parts
-			?.map(p => p.text).filter(Boolean).join("\n") ?? "";
+		const answer =
+			data.candidates?.[0]?.content?.parts
+				?.map((p) => p.text)
+				.filter(Boolean)
+				.join("\n") ?? "";
 
 		const metadata = data.candidates?.[0]?.groundingMetadata;
 		const results = await resolveGroundingChunks(metadata?.groundingChunks, options.signal);
@@ -333,72 +326,6 @@ async function searchWithGeminiApi(query: string, options: SearchOptions = {}): 
 		}
 		throw err;
 	}
-}
-
-async function searchWithGeminiWeb(query: string, options: SearchOptions = {}): Promise<SearchResponse | null> {
-	const geminiWeb = await loadGeminiWeb();
-	const cookies = await geminiWeb.isGeminiWebAvailable();
-	if (!cookies) return null;
-
-	const prompt = buildSearchPrompt(query, options);
-	const activityId = activityMonitor.logStart({ type: "api", query });
-
-	try {
-		const text = await geminiWeb.queryWithCookies(prompt, cookies, {
-			model: "gemini-3-flash-preview",
-			signal: options.signal,
-			timeoutMs: 60000,
-		});
-
-		activityMonitor.logComplete(activityId, 200);
-
-		const results = extractSourceUrls(text);
-		return { answer: text, results };
-	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err);
-		if (message.toLowerCase().includes("abort")) {
-			activityMonitor.logComplete(activityId, 0);
-		} else {
-			activityMonitor.logError(activityId, message);
-		}
-		throw err;
-	}
-}
-
-function buildSearchPrompt(query: string, options: SearchOptions): string {
-	let prompt = `Search the web and answer the following question. Include source URLs for your claims.\nFormat your response as:\n1. A direct answer to the question\n2. Cited sources as markdown links\n\nQuestion: ${query}`;
-
-	if (options.recencyFilter) {
-		const labels: Record<string, string> = {
-			day: "past 24 hours",
-			week: "past week",
-			month: "past month",
-			year: "past year",
-		};
-		prompt += `\n\nOnly include results from the ${labels[options.recencyFilter]}.`;
-	}
-
-	if (options.domainFilter?.length) {
-		const includes = options.domainFilter.filter(d => !d.startsWith("-"));
-		const excludes = options.domainFilter.filter(d => d.startsWith("-")).map(d => d.slice(1));
-		if (includes.length) prompt += `\n\nOnly cite sources from: ${includes.join(", ")}`;
-		if (excludes.length) prompt += `\n\nDo not cite sources from: ${excludes.join(", ")}`;
-	}
-
-	return prompt;
-}
-
-function extractSourceUrls(markdown: string): SearchResult[] {
-	const results: SearchResult[] = [];
-	const seen = new Set<string>();
-	const linkRegex = /\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g;
-	for (const match of markdown.matchAll(linkRegex)) {
-		const url = match[2];
-		if (seen.has(url)) continue;
-		seen.add(url);
-		results.push({ title: match[1], url, snippet: "" });
-	}
-	return results;
 }
 
 async function resolveGroundingChunks(
@@ -428,10 +355,7 @@ async function resolveRedirect(proxyUrl: string, signal?: AbortSignal): Promise<
 		const res = await fetch(proxyUrl, {
 			method: "HEAD",
 			redirect: "manual",
-			signal: AbortSignal.any([
-				AbortSignal.timeout(5000),
-				...(signal ? [signal] : []),
-			]),
+			signal: AbortSignal.any([AbortSignal.timeout(5000), ...(signal ? [signal] : [])]),
 		});
 		return res.headers.get("location") || null;
 	} catch {

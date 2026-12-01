@@ -18,7 +18,12 @@ export function readCommunication(value: unknown): SubagentCommunication | undef
 	const input = value as Partial<SubagentCommunication>;
 	if (input.direction !== "from" && input.direction !== "to") return undefined;
 	if (typeof input.peer !== "string" || typeof input.message !== "string") return undefined;
-	if (!["request", "interview", "progress", "handoff", "question", "reply", "answer", "steer"].includes(input.kind ?? "")) return undefined;
+	if (
+		!["request", "interview", "progress", "handoff", "question", "reply", "answer", "steer"].includes(
+			input.kind ?? "",
+		)
+	)
+		return undefined;
 	return input as SubagentCommunication;
 }
 
@@ -34,12 +39,14 @@ export function resolveCommunicationPeer(
 	fallback?: string,
 ): string {
 	const job = state.asyncJobs.get(runId) ?? state.fleetJobs?.get(runId);
-	const step = job?.steps?.find((candidate, index) =>
-		(candidate.index ?? index) === childIndex && (!childId || (candidate.childId ?? candidate.agent) === childId),
+	const step = job?.steps?.find(
+		(candidate, index) =>
+			(candidate.index ?? index) === childIndex && (!childId || (candidate.childId ?? candidate.agent) === childId),
 	);
 	const label = step?.description ?? (step?.agent !== childId ? step?.agent : undefined);
 	if (label) {
-		const duplicates = job?.steps?.filter((candidate) => (candidate.description ?? candidate.agent) === label).length ?? 0;
+		const duplicates =
+			job?.steps?.filter((candidate) => (candidate.description ?? candidate.agent) === label).length ?? 0;
 		return duplicates > 1 ? `${label} · ${childIndex + 1}` : label;
 	}
 	const foreground = state.foregroundControls.get(runId);
@@ -53,7 +60,10 @@ export function resolveCommunicationPeer(
 
 export function legacySupervisorBody(content: string): string {
 	return content
-		.replace(/^Subagent (?:progress update\.|needs a supervisor decision\.|requests a structured supervisor interview\.)\r?\nRun: [^\n]*\r?\nAgent: [^\n]*\r?\nChild index: [^\n]*\r?\n(?:Child intercom target: [^\n]*\r?\n)?\r?\n/, "")
+		.replace(
+			/^Subagent (?:progress update\.|needs a supervisor decision\.|requests a structured supervisor interview\.)\r?\nRun: [^\n]*\r?\nAgent: [^\n]*\r?\nChild index: [^\n]*\r?\n(?:Child intercom target: [^\n]*\r?\n)?\r?\n/,
+			"",
+		)
 		.replace(/^Subagent answer \([^\n]*\)\r?\nRun: [^\n]*\r?\nChild: [^\n]*\r?\nDecision: [^\n]*\r?\n\r?\n/, "")
 		.replace(/\r?\n\r?\nReply with: subagent_supervisor\([^\n]*\)\s*$/, "");
 }

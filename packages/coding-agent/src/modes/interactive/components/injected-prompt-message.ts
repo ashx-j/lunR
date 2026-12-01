@@ -1,6 +1,6 @@
 import { Box, Markdown, type MarkdownTheme, Text } from "@earendil-works/pi-tui";
 import { INJECTED_PROMPT_LABELS, type InjectedPromptKind } from "../../../core/injected-prompt.ts";
-import { getMarkdownTheme, theme } from "../theme/theme.ts";
+import { getMarkdownTheme, theme } from "../../../core/theme/theme.ts";
 import { expandKeyText } from "./keybinding-hints.ts";
 
 /**

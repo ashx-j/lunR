@@ -60,10 +60,8 @@ interface SubagentDelegationAcceptanceFields {
 	stopRules?: string[];
 }
 
-export type SubagentDelegationAcceptanceConfig = SubagentDelegationAcceptanceFields & (
-	| { level: "none"; reason: string }
-	| { level?: "auto" | "attested" | "checked" | "verified"; reason?: string }
-);
+export type SubagentDelegationAcceptanceConfig = SubagentDelegationAcceptanceFields &
+	({ level: "none"; reason: string } | { level?: "auto" | "attested" | "checked" | "verified"; reason?: string });
 
 export type SubagentDelegationAcceptance =
 	| "auto"

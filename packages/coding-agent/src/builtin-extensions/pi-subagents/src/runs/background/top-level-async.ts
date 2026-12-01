@@ -13,7 +13,9 @@ interface LegacyAsyncLaunchConfig {
 	forceTopLevelAsync?: boolean;
 }
 
-export function normalizeAsyncLaunchConfig<T extends LegacyAsyncLaunchConfig>(config: T): T & {
+export function normalizeAsyncLaunchConfig<T extends LegacyAsyncLaunchConfig>(
+	config: T,
+): T & {
 	asyncByDefault: true;
 	forceTopLevelAsync: false;
 } {

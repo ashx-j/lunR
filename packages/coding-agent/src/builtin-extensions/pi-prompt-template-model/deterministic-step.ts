@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, resolve } from "node:path";
-import type { PromptWithModel, DeterministicStep, DeterministicExecution, DeterministicEnv } from "./prompt-loader.ts";
+import type { DeterministicEnv, DeterministicExecution, DeterministicStep, PromptWithModel } from "./prompt-loader.ts";
 
 export const PROMPT_TEMPLATE_DETERMINISTIC_MESSAGE_TYPE = "prompt-template-deterministic";
 export const PROMPT_TEMPLATE_DETERMINISTIC_COMPLETION_MESSAGE_TYPE = "prompt-template-deterministic-complete";
@@ -78,7 +78,9 @@ function appendCapturedOutput(output: CapturedOutput, chunk: string): void {
 	if (output.totalChars > output.maxChars) output.truncated = true;
 }
 
-function capturedLineCount(output: Pick<CapturedOutput, "totalChars" | "sawNonNewline" | "totalNewlines" | "trailingNewlineRun">): number {
+function capturedLineCount(
+	output: Pick<CapturedOutput, "totalChars" | "sawNonNewline" | "totalNewlines" | "trailingNewlineRun">,
+): number {
 	if (output.totalChars === 0) return 0;
 	if (!output.sawNonNewline) return 1;
 	return output.totalNewlines - output.trailingNewlineRun + 1;
@@ -91,7 +93,12 @@ function countLines(value: string): number {
 	return normalized.split("\n").length;
 }
 
-function buildTextPreview(label: string, value: string, totalChars: number, maxChars: number): { text: string; truncated: boolean; omittedChars: number } {
+function buildTextPreview(
+	label: string,
+	value: string,
+	totalChars: number,
+	maxChars: number,
+): { text: string; truncated: boolean; omittedChars: number } {
 	const shownChars = Math.min(value.length, maxChars);
 	const preview = value.slice(0, shownChars);
 	const omittedChars = Math.max(0, totalChars - shownChars);
@@ -125,12 +132,19 @@ export function formatDeterministicExecution(execution: DeterministicExecution, 
 	}
 }
 
-export function shouldHandoffToLlm(step: DeterministicStep, result: Pick<DeterministicExecutionResult, "exitCode">): boolean {
+export function shouldHandoffToLlm(
+	step: DeterministicStep,
+	result: Pick<DeterministicExecutionResult, "exitCode">,
+): boolean {
 	switch (step.handoff) {
-		case "always": return true;
-		case "never": return false;
-		case "on-success": return result.exitCode === 0;
-		case "on-failure": return result.exitCode !== 0;
+		case "always":
+			return true;
+		case "never":
+			return false;
+		case "on-success":
+			return result.exitCode === 0;
+		case "on-failure":
+			return result.exitCode !== 0;
 	}
 }
 
@@ -172,19 +186,35 @@ export function buildDeterministicPreamble(
 		`durationMs: ${result.durationMs}`,
 		`timedOut: ${result.timedOut ? "true" : "false"}`,
 		"",
-		...buildOutputPreambleSectionFromResult("stdout", result.stdout, {
-			totalChars: result.stdoutTotalChars,
-			totalLines: result.stdoutTotalLines,
-		}, maxStdoutChars),
+		...buildOutputPreambleSectionFromResult(
+			"stdout",
+			result.stdout,
+			{
+				totalChars: result.stdoutTotalChars,
+				totalLines: result.stdoutTotalLines,
+			},
+			maxStdoutChars,
+		),
 		"",
-		...buildOutputPreambleSectionFromResult("stderr", result.stderr, {
-			totalChars: result.stderrTotalChars,
-			totalLines: result.stderrTotalLines,
-		}, maxStderrChars),
-	].filter((line): line is string => line !== undefined).join("\n");
+		...buildOutputPreambleSectionFromResult(
+			"stderr",
+			result.stderr,
+			{
+				totalChars: result.stderrTotalChars,
+				totalLines: result.stderrTotalLines,
+			},
+			maxStderrChars,
+		),
+	]
+		.filter((line): line is string => line !== undefined)
+		.join("\n");
 }
 
-function resolveScriptPath(prompt: Pick<PromptWithModel, "filePath">, cwd: string, execution: Extract<DeterministicExecution, { kind: "script" }>): string {
+function resolveScriptPath(
+	prompt: Pick<PromptWithModel, "filePath">,
+	cwd: string,
+	execution: Extract<DeterministicExecution, { kind: "script" }>,
+): string {
 	if (isAbsolute(execution.path)) return execution.path;
 	const promptRelative = resolve(dirname(prompt.filePath), execution.path);
 	if (existsSync(promptRelative)) return promptRelative;
@@ -194,11 +224,11 @@ function resolveScriptPath(prompt: Pick<PromptWithModel, "filePath">, cwd: strin
 function buildDeterministicEnv(step: Pick<DeterministicStep, "env" | "nonInteractive">): NodeJS.ProcessEnv {
 	const nonInteractiveDefaults: DeterministicEnv = step.nonInteractive
 		? {
-			CI: "1",
-			GIT_TERMINAL_PROMPT: "0",
-			PAGER: "cat",
-			GIT_PAGER: "cat",
-		}
+				CI: "1",
+				GIT_TERMINAL_PROMPT: "0",
+				PAGER: "cat",
+				GIT_PAGER: "cat",
+			}
 		: {};
 	return {
 		...process.env,
@@ -207,7 +237,11 @@ function buildDeterministicEnv(step: Pick<DeterministicStep, "env" | "nonInterac
 	};
 }
 
-function spawnProcess(command: string, args: string[], options: { cwd: string; shell?: boolean; env: NodeJS.ProcessEnv }) {
+function spawnProcess(
+	command: string,
+	args: string[],
+	options: { cwd: string; shell?: boolean; env: NodeJS.ProcessEnv },
+) {
 	return spawn(command, args, {
 		cwd: options.cwd,
 		shell: options.shell ?? false,
@@ -225,14 +259,14 @@ export async function runDeterministicStep(
 	const execution = step.execution;
 	const resolvedCwd = step.cwd ?? cwd;
 	const env = buildDeterministicEnv(step);
-	const resolvedScriptPath = execution.kind === "script"
-		? resolveScriptPath(prompt, resolvedCwd, execution)
-		: undefined;
-	const child = execution.kind === "run"
-		? spawnProcess("/bin/bash", ["-lc", execution.command], { cwd: resolvedCwd, env })
-		: execution.kind === "command"
-			? spawnProcess(execution.command, execution.args, { cwd: resolvedCwd, shell: execution.shell, env })
-			: spawnProcess(resolvedScriptPath!, execution.args, { cwd: resolvedCwd, env });
+	const resolvedScriptPath =
+		execution.kind === "script" ? resolveScriptPath(prompt, resolvedCwd, execution) : undefined;
+	const child =
+		execution.kind === "run"
+			? spawnProcess("/bin/bash", ["-lc", execution.command], { cwd: resolvedCwd, env })
+			: execution.kind === "command"
+				? spawnProcess(execution.command, execution.args, { cwd: resolvedCwd, shell: execution.shell, env })
+				: spawnProcess(resolvedScriptPath!, execution.args, { cwd: resolvedCwd, env });
 
 	const stdout = createCapturedOutput(DEFAULT_MAX_CAPTURE_STDOUT_CHARS);
 	const stderr = createCapturedOutput(DEFAULT_MAX_CAPTURE_STDERR_CHARS);
@@ -248,12 +282,12 @@ export async function runDeterministicStep(
 
 	const timeoutHandle = step.timeoutMs
 		? setTimeout(() => {
-			timedOut = true;
-			child.kill("SIGTERM");
-			timeoutKillHandle = setTimeout(() => {
-				child.kill("SIGKILL");
-			}, DEFAULT_TIMEOUT_KILL_AFTER_MS);
-		}, step.timeoutMs)
+				timedOut = true;
+				child.kill("SIGTERM");
+				timeoutKillHandle = setTimeout(() => {
+					child.kill("SIGKILL");
+				}, DEFAULT_TIMEOUT_KILL_AFTER_MS);
+			}, step.timeoutMs)
 		: undefined;
 
 	return await new Promise((resolveResult) => {

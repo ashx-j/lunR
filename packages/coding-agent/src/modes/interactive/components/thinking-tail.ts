@@ -1,6 +1,6 @@
 import { type Component, Markdown, type MarkdownTheme, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { theme } from "../../../core/theme/theme.ts";
 import { stripAnsi } from "../../../utils/ansi.ts";
-import { theme } from "../theme/theme.ts";
 
 /**
  * lunr: rolling window for a still-streaming thinking run. Renders the full

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,6 +23,9 @@ interface PromptWorkflow {
 
 type PromptWorkflowRunner = (params: SubagentParamsLike, ctx: ExtensionContext) => Promise<void>;
 
+// Label for the workflow list message; the TUI shows it as [subagent-prompt-workflows].
+const PROMPT_WORKFLOWS_MESSAGE_TYPE = "subagent-prompt-workflows";
+
 const RESERVED_COMMAND_NAMES = new Set([
 	"chain-prompts",
 	"chain-workflows",
@@ -39,11 +41,7 @@ function packagePromptsDir(): string {
 }
 
 function promptDirs(cwd: string): string[] {
-	return [
-		packagePromptsDir(),
-		path.join(getAgentDir(), "prompts"),
-		path.join(getProjectConfigDir(cwd), "prompts"),
-	];
+	return [packagePromptsDir(), path.join(getAgentDir(), "prompts"), path.join(getProjectConfigDir(cwd), "prompts")];
 }
 
 function readPromptFiles(cwd: string): string[] {
@@ -63,7 +61,12 @@ function readPromptFiles(cwd: string): string[] {
 }
 
 function firstNonEmptyLine(value: string): string {
-	return value.split(/\r?\n/).map((line) => line.trim()).find(Boolean) ?? "Prompt workflow";
+	return (
+		value
+			.split(/\r?\n/)
+			.map((line) => line.trim())
+			.find(Boolean) ?? "Prompt workflow"
+	);
 }
 
 function stringField(frontmatter: Record<string, string>, key: string): string | undefined {
@@ -81,7 +84,10 @@ function booleanField(frontmatter: Record<string, string>, key: string): boolean
 function parseSkill(value: string | undefined): string | string[] | false | undefined {
 	if (!value) return undefined;
 	if (value === "false") return false;
-	const parts = value.split(",").map((part) => part.trim()).filter(Boolean);
+	const parts = value
+		.split(",")
+		.map((part) => part.trim())
+		.filter(Boolean);
 	return parts.length > 1 ? parts : parts[0];
 }
 
@@ -161,11 +167,20 @@ function substituteArgs(template: string, args: string[]): string {
 	return template
 		.replace(/\$ARGUMENTS/g, all)
 		.replace(/\$@/g, all)
-		.replace(/\$\{(\d+):-([^}]*)\}/g, (_match, index: string, fallback: string) => args[Number(index) - 1] || fallback)
+		.replace(
+			/\$\{(\d+):-([^}]*)\}/g,
+			(_match, index: string, fallback: string) => args[Number(index) - 1] || fallback,
+		)
 		.replace(/\$(\d+)/g, (_match, index: string) => args[Number(index) - 1] ?? "");
 }
 
-export function parseRuntimeOptions(words: string[]): { args: string[]; descriptionOverride?: string; permissions?: "full" | "read-only"; worktree?: boolean; async?: boolean } {
+export function parseRuntimeOptions(words: string[]): {
+	args: string[];
+	descriptionOverride?: string;
+	permissions?: "full" | "read-only";
+	worktree?: boolean;
+	async?: boolean;
+} {
 	const args: string[] = [];
 	let descriptionOverride: string | undefined;
 	let permissions: "full" | "read-only" | undefined;
@@ -214,10 +229,17 @@ function splitChainDeclaration(input: string): { declaration: string; argsText: 
 }
 
 function splitPromptChain(input: string): string[] {
-	return input.split(" -> ").map((part) => part.trim()).filter(Boolean);
+	return input
+		.split(" -> ")
+		.map((part) => part.trim())
+		.filter(Boolean);
 }
 
-function workflowParams(workflow: PromptWorkflow, args: string[], runtime: ReturnType<typeof parseRuntimeOptions>): SubagentParamsLike {
+function workflowParams(
+	workflow: PromptWorkflow,
+	args: string[],
+	runtime: ReturnType<typeof parseRuntimeOptions>,
+): SubagentParamsLike & { skill?: PromptWorkflow["skill"] } {
 	const task = substituteArgs(workflow.body, args).trim();
 	return {
 		task,
@@ -232,7 +254,11 @@ function workflowParams(workflow: PromptWorkflow, args: string[], runtime: Retur
 	};
 }
 
-function workflowChainStep(workflow: PromptWorkflow, args: string[], runtime: ReturnType<typeof parseRuntimeOptions>): ChainStep {
+function workflowChainStep(
+	workflow: PromptWorkflow,
+	args: string[],
+	runtime: ReturnType<typeof parseRuntimeOptions>,
+): ChainStep {
 	const params = workflowParams(workflow, args, runtime);
 	return {
 		description: params.description ?? workflow.childDescription,
@@ -256,10 +282,7 @@ function formatWorkflowList(workflows: PromptWorkflow[]): string {
 	].join("\n");
 }
 
-export function registerPromptWorkflowCommands(input: {
-	pi: ExtensionAPI;
-	run: PromptWorkflowRunner;
-}): void {
+export function registerPromptWorkflowCommands(input: { pi: ExtensionAPI; run: PromptWorkflowRunner }): void {
 	const { pi, run } = input;
 
 	pi.registerCommand("prompt-workflow", {
@@ -269,7 +292,11 @@ export function registerPromptWorkflowCommands(input: {
 			const name = words.shift();
 			const workflows = discoverPromptWorkflows(ctx.cwd);
 			if (!name || name === "list") {
-				pi.sendMessage({ content: formatWorkflowList(workflows), display: true });
+				pi.sendMessage({
+					customType: PROMPT_WORKFLOWS_MESSAGE_TYPE,
+					content: formatWorkflowList(workflows),
+					display: true,
+				});
 				return;
 			}
 			const workflow = findWorkflow(workflows, name);
@@ -286,7 +313,15 @@ export function registerPromptWorkflowCommands(input: {
 						if (!step) throw new Error(`Unknown prompt workflow in chain '${workflow.name}': ${stepName}`);
 						return workflowChainStep(step, runtime.args, runtime);
 					});
-					await run({ chain, task: runtime.args.join(" "), clarify: false, ...(runtime.async !== undefined ? { async: runtime.async } : {}) }, ctx);
+					await run(
+						{
+							chain,
+							task: runtime.args.join(" "),
+							clarify: false,
+							...(runtime.async !== undefined ? { async: runtime.async } : {}),
+						},
+						ctx,
+					);
 					return;
 				}
 				await run(workflowParams(workflow, runtime.args, runtime), ctx);
@@ -316,7 +351,11 @@ export async function runWorkflowChain(
 	const { declaration, argsText } = splitChainDeclaration(rawArgs);
 	const workflows = discoverPromptWorkflows(ctx.cwd);
 	if (!declaration || declaration === "list") {
-		pi.sendMessage({ content: formatWorkflowList(workflows), display: true });
+		pi.sendMessage({
+			customType: PROMPT_WORKFLOWS_MESSAGE_TYPE,
+			content: formatWorkflowList(workflows),
+			display: true,
+		});
 		return;
 	}
 	const runtime = parseRuntimeOptions(shellWords(argsText));
@@ -331,7 +370,15 @@ export async function runWorkflowChain(
 			if (!workflow) throw new Error(`Unknown prompt workflow: ${name}`);
 			return workflowChainStep(workflow, runtime.args, runtime);
 		});
-		await run({ chain, task: runtime.args.join(" "), clarify: false, ...(runtime.async !== undefined ? { async: runtime.async } : {}) }, ctx);
+		await run(
+			{
+				chain,
+				task: runtime.args.join(" "),
+				clarify: false,
+				...(runtime.async !== undefined ? { async: runtime.async } : {}),
+			},
+			ctx,
+		);
 	} catch (error) {
 		ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
 	}

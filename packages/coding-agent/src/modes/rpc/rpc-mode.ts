@@ -26,6 +26,7 @@ import {
 	waitForRawStdoutBackpressure,
 	writeRawStdout,
 } from "../../core/output-guard.ts";
+import { type Theme, theme } from "../../core/theme/theme.ts";
 import { killTrackedDetachedChildren } from "../../utils/shell.ts";
 import {
 	type AcpWorkerBridge,
@@ -33,7 +34,6 @@ import {
 	createAcpWorkerBridge,
 	setRpcPermissionMode,
 } from "../acp/worker.ts";
-import { type Theme, theme } from "../interactive/theme/theme.ts";
 import { attachJsonlLineReader, serializeJsonLine } from "./jsonl.ts";
 import type {
 	RpcCommand,

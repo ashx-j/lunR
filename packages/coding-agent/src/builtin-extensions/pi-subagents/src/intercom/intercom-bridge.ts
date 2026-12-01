@@ -2,8 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { subagentCommunicationEnabled } from "../../../../core/settings-manager.ts";
-import type { ChildRuntimeConfig } from "../shared/types.ts";
-import type { ExtensionConfig, IntercomBridgeConfig, IntercomBridgeMode } from "../shared/types.ts";
+import type { ChildRuntimeConfig, ExtensionConfig, IntercomBridgeConfig, IntercomBridgeMode } from "../shared/types.ts";
 import { getAgentDir } from "../shared/utils.ts";
 
 export const NATIVE_INTERCOM_EXTENSION_DIR = "native:pi-subagents-supervisor-channel";
@@ -59,7 +58,13 @@ export function resolveIntercomSessionTarget(sessionName: string | undefined, se
 }
 
 function sanitizeIntercomTargetPart(value: string): string {
-	return value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "agent";
+	return (
+		value
+			.trim()
+			.toLowerCase()
+			.replace(/[^a-z0-9_-]+/g, "-")
+			.replace(/^-+|-+$/g, "") || "agent"
+	);
 }
 
 export function resolveSubagentIntercomTarget(runId: string, agent: string, index?: number): string {
@@ -89,13 +94,14 @@ function expandTilde(filePath: string): string {
 function resolveInstructionTemplate(instructionFile: string, settingsDir: string): string {
 	if (!instructionFile) return DEFAULT_INTERCOM_BRIDGE_TEMPLATE;
 	const expandedPath = expandTilde(instructionFile);
-	const resolvedPath = path.isAbsolute(expandedPath)
-		? expandedPath
-		: path.resolve(settingsDir, expandedPath);
+	const resolvedPath = path.isAbsolute(expandedPath) ? expandedPath : path.resolve(settingsDir, expandedPath);
 	try {
 		return fs.readFileSync(resolvedPath, "utf-8");
 	} catch (error) {
-		console.warn(`Failed to read intercom bridge instructionFile at '${resolvedPath}'. Using default instructions.`, error);
+		console.warn(
+			`Failed to read intercom bridge instructionFile at '${resolvedPath}'. Using default instructions.`,
+			error,
+		);
 		return DEFAULT_INTERCOM_BRIDGE_TEMPLATE;
 	}
 }
@@ -106,7 +112,11 @@ function buildIntercomBridgeInstruction(orchestratorTarget: string, template: st
 	return `${INTERCOM_BRIDGE_MARKER}\n${instruction}`;
 }
 
-function inactiveReason(mode: IntercomBridgeMode, context: "fresh" | "fork" | undefined, orchestratorTarget: string | undefined): string | undefined {
+function inactiveReason(
+	mode: IntercomBridgeMode,
+	context: "fresh" | "fork" | undefined,
+	orchestratorTarget: string | undefined,
+): string | undefined {
 	if (mode === "off") return "bridge mode is off";
 	if (mode === "fork-only" && context !== "fork") return "bridge mode is fork-only and context is not fork";
 	if (!orchestratorTarget) return "orchestrator target is not available";
@@ -115,7 +125,9 @@ function inactiveReason(mode: IntercomBridgeMode, context: "fresh" | "fork" | un
 
 export function diagnoseIntercomBridge(input: ResolveIntercomBridgeInput): IntercomBridgeDiagnostic {
 	const config = resolveIntercomBridgeConfig(input.config);
-	const mode = subagentCommunicationEnabled(input.cwd ?? process.cwd(), input.agentDir ?? defaultAgentDir()) ? config.mode : "off";
+	const mode = subagentCommunicationEnabled(input.cwd ?? process.cwd(), input.agentDir ?? defaultAgentDir())
+		? config.mode
+		: "off";
 	const orchestratorTarget = input.orchestratorTarget?.trim();
 	const wantsIntercom = mode !== "off" && !(mode === "fork-only" && input.context !== "fork");
 	const reason = inactiveReason(mode, input.context, orchestratorTarget);
@@ -132,7 +144,10 @@ export function diagnoseIntercomBridge(input: ResolveIntercomBridgeInput): Inter
 
 export function resolveIntercomBridge(input: ResolveIntercomBridgeInput): IntercomBridgeState {
 	const config = resolveIntercomBridgeConfig(input.config);
-	const communicationEnabled = subagentCommunicationEnabled(input.cwd ?? process.cwd(), input.agentDir ?? defaultAgentDir());
+	const communicationEnabled = subagentCommunicationEnabled(
+		input.cwd ?? process.cwd(),
+		input.agentDir ?? defaultAgentDir(),
+	);
 	const mode = communicationEnabled ? config.mode : "off";
 	const orchestratorTarget = input.orchestratorTarget?.trim();
 	const agentDir = path.resolve(input.agentDir ?? defaultAgentDir());
@@ -143,7 +158,13 @@ export function resolveIntercomBridge(input: ResolveIntercomBridgeInput): Interc
 	);
 	const reason = inactiveReason(mode, input.context, orchestratorTarget);
 	if (reason || !orchestratorTarget) {
-		return { active: false, communicationEnabled, mode, extensionDir: NATIVE_INTERCOM_EXTENSION_DIR, instruction: defaultInstruction };
+		return {
+			active: false,
+			communicationEnabled,
+			mode,
+			extensionDir: NATIVE_INTERCOM_EXTENSION_DIR,
+			instruction: defaultInstruction,
+		};
 	}
 	return {
 		active: true,
@@ -151,7 +172,10 @@ export function resolveIntercomBridge(input: ResolveIntercomBridgeInput): Interc
 		mode,
 		orchestratorTarget,
 		extensionDir: NATIVE_INTERCOM_EXTENSION_DIR,
-		instruction: buildIntercomBridgeInstruction(orchestratorTarget, resolveInstructionTemplate(config.instructionFile, settingsDir)),
+		instruction: buildIntercomBridgeInstruction(
+			orchestratorTarget,
+			resolveInstructionTemplate(config.instructionFile, settingsDir),
+		),
 	};
 }
 

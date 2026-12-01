@@ -1,11 +1,11 @@
-// @ts-nocheck
+import { existsSync, readFileSync } from "node:fs";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
-import TurndownService from "turndown";
 import pLimit from "p-limit";
-import { readBoundedBody } from "./bounded-body.ts";
+import TurndownService from "turndown";
 import { activityMonitor } from "./activity.ts";
-import { extractRSCContent } from "./rsc-extract.ts";
+import { readBoundedBody } from "./bounded-body.ts";
+import { withGeminiWebRemovedNotice } from "./gemini-web-removed.ts";
 import {
 	loadGeminiUrlContext,
 	loadGithubExtract,
@@ -14,8 +14,8 @@ import {
 	loadVideoExtract,
 	loadYoutubeExtract,
 } from "./lazy.ts";
-import { existsSync, readFileSync } from "node:fs";
-import { fetchRemoteUrl, validateRemoteUrl, type Lookup } from "./ssrf-protection.ts";
+import { extractRSCContent } from "./rsc-extract.ts";
+import { fetchRemoteUrl, type Lookup, validateRemoteUrl } from "./ssrf-protection.ts";
 import { formatSeconds, getWebSearchConfigPath } from "./utils.ts";
 
 const YOUTUBE_URL_RE =
@@ -28,6 +28,7 @@ function isYouTubeURL(url: string): { isYouTube: boolean; videoId: string | null
 			return { isYouTube: false, videoId: null };
 		}
 	} catch {
+		// Not a parseable URL: the regex below decides.
 	}
 	const match = url.match(YOUTUBE_URL_RE);
 	if (!match) return { isYouTube: false, videoId: null };
@@ -88,7 +89,9 @@ export function loadSsrfAllowRanges(): string[] {
 	const ranges: string[] = [];
 	for (const [index, entry] of value.entries()) {
 		if (typeof entry !== "string") {
-			throw new Error(`ssrf.allowRanges in ${WEB_SEARCH_CONFIG_PATH} must contain only CIDR strings; entry ${index + 1} is ${typeof entry}`);
+			throw new Error(
+				`ssrf.allowRanges in ${WEB_SEARCH_CONFIG_PATH} must contain only CIDR strings; entry ${index + 1} is ${typeof entry}`,
+			);
 		}
 		const trimmed = entry.trim();
 		if (trimmed) ranges.push(trimmed);
@@ -165,13 +168,10 @@ async function extractWithJinaReader(
 		await validateRemoteUrl(url, { allowRanges: loadSsrfAllowRanges(), lookup });
 		const res = await fetch(jinaUrl, {
 			headers: {
-				"Accept": "text/markdown",
+				Accept: "text/markdown",
 				"X-No-Cache": "true",
 			},
-			signal: AbortSignal.any([
-				AbortSignal.timeout(JINA_TIMEOUT_MS),
-				...(signal ? [signal] : []),
-			]),
+			signal: AbortSignal.any([AbortSignal.timeout(JINA_TIMEOUT_MS), ...(signal ? [signal] : [])]),
 		});
 
 		if (!res.ok) {
@@ -190,9 +190,11 @@ async function extractWithJinaReader(
 		const markdownPart = content.slice(contentStart + 17).trim(); // 17 = "Markdown Content:".length
 
 		// Check for failed JS rendering or minimal content
-		if (markdownPart.length < 100 ||
+		if (
+			markdownPart.length < 100 ||
 			markdownPart.startsWith("Loading...") ||
-			markdownPart.startsWith("Please enable JavaScript")) {
+			markdownPart.startsWith("Please enable JavaScript")
+		) {
 			return null;
 		}
 
@@ -211,9 +213,9 @@ async function extractWithJinaReader(
 
 function parseTimestamp(ts: string): number | null {
 	const num = Number(ts);
-	if (!isNaN(num) && num >= 0) return Math.floor(num);
+	if (!Number.isNaN(num) && num >= 0) return Math.floor(num);
 	const parts = ts.split(":").map(Number);
-	if (parts.some(p => isNaN(p) || p < 0)) return null;
+	if (parts.some((p) => Number.isNaN(p) || p < 0)) return null;
 	if (parts.length === 3) return Math.floor(parts[0] * 3600 + parts[1] * 60 + parts[2]);
 	if (parts.length === 2) return Math.floor(parts[0] * 60 + parts[1]);
 	return null;
@@ -250,8 +252,12 @@ function computeRangeTimestamps(start: number, end: number, maxFrames: number = 
 }
 
 function buildFrameResult(
-	url: string, label: string, requestedCount: number,
-	frames: VideoFrame[], error: string | null, duration?: number,
+	url: string,
+	label: string,
+	requestedCount: number,
+	frames: VideoFrame[],
+	error: string | null,
+	duration?: number,
 ): ExtractedContent {
 	if (frames.length === 0) {
 		const msg = error ?? "Frame extraction failed";
@@ -268,20 +274,30 @@ function buildFrameResult(
 }
 
 async function extractLocalFrames(
-	filePath: string, timestamps: number[],
+	filePath: string,
+	timestamps: number[],
 ): Promise<{ frames: VideoFrame[]; error: string | null }> {
 	const { extractVideoFrame } = await loadVideoExtract();
-	const results = await Promise.all(timestamps.map(async (t) => {
-		const frame = await extractVideoFrame(filePath, t);
-		if ("error" in frame) return { error: frame.error };
-		return { ...frame, timestamp: formatSeconds(t) };
-	}));
+	const results = await Promise.all(
+		timestamps.map(async (t) => {
+			const frame = await extractVideoFrame(filePath, t);
+			if ("error" in frame) return { error: frame.error };
+			return { ...frame, timestamp: formatSeconds(t) };
+		}),
+	);
 	const frames = results.filter((f): f is VideoFrame => "data" in f);
 	const firstError = results.find((f): f is { error: string } => "error" in f);
 	return { frames, error: frames.length === 0 && firstError ? firstError.error : null };
 }
 
-async function safeVideoInfo(url: string): Promise<{ info: Awaited<ReturnType<typeof loadVideoExtract>> extends { isVideoFile: infer F } ? (F extends (...args: any) => infer R ? R : null) : null; error?: string }> {
+async function safeVideoInfo(url: string): Promise<{
+	info: Awaited<ReturnType<typeof loadVideoExtract>> extends { isVideoFile: infer F }
+		? F extends (...args: never) => infer R
+			? R
+			: null
+		: null;
+	error?: string;
+}> {
 	if (!looksLikeLocalPath(url)) return { info: null };
 	try {
 		const { isVideoFile } = await loadVideoExtract();
@@ -379,7 +395,14 @@ export async function extractContent(
 					? computeRangeTimestamps(spec.start, spec.end, frameCount)
 					: computeRangeTimestamps(spec.start, spec.end);
 				const result = await yt.extractYouTubeFrames(ytInfo.videoId, timestamps, streamInfo);
-				return buildFrameResult(url, label, timestamps.length, result.frames, result.error, result.duration ?? undefined);
+				return buildFrameResult(
+					url,
+					label,
+					timestamps.length,
+					result.frames,
+					result.error,
+					result.duration ?? undefined,
+				);
 			}
 
 			if (frameCount) {
@@ -391,7 +414,14 @@ export async function extractContent(
 				}
 				const timestamps = computeRangeTimestamps(spec.seconds, end, frameCount);
 				const result = await yt.extractYouTubeFrames(ytInfo.videoId, timestamps, streamInfo);
-				return buildFrameResult(url, label, timestamps.length, result.frames, result.error, result.duration ?? undefined);
+				return buildFrameResult(
+					url,
+					label,
+					timestamps.length,
+					result.frames,
+					result.error,
+					result.duration ?? undefined,
+				);
 			}
 
 			if (streamInfo.duration !== null && spec.seconds > streamInfo.duration) {
@@ -402,7 +432,13 @@ export async function extractContent(
 			if ("error" in frame) {
 				return { url, title: `Frame at ${options.timestamp}`, content: frame.error, error: frame.error };
 			}
-			return { url, title: `Frame at ${options.timestamp}`, content: `Video frame at ${options.timestamp}`, error: null, thumbnail: frame };
+			return {
+				url,
+				title: `Frame at ${options.timestamp}`,
+				content: `Video frame at ${options.timestamp}`,
+				error: null,
+				thumbnail: frame,
+			};
 		}
 
 		const localVideo = await safeVideoInfo(url);
@@ -432,10 +468,21 @@ export async function extractContent(
 			if ("error" in frame) {
 				return { url, title: `Frame at ${options.timestamp}`, content: frame.error, error: frame.error };
 			}
-			return { url, title: `Frame at ${options.timestamp}`, content: `Video frame at ${options.timestamp}`, error: null, thumbnail: frame };
+			return {
+				url,
+				title: `Frame at ${options.timestamp}`,
+				content: `Video frame at ${options.timestamp}`,
+				error: null,
+				thumbnail: frame,
+			};
 		}
 
-		return { url, title: "", content: "", error: "Timestamp extraction only works with YouTube and local video files" };
+		return {
+			url,
+			title: "",
+			content: "",
+			error: "Timestamp extraction only works with YouTube and local video files",
+		};
 	}
 
 	const localVideo = await safeVideoInfo(url);
@@ -447,7 +494,16 @@ export async function extractContent(
 			const { extractVideo } = await loadVideoExtract();
 			const result = await extractVideo(localVideo.info, signal, options);
 			if (signal?.aborted) return abortedResult(url);
-			return result ?? { url, title: "", content: "", error: `Video analysis requires Gemini access. Either:\n  1. Sign into gemini.google.com in Chrome (free, uses cookies)\n  2. Set GEMINI_API_KEY in ${WEB_SEARCH_CONFIG_PATH}` };
+			return (
+				result ?? {
+					url,
+					title: "",
+					content: "",
+					error: withGeminiWebRemovedNotice(
+						`Video analysis requires Gemini access. Set GEMINI_API_KEY in ${WEB_SEARCH_CONFIG_PATH}`,
+					),
+				}
+			);
 		} catch (err) {
 			if (isAbortError(err)) return abortedResult(url);
 			return { url, title: "", content: "", error: errorMessage(err) };
@@ -481,7 +537,7 @@ export async function extractContent(
 	const ytInfo = isYouTubeURL(url);
 	if (ytInfo.isYouTube) {
 		let youtubeEnabled = false;
-		let yt;
+		let yt: Awaited<ReturnType<typeof loadYoutubeExtract>>;
 		try {
 			yt = await loadYoutubeExtract();
 			youtubeEnabled = yt.isYouTubeEnabled();
@@ -502,7 +558,9 @@ export async function extractContent(
 				url,
 				title: "",
 				content: "",
-				error: "Could not extract YouTube video content. Sign into Google in Chrome for automatic access, or set GEMINI_API_KEY.",
+				error: withGeminiWebRemovedNotice(
+					"Could not extract YouTube video content. Set GEMINI_API_KEY or PERPLEXITY_API_KEY.",
+				),
 			};
 		}
 	}
@@ -513,7 +571,7 @@ export async function extractContent(
 
 	if (signal?.aborted) return abortedResult(url);
 	if (!httpResult.error) return httpResult;
-	if (NON_RECOVERABLE_ERRORS.some(prefix => httpResult.error!.startsWith(prefix))) return httpResult;
+	if (NON_RECOVERABLE_ERRORS.some((prefix) => httpResult.error!.startsWith(prefix))) return httpResult;
 
 	const jinaResult = await extractWithJinaReader(url, signal, options?.lookup);
 	if (jinaResult) return jinaResult;
@@ -538,8 +596,7 @@ export async function extractContent(
 	let geminiResult: ExtractedContent | null = null;
 	try {
 		const geminiUrl = await loadGeminiUrlContext();
-		geminiResult = await geminiUrl.extractWithUrlContext(url, signal)
-			?? await geminiUrl.extractWithGeminiWeb(url, signal);
+		geminiResult = await geminiUrl.extractWithUrlContext(url, signal);
 	} catch (err) {
 		if (isAbortError(err)) return abortedResult(url);
 		if (isConfigParseError(err)) {
@@ -557,10 +614,9 @@ export async function extractContent(
 		"Fallback options:",
 		`  \u2022 Set PARALLEL_API_KEY in ${WEB_SEARCH_CONFIG_PATH}`,
 		`  \u2022 Set GEMINI_API_KEY in ${WEB_SEARCH_CONFIG_PATH}`,
-		"  \u2022 Sign into gemini.google.com in Chrome",
 		"  \u2022 Use web_search to find content about this topic",
 	].join("\n");
-	return { ...httpResult, error: guidance };
+	return { ...httpResult, error: withGeminiWebRemovedNotice(guidance) };
 }
 
 function isLikelyJSRendered(html: string): boolean {
@@ -585,11 +641,7 @@ function isLikelyJSRendered(html: string): boolean {
 	return textContent.length < 500 && scriptCount > 3;
 }
 
-async function extractViaHttp(
-	url: string,
-	signal?: AbortSignal,
-	options?: ExtractOptions,
-): Promise<ExtractedContent> {
+async function extractViaHttp(url: string, signal?: AbortSignal, options?: ExtractOptions): Promise<ExtractedContent> {
 	const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 	const activityId = activityMonitor.logStart({ type: "fetch", url });
 
@@ -606,8 +658,10 @@ async function extractViaHttp(
 			{
 				signal: controller.signal,
 				headers: {
-					"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-					"Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+					"User-Agent":
+						"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+					Accept:
+						"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
 					"Accept-Language": "en-US,en;q=0.9",
 					"Cache-Control": "no-cache",
 					"Sec-Fetch-Dest": "document",
@@ -668,11 +722,13 @@ async function extractViaHttp(
 			}
 		}
 
-		if (contentType.includes("application/octet-stream") ||
+		if (
+			contentType.includes("application/octet-stream") ||
 			contentType.includes("image/") ||
 			contentType.includes("audio/") ||
 			contentType.includes("video/") ||
-			contentType.includes("application/zip")) {
+			contentType.includes("application/zip")
+		) {
 			activityMonitor.logComplete(activityId, response.status);
 			return {
 				url,
@@ -692,7 +748,8 @@ async function extractViaHttp(
 		}
 
 		const { document } = parseHTML(text);
-		const reader = new Readability(document as unknown as Document);
+		// Without the DOM lib, Readability's Document parameter has no type; it reads linkedom's document.
+		const reader = new Readability(document);
 		const article = reader.parse();
 
 		if (!article) {
@@ -718,7 +775,8 @@ async function extractViaHttp(
 			};
 		}
 
-		const markdown = turndown.turndown(article.content);
+		// parse() returns null or an article whose content is the serialized HTML string.
+		const markdown = turndown.turndown(article.content!);
 		activityMonitor.logComplete(activityId, response.status);
 
 		if (markdown.length < MIN_USEFUL_CONTENT) {

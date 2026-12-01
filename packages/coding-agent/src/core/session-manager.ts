@@ -36,6 +36,7 @@ import {
 	canonicalSessionPath,
 	SessionOwnership,
 	SessionOwnershipError,
+	sessionPathKey,
 	writeSessionJson,
 } from "./session-ownership.ts";
 
@@ -800,8 +801,35 @@ async function listSessionsFromDir(
 	return sessions;
 }
 
+// Windows refuses a rename onto a file another process holds open for a moment (antivirus, the indexer, a
+// handoff peer closing it). Seen as EPERM in a CI session handoff; retries cover about 0.8 s, other platforms never wait.
+const RENAME_RETRY_DELAYS_MS = process.platform === "win32" ? [10, 25, 50, 100, 200, 400] : [];
+const RENAME_RETRY_CODES = new Set(["EACCES", "EBUSY", "EPERM"]);
+
+function renameReplacing(from: string, to: string): void {
+	for (const delayMs of RENAME_RETRY_DELAYS_MS) {
+		try {
+			renameSync(from, to);
+			return;
+		} catch (error) {
+			if (!RENAME_RETRY_CODES.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delayMs);
+		}
+	}
+	renameSync(from, to);
+}
+
+/**
+ * Removes saved-login values (`core/saved-login-redaction.ts`): from each serialized JSONL line the
+ * manager writes, and from summary text before it enters the session and the model's context.
+ */
+export interface SessionSavedLoginFilter {
+	redactSessionLine(line: string): string;
+	redactText(text: string): string;
+}
+
 /** Atomically replace a log without changing the manager that owns it. */
-function writeSessionEntries(file: string, entries: FileEntry[]): void {
+function writeSessionEntries(file: string, entries: FileEntry[], serialize: (entry: FileEntry) => string): void {
 	const mode = existsSync(file) ? statSync(file).mode & 0o777 : SESSION_FILE_MODE;
 	const temp = `${file}.${randomUUID()}.tmp`;
 	const fd = openSync(temp, "wx", mode);
@@ -809,13 +837,13 @@ function writeSessionEntries(file: string, entries: FileEntry[]): void {
 		try {
 			fchmodSync(fd, mode);
 			for (const entry of entries) {
-				writeFileSync(fd, `${JSON.stringify(entry)}\n`);
+				writeFileSync(fd, `${serialize(entry)}\n`);
 			}
 			fsyncSync(fd);
 		} finally {
 			closeSync(fd);
 		}
-		renameSync(temp, file);
+		renameReplacing(temp, file);
 	} finally {
 		// Only this invocation's successfully created temporary file is owned.
 		if (existsSync(temp)) unlinkSync(temp);
@@ -841,6 +869,7 @@ export class SessionManager {
 	private persist: boolean;
 	private flushed: boolean = false;
 	private needsAppendSeparator = false;
+	private savedLoginFilter: SessionSavedLoginFilter | undefined;
 	private fileEntries: FileEntry[] = [];
 	private byId: Map<string, SessionEntry> = new Map();
 	private labelsById: Map<string, string> = new Map();
@@ -869,7 +898,7 @@ export class SessionManager {
 			if (
 				this.ownership &&
 				this.sessionFile &&
-				canonicalSessionPath(this.sessionFile) !== this.ownership.owner.file
+				sessionPathKey(this.sessionFile) !== sessionPathKey(this.ownership.owner.file)
 			) {
 				throw new SessionOwnershipError(this.sessionFile, "Session ownership does not match the write target.");
 			}
@@ -907,7 +936,7 @@ export class SessionManager {
 	private claim(file: string): void {
 		this.assertWritable();
 		const canonical = canonicalSessionPath(file);
-		if (this.ownership?.owner.file === canonical) return;
+		if (this.ownership && sessionPathKey(this.ownership.owner.file) === sessionPathKey(canonical)) return;
 		const next = new SessionOwnership(canonical);
 		this.saveLeaf();
 		this.ownership?.release();
@@ -933,7 +962,7 @@ export class SessionManager {
 				const mode: unknown = saved.permissionMode;
 				if (mode === "plan" || mode === "read-only") this.permissionMode = "read-only";
 				else if (mode === "manual" || mode === "yolo") this.permissionMode = "yolo";
-				else if (mode === "auto") this.permissionMode = "auto";
+				else if (mode === "auto" || mode === "ask") this.permissionMode = mode;
 			}
 			if (
 				saved.id === this.sessionId &&
@@ -941,7 +970,9 @@ export class SessionManager {
 				saved.revision === createHash("sha256").update(readFileSync(this.sessionFile)).digest("hex")
 			)
 				this.leafId = saved.leafId;
-		} catch {}
+		} catch {
+			// No saved leaf, or it no longer matches the file: open at the newest leaf.
+		}
 	}
 
 	private constructor(
@@ -971,7 +1002,7 @@ export class SessionManager {
 	/** Switch to a different session file (used for resume and branching) */
 	setSessionFile(sessionFile: string): void {
 		this.assertWritable();
-		if (this.sessionFile && canonicalSessionPath(sessionFile) === canonicalSessionPath(this.sessionFile)) {
+		if (this.sessionFile && sessionPathKey(sessionFile) === sessionPathKey(this.sessionFile)) {
 			this.loadSessionFile(sessionFile);
 			return;
 		}
@@ -1100,13 +1131,24 @@ export class SessionManager {
 		this.assertWritable();
 		if (!this.persist || !this.sessionFile) return;
 		const file = this.ownership?.owner.file ?? this.sessionFile;
-		writeSessionEntries(file, this.fileEntries);
+		writeSessionEntries(file, this.fileEntries, (entry) => this.serialize(entry));
 		this.needsAppendSeparator = false;
+	}
+
+	/** Set by AgentSession, so every line this manager writes from now on is filtered. */
+	setSavedLoginFilter(filter: SessionSavedLoginFilter | undefined): void {
+		this.savedLoginFilter = filter;
+	}
+
+	/** The one place an entry becomes a JSONL line. */
+	private serialize(entry: FileEntry): string {
+		const line = JSON.stringify(entry);
+		return this.savedLoginFilter ? this.savedLoginFilter.redactSessionLine(line) : line;
 	}
 
 	private _appendToFile(entry: SessionEntry): void {
 		if (!this.sessionFile) return;
-		appendFileSync(this.sessionFile, `${this.needsAppendSeparator ? "\n" : ""}${JSON.stringify(entry)}\n`, {
+		appendFileSync(this.sessionFile, `${this.needsAppendSeparator ? "\n" : ""}${this.serialize(entry)}\n`, {
 			mode: SESSION_FILE_MODE,
 		});
 		this.needsAppendSeparator = false;
@@ -1155,7 +1197,7 @@ export class SessionManager {
 			const fd = openSync(this.sessionFile, "wx", SESSION_FILE_MODE);
 			try {
 				for (const e of this.fileEntries) {
-					writeFileSync(fd, `${JSON.stringify(e)}\n`);
+					writeFileSync(fd, `${this.serialize(e)}\n`);
 				}
 			} finally {
 				closeSync(fd);
@@ -1246,8 +1288,9 @@ export class SessionManager {
 			type: "compaction",
 			id: generateId(this.byId),
 			parentId: this.leafId,
-			timestamp: new Date().toISOString(),
-			summary,
+			timestamp: new Date(Math.max(Date.now(), this.newestTimestampFrom(firstKeptEntryId) + 1)).toISOString(),
+			// The summary replaces history in the model's context, so it gets the text filter too.
+			summary: this.savedLoginFilter ? this.savedLoginFilter.redactText(summary) : summary,
 			firstKeptEntryId,
 			tokensBefore,
 			details,
@@ -1255,6 +1298,27 @@ export class SessionManager {
 		};
 		this._appendEntry(entry);
 		return entry.id;
+	}
+
+	/**
+	 * The newest timestamp (ms) on the current branch from `fromId` to the leaf, or 0. A compaction is
+	 * stamped later than every message it keeps: the context estimate trusts a kept reply's usage
+	 * while the reply is not older than the summary (`getLastAssistantUsageInfo`), and `Date.now()`
+	 * alone can tie with a reply, step backwards, or run behind the machine that wrote the session.
+	 */
+	private newestTimestampFrom(fromId: string): number {
+		const branch = this.getBranch();
+		let newest = 0;
+		for (const entry of branch.slice(
+			Math.max(
+				0,
+				branch.findIndex((item) => item.id === fromId),
+			),
+		)) {
+			const time = entry.type === "message" ? entry.message.timestamp : Date.parse(entry.timestamp);
+			if (Number.isFinite(time) && time > newest) newest = time;
+		}
+		return newest;
 	}
 
 	/** Append a custom entry (for extensions) as child of current leaf, then advance leaf. Returns entry id. */
@@ -1549,7 +1613,7 @@ export class SessionManager {
 			parentId: branchFromId,
 			timestamp: new Date().toISOString(),
 			fromId: branchFromId ?? "root",
-			summary,
+			summary: this.savedLoginFilter ? this.savedLoginFilter.redactText(summary) : summary,
 			details,
 			fromHook,
 		};
@@ -1631,7 +1695,7 @@ export class SessionManager {
 			try {
 				nextOwnership.bindSession(newSessionId);
 				if (hasAssistant) {
-					writeSessionEntries(nextOwnership.owner.file, entries);
+					writeSessionEntries(nextOwnership.owner.file, entries, (entry) => this.serialize(entry));
 					wroteFork = true;
 				}
 				this.ownership?.release();

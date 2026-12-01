@@ -3,8 +3,6 @@ import { getAgentDir } from "../config.ts";
 import { KeybindingsManager } from "../core/keybindings.ts";
 import { DefaultPackageManager, type ResolvedResource } from "../core/package-manager.ts";
 import { SettingsManager } from "../core/settings-manager.ts";
-import { ExtensionInputComponent } from "../modes/interactive/components/extension-input.ts";
-import { ExtensionSelectorComponent } from "../modes/interactive/components/extension-selector.ts";
 import {
 	detectTerminalBackgroundFromEnv,
 	detectTerminalThemeForAuto,
@@ -15,7 +13,9 @@ import {
 	setRegisteredThemes,
 	setTheme,
 	type Theme,
-} from "../modes/interactive/theme/theme.ts";
+} from "../core/theme/theme.ts";
+import { ExtensionInputComponent } from "../modes/interactive/components/extension-input.ts";
+import { ExtensionSelectorComponent } from "../modes/interactive/components/extension-selector.ts";
 
 function loadThemes(resources: ResolvedResource[]): Theme[] {
 	const themes: Theme[] = [];

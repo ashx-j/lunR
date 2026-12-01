@@ -1,65 +1,67 @@
-// @ts-nocheck
 import { ConsentError } from "./errors.ts";
 import { logger } from "./logger.ts";
 
 export type ToolConsentMode = "never" | "once-per-server" | "always";
 
 export class ConsentManager {
-  private approvedServers = new Set<string>();
-  private deniedServers = new Set<string>();
-  private log = logger.child({ component: "ConsentManager" });
+	private approvedServers = new Set<string>();
+	private deniedServers = new Set<string>();
+	private log = logger.child({ component: "ConsentManager" });
 
-  constructor(private mode: ToolConsentMode = "once-per-server") {
-    this.log.debug("Initialized", { mode });
-  }
+	private mode: ToolConsentMode;
 
-  requiresPrompt(serverName: string): boolean {
-    if (this.mode === "never") return false;
-    if (this.deniedServers.has(serverName)) return true;
-    if (this.mode === "always") return true;
-    return !this.approvedServers.has(serverName);
-  }
+	constructor(mode: ToolConsentMode = "once-per-server") {
+		this.mode = mode;
+		this.log.debug("Initialized", { mode });
+	}
 
-  shouldCacheConsent(): boolean {
-    return this.mode !== "always";
-  }
+	requiresPrompt(serverName: string): boolean {
+		if (this.mode === "never") return false;
+		if (this.deniedServers.has(serverName)) return true;
+		if (this.mode === "always") return true;
+		return !this.approvedServers.has(serverName);
+	}
 
-  registerDecision(serverName: string, approved: boolean): void {
-    this.deniedServers.delete(serverName);
-    this.approvedServers.delete(serverName);
+	shouldCacheConsent(): boolean {
+		return this.mode !== "always";
+	}
 
-    if (approved) {
-      this.approvedServers.add(serverName);
-      this.log.debug("Consent granted", { server: serverName });
-      return;
-    }
+	registerDecision(serverName: string, approved: boolean): void {
+		this.deniedServers.delete(serverName);
+		this.approvedServers.delete(serverName);
 
-    this.deniedServers.add(serverName);
-    this.log.debug("Consent denied", { server: serverName });
-  }
+		if (approved) {
+			this.approvedServers.add(serverName);
+			this.log.debug("Consent granted", { server: serverName });
+			return;
+		}
 
-  ensureApproved(serverName: string): void {
-    if (this.mode === "never") return;
-    if (this.deniedServers.has(serverName)) {
-      throw new ConsentError(serverName, { denied: true });
-    }
-    if (!this.approvedServers.has(serverName)) {
-      throw new ConsentError(serverName, { requiresApproval: true });
-    }
-    if (this.mode === "always") {
-      this.approvedServers.delete(serverName);
-    }
-  }
+		this.deniedServers.add(serverName);
+		this.log.debug("Consent denied", { server: serverName });
+	}
 
-  clear(serverName?: string): void {
-    if (serverName) {
-      this.approvedServers.delete(serverName);
-      this.deniedServers.delete(serverName);
-      this.log.debug("Cleared consent for server", { server: serverName });
-      return;
-    }
-    this.approvedServers.clear();
-    this.deniedServers.clear();
-    this.log.debug("Cleared all consent records");
-  }
+	ensureApproved(serverName: string): void {
+		if (this.mode === "never") return;
+		if (this.deniedServers.has(serverName)) {
+			throw new ConsentError(serverName, { denied: true });
+		}
+		if (!this.approvedServers.has(serverName)) {
+			throw new ConsentError(serverName, { requiresApproval: true });
+		}
+		if (this.mode === "always") {
+			this.approvedServers.delete(serverName);
+		}
+	}
+
+	clear(serverName?: string): void {
+		if (serverName) {
+			this.approvedServers.delete(serverName);
+			this.deniedServers.delete(serverName);
+			this.log.debug("Cleared consent for server", { server: serverName });
+			return;
+		}
+		this.approvedServers.clear();
+		this.deniedServers.clear();
+		this.log.debug("Cleared all consent records");
+	}
 }

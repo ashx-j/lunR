@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Container, type Terminal, Text, TUI } from "@earendil-works/pi-tui";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { createEditToolDefinition } from "../src/core/tools/edit.ts";
 import { computeEditsDiff, type Edit } from "../src/core/tools/edit-diff.ts";
 import { ToolExecutionComponent } from "../src/modes/interactive/components/tool-execution.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 class FakeTerminal implements Terminal {
 	columns = 80;
@@ -208,6 +208,46 @@ describe("edit tool TUI rendering", () => {
 		const expanded = component.render(80).join("\n");
 		expect(expanded).toContain("line 50 changed");
 		expect(expanded).toContain("line 150 changed");
+	});
+
+	it("previews a flat call, and no call that sends both forms, which the tool rejects", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "pi-edit-forms-"));
+		tempDirs.push(dir);
+		const filePath = join(dir, "forms.txt");
+		await writeFile(filePath, "alpha\nbeta\n", "utf8");
+		const terminal = new FakeTerminal();
+		const tui = new TUI(terminal);
+		const render = async (args: Record<string, unknown>, id: string) => {
+			const component = new ToolExecutionComponent(
+				"edit",
+				id,
+				{ path: filePath, ...args },
+				{},
+				createEditToolDefinition(process.cwd()),
+				tui,
+				process.cwd(),
+			);
+			tui.addChild(component);
+			component.setArgsComplete();
+			return component;
+		};
+		tui.start();
+
+		const flat = await render({ oldText: "alpha", newText: "alpha changed" }, "tool-flat");
+		await waitForRenderedText(
+			() => flat.render(80).join("\n"),
+			"alpha changed",
+			() => tui.requestRender(true),
+		);
+
+		const mixed = await render(
+			{ oldText: "alpha", newText: "alpha changed", edits: [{ oldText: "beta", newText: "beta changed" }] },
+			"tool-mixed",
+		);
+		for (let i = 0; i < 5; i++) await waitForRender();
+		const mixedRender = mixed.render(80).join("\n");
+		expect(mixedRender).toContain("forms.txt");
+		expect(mixedRender).not.toContain("changed");
 	});
 
 	it("shows a preflight error without rendering a diff when the edits do not apply", async () => {

@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * Chain execution logic for subagent tool
  */
@@ -7,39 +6,93 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { ChildRuntimeConfig } from "../../shared/types.ts";
-import { normalizeChildSpec } from "../../shared/child-spec.ts";
 import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
-import { ChainClarifyComponent, type ChainClarifyResult, type BehaviorOverride } from "./chain-clarify.ts";
-import { toModelInfo, type ModelInfo } from "../../shared/model-info.ts";
+import { discoverAvailableSkills, normalizeSkillInput } from "../../agents/skills.ts";
+import { INTERCOM_BRIDGE_MARKER } from "../../intercom/intercom-bridge.ts";
+import { normalizeChildSpec } from "../../shared/child-spec.ts";
+import { buildChainSummary } from "../../shared/formatters.ts";
+import { type ModelInfo, toModelInfo } from "../../shared/model-info.ts";
 import {
-	resolveChainTemplates,
-	createChainDir,
-	removeChainDir,
-	resolveStepBehavior,
-	resolveParallelBehaviors,
-	buildChainInstructions,
-	writeInitialProgressFile,
-	createParallelDirs,
-	suppressProgressForReadOnlyTask,
 	aggregateParallelOutputs,
+	buildChainInstructions,
+	chainDirPath,
+	createChainDir,
+	createParallelDirs,
 	isDynamicParallelStep,
 	isParallelStep,
-	type StepOverrides,
-	type ChainStep,
-	type ParallelStep,
-	type SequentialStep,
+	type MaterializedChainStep,
+	type MaterializedParallelStep,
+	type MaterializedSequentialStep,
 	type ParallelTaskResult,
 	type ResolvedStepBehavior,
 	type ResolvedTemplates,
+	removeChainDir,
+	resolveChainTemplates,
+	resolveParallelBehaviors,
+	resolveStepBehavior,
+	type StepOverrides,
+	suppressProgressForReadOnlyTask,
+	writeInitialProgressFile,
 } from "../../shared/settings.ts";
-import { discoverAvailableSkills, normalizeSkillInput } from "../../agents/skills.ts";
-import { INTERCOM_BRIDGE_MARKER } from "../../intercom/intercom-bridge.ts";
-import { runSync } from "./execution.ts";
-import { buildChainSummary } from "../../shared/formatters.ts";
-import { compactForegroundDetails, getSingleResultOutput, mapConcurrent, resolveChildCwd, sumResultsCost, sumResultsUsage } from "../../shared/utils.ts";
+import type { ChainOutputMap, ChildRuntimeConfig } from "../../shared/types.ts";
+import {
+	type ActivityState,
+	type AgentProgress,
+	type ArtifactConfig,
+	type ArtifactPaths,
+	type ControlEvent,
+	type Details,
+	type IntercomEventBus,
+	MAX_CONCURRENCY,
+	type NestedRouteInfo,
+	type ResolvedControlConfig,
+	type ResolvedToolBudget,
+	type ResolvedTurnBudget,
+	resolveChildMaxSubagentDepth,
+	type SingleResult,
+	type ToolBudgetConfig,
+} from "../../shared/types.ts";
+import {
+	compactForegroundDetails,
+	getSingleResultOutput,
+	mapConcurrent,
+	resolveChildCwd,
+	sumResultsCost,
+	sumResultsUsage,
+} from "../../shared/utils.ts";
+import {
+	acceptanceFailureMessage,
+	aggregateAcceptanceReport,
+	evaluateAcceptance,
+	resolveEffectiveAcceptance,
+} from "../shared/acceptance.ts";
+import {
+	ChainOutputValidationError,
+	outputEntryFromResult,
+	resolveOutputReferences,
+	validateChainOutputBindings,
+	withChainHandoff,
+} from "../shared/chain-outputs.ts";
+import {
+	collectDynamicResults,
+	type DynamicCollectedResult,
+	DynamicFanoutError,
+	materializeDynamicParallelStep,
+	validateDynamicCollection,
+} from "../shared/dynamic-fanout.ts";
+import { captureModelSelection, resolveExecutableChildModel } from "../shared/model-fallback.ts";
+import type { ModelScopeConfig } from "../shared/model-scope.ts";
 import { DEFAULT_GLOBAL_CONCURRENCY_LIMIT, Semaphore } from "../shared/parallel-utils.ts";
 import { recordRun } from "../shared/run-history.ts";
+import {
+	injectSingleOutputInstruction,
+	outputTargetError,
+	readOnlyOutputError,
+	validateFileOnlyOutputMode,
+} from "../shared/single-output.ts";
+import { createStructuredOutputRuntime } from "../shared/structured-output.ts";
+import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
+import { buildWorkflowGraphSnapshot } from "../shared/workflow-graph.ts";
 import {
 	cleanupWorktrees,
 	createWorktrees,
@@ -49,33 +102,8 @@ import {
 	formatWorktreeTaskCwdConflict,
 	type WorktreeSetup,
 } from "../shared/worktree.ts";
-import {
-	type ActivityState,
-	type AgentProgress,
-	type ArtifactConfig,
-	type ArtifactPaths,
-	type ControlEvent,
-	type Details,
-	type IntercomEventBus,
-	type NestedRouteInfo,
-	type ResolvedControlConfig,
-	type ResolvedTurnBudget,
-	type ResolvedToolBudget,
-	type SingleResult,
-	type ToolBudgetConfig,
-	MAX_CONCURRENCY,
-	resolveChildMaxSubagentDepth,
-} from "../../shared/types.ts";
-import { captureModelSelection, resolveExecutableChildModel } from "../shared/model-fallback.ts";
-import type { ModelScopeConfig } from "../shared/model-scope.ts";
-import { injectSingleOutputInstruction, validateFileOnlyOutputMode } from "../shared/single-output.ts";
-import { buildWorkflowGraphSnapshot } from "../shared/workflow-graph.ts";
-import { ChainOutputValidationError, outputEntryFromResult, resolveOutputReferences, validateChainOutputBindings, withChainHandoff } from "../shared/chain-outputs.ts";
-import { createStructuredOutputRuntime } from "../shared/structured-output.ts";
-import { collectDynamicResults, DynamicFanoutError, materializeDynamicParallelStep, validateDynamicCollection, type DynamicCollectedResult } from "../shared/dynamic-fanout.ts";
-import { acceptanceFailureMessage, aggregateAcceptanceReport, evaluateAcceptance, resolveEffectiveAcceptance } from "../shared/acceptance.ts";
-import type { ChainOutputMap } from "../../shared/types.ts";
-import { validateToolBudgetConfig } from "../shared/tool-budget.ts";
+import { type BehaviorOverride, ChainClarifyComponent, type ChainClarifyResult } from "./chain-clarify.ts";
+import { runSync } from "./execution.ts";
 
 interface ChainExecutionDetailsInput {
 	results: SingleResult[];
@@ -84,19 +112,37 @@ interface ChainExecutionDetailsInput {
 	allArtifactPaths: ArtifactPaths[];
 	artifactsDir: string;
 	chainAgents: string[];
-	chainSteps: ChainStep[];
+	chainSteps: MaterializedChainStep[];
 	totalSteps: number;
 	currentStepIndex?: number;
 	runId: string;
 	outputs?: ChainOutputMap;
 	currentFlatIndex?: number;
-	dynamicChildren?: Record<number, Array<{ agent: string; label?: string; flatIndex: number; itemKey: string; outputName?: string; structured?: boolean; error?: string }>>;
-	dynamicGroupStatuses?: Record<number, { status: "pending" | "running" | "completed" | "failed" | "paused" | "stopped" | "detached"; error?: string; acceptance?: SingleResult["acceptance"] }>;
+	dynamicChildren?: Record<
+		number,
+		Array<{
+			agent: string;
+			label?: string;
+			flatIndex: number;
+			itemKey: string;
+			outputName?: string;
+			structured?: boolean;
+			error?: string;
+		}>
+	>;
+	dynamicGroupStatuses?: Record<
+		number,
+		{
+			status: "pending" | "running" | "completed" | "failed" | "paused" | "stopped" | "detached";
+			error?: string;
+			acceptance?: SingleResult["acceptance"];
+		}
+	>;
 }
 
 interface ParallelChainRunInput {
 	communicationEnabled?: boolean;
-	step: ParallelStep;
+	step: MaterializedParallelStep;
 	parallelTemplates: string[];
 	parallelBehaviors: ResolvedStepBehavior[];
 	agents: ChildRuntimeConfig[];
@@ -114,7 +160,11 @@ interface ParallelChainRunInput {
 	sessionDirForIndex: (idx?: number) => string | undefined;
 	sessionFileForIndex?: (idx?: number) => string | undefined;
 	sessionFileForTask?: (agentName: string, idx?: number, modelOverride?: string) => string | undefined;
-	thinkingOverrideForTask?: (agentName: string, idx?: number, modelOverride?: string) => ChildRuntimeConfig["thinking"] | undefined;
+	thinkingOverrideForTask?: (
+		agentName: string,
+		idx?: number,
+		modelOverride?: string,
+	) => ChildRuntimeConfig["thinking"] | undefined;
 	artifactConfig: ArtifactConfig;
 	artifactsDir: string;
 	signal?: AbortSignal;
@@ -142,7 +192,7 @@ interface ParallelChainRunInput {
 	allProgress: AgentProgress[];
 	outputs: ChainOutputMap;
 	chainAgents: string[];
-	chainSteps: ChainStep[];
+	chainSteps: MaterializedChainStep[];
 	totalSteps: number;
 	dynamicChildren?: ChainExecutionDetailsInput["dynamicChildren"];
 	dynamicGroupStatuses?: ChainExecutionDetailsInput["dynamicGroupStatuses"];
@@ -192,6 +242,20 @@ function buildChainExecutionErrorResult(message: string, input: ChainExecutionDe
 	};
 }
 
+/** Where each output the chain's steps name directly would be written. */
+function staticChainOutputPaths(chainSteps: MaterializedChainStep[], chainDir: string): string[] {
+	const outputs = chainSteps.flatMap((step) =>
+		isParallelStep(step)
+			? step.parallel.map((task) => task.output)
+			: isDynamicParallelStep(step)
+				? [step.parallel.output]
+				: [step.output],
+	);
+	return outputs.flatMap((output) =>
+		typeof output === "string" && output ? [path.isAbsolute(output) ? output : path.join(chainDir, output)] : [],
+	);
+}
+
 function ensureParallelProgressFile(
 	chainDir: string,
 	progressCreated: boolean,
@@ -217,7 +281,12 @@ function appendParallelWorktreeSummary(
 	return `${output}\n\n${diffSummary}`;
 }
 
-function resolveChainToolBudget(input: { stepBudget?: ToolBudgetConfig; runBudget?: ResolvedToolBudget; agentBudget?: ToolBudgetConfig; configBudget?: ToolBudgetConfig }): { toolBudget?: ResolvedToolBudget; error?: string } {
+function resolveChainToolBudget(input: {
+	stepBudget?: ToolBudgetConfig;
+	runBudget?: ResolvedToolBudget;
+	agentBudget?: ToolBudgetConfig;
+	configBudget?: ToolBudgetConfig;
+}): { toolBudget?: ResolvedToolBudget; error?: string } {
 	if (input.stepBudget !== undefined) {
 		const resolved = validateToolBudgetConfig(input.stepBudget, "toolBudget");
 		return { toolBudget: resolved.budget, error: resolved.error };
@@ -265,7 +334,11 @@ async function runParallelChainTasks(input: ParallelChainRunInput): Promise<Sing
 			}
 
 			const taskTemplate = input.parallelTemplates[taskIndex] ?? "{previous}";
-			const behavior = suppressProgressForReadOnlyTask(input.parallelBehaviors[taskIndex]!, taskTemplate, input.originalTask);
+			const behavior = suppressProgressForReadOnlyTask(
+				input.parallelBehaviors[taskIndex]!,
+				taskTemplate,
+				input.originalTask,
+			);
 			const taskChildConfig = input.agents.find((child) => child.name === task.agent);
 			const templateHasPrevious = taskTemplate.includes("{previous}");
 			const { prefix, suffix } = buildChainInstructions(
@@ -283,18 +356,32 @@ async function runParallelChainTasks(input: ParallelChainRunInput): Promise<Sing
 			taskStr = prefix + taskStr + suffix;
 
 			const effectiveModel = effectiveModels[taskIndex];
-			const maxSubagentDepth = resolveChildMaxSubagentDepth(input.maxSubagentDepth, taskChildConfig?.maxSubagentDepth);
-			const toolBudget = resolveChainToolBudget({ stepBudget: task.toolBudget, runBudget: input.toolBudget, agentBudget: taskChildConfig?.toolBudget, configBudget: input.configToolBudget });
+			const maxSubagentDepth = resolveChildMaxSubagentDepth(
+				input.maxSubagentDepth,
+				taskChildConfig?.maxSubagentDepth,
+			);
+			const toolBudget = resolveChainToolBudget({
+				stepBudget: task.toolBudget,
+				runBudget: input.toolBudget,
+				agentBudget: taskChildConfig?.toolBudget,
+				configBudget: input.configToolBudget,
+			});
 			if (toolBudget.error) throw new Error(toolBudget.error);
 
 			const taskCwd = input.worktreeSetup
 				? input.worktreeSetup.worktrees[taskIndex]!.agentCwd
 				: resolveChildCwd(input.cwd ?? input.ctx.cwd, task.cwd);
 
-			const outputPath = typeof behavior.output === "string"
-				? (path.isAbsolute(behavior.output) ? behavior.output : path.join(input.chainDir, behavior.output))
-				: undefined;
-			taskStr = withChainHandoff(injectSingleOutputInstruction(taskStr, outputPath, taskChildConfig), input.stepIndex < input.totalSteps - 1);
+			const outputPath =
+				typeof behavior.output === "string"
+					? path.isAbsolute(behavior.output)
+						? behavior.output
+						: path.join(input.chainDir, behavior.output)
+					: undefined;
+			taskStr = withChainHandoff(
+				injectSingleOutputInstruction(taskStr, outputPath, taskChildConfig),
+				input.stepIndex < input.totalSteps - 1,
+			);
 			const interruptController = new AbortController();
 			if (input.foregroundControl) {
 				input.foregroundControl.currentAgent = task.description || task.agent;
@@ -314,104 +401,120 @@ async function runParallelChainTasks(input: ParallelChainRunInput): Promise<Sing
 			const structuredRuntime = task.outputSchema
 				? createStructuredOutputRuntime(task.outputSchema, path.join(input.chainDir, "structured-output"))
 				: undefined;
-			const result = await runSync(input.ctx.cwd, normalizeChildSpec({
-				task: taskStr,
-				description: task.description,
-				permissions: task.permissions,
-				model: task.model,
-				tier: task.tier,
-				thinking: task.thinking,
-				modelSelection: captureModelSelection({ model: task.model, tier: task.tier }),
-				skill: task.skill,
-				cwd: taskCwd,
-				output: task.output,
-				outputMode: task.outputMode,
-				acceptance: task.acceptance,
-				toolBudget: task.toolBudget,
-			}, { parentMode: snapshotParentPermissionMode(input.ctx.sessionManager.getSessionId() ?? undefined), runId: input.runId, index: input.globalTaskIndex + taskIndex }), {
-				parentSessionId: input.ctx.sessionManager.getSessionId() ?? undefined,
-				cwd: taskCwd,
-				signal: input.signal,
-				interruptSignal: interruptController.signal,
-				allowIntercomDetach: taskChildConfig?.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
-				intercomEvents: input.intercomEvents,
-				runId: input.runId,
-				index: input.globalTaskIndex + taskIndex,
-				sessionDir: input.sessionDirForIndex(input.globalTaskIndex + taskIndex),
-				sessionFile: input.sessionFileForTask?.(task.agent, input.globalTaskIndex + taskIndex, effectiveModel)
-					?? input.sessionFileForIndex?.(input.globalTaskIndex + taskIndex),
-				thinkingOverride: input.thinkingOverrideForTask?.(task.agent, input.globalTaskIndex + taskIndex, effectiveModel),
-				artifactsDir: input.artifactConfig.enabled ? input.artifactsDir : undefined,
-				artifactConfig: input.artifactConfig,
-				outputPath,
-				outputMode: behavior.outputMode,
-				maxSubagentDepth,
-				controlConfig: input.controlConfig,
-				onControlEvent: input.onControlEvent,
-				intercomSessionName: input.childIntercomTarget?.(task.agent, input.globalTaskIndex + taskIndex),
-				orchestratorIntercomTarget: input.orchestratorIntercomTarget,
-				communicationEnabled: input.communicationEnabled,
-				nestedRoute: input.nestedRoute,
-				modelOverride: effectiveModel,
-				availableModels: input.availableModels,
-				preferredModelProvider: input.ctx.model?.provider,
-				modelScope: input.modelScope,
-				skills: behavior.skills === false ? [] : behavior.skills,
-				structuredOutput: structuredRuntime,
-				acceptance: task.acceptance,
-				acceptanceContext: { mode: "chain", dynamic: input.dynamic && task.acceptance === undefined },
-				timeoutMs: input.timeoutMs,
-				deadlineAt: input.deadlineAt,
-				turnBudget: input.turnBudget,
-				onDetachedExit: input.onDetachedExit
-					? (result) => input.onDetachedExit?.(input.globalTaskIndex + taskIndex, result)
-					: undefined,
-				toolBudget: toolBudget.toolBudget,
-				onUpdate: input.onUpdate
-					? (progressUpdate) => {
-						const stepResults = progressUpdate.details?.results || [];
-						const stepProgress = progressUpdate.details?.progress || [];
-						if (input.foregroundControl && stepProgress.length > 0) {
-							const current = stepProgress[0];
-							input.foregroundControl.currentAgent = task.description || task.agent;
-							input.foregroundControl.currentChildId = task.agent;
-							input.foregroundControl.currentIndex = input.globalTaskIndex + taskIndex;
-							input.foregroundControl.currentActivityState = current?.activityState;
-							input.foregroundControl.lastActivityAt = current?.lastActivityAt;
-							input.foregroundControl.currentTool = current?.currentTool;
-							input.foregroundControl.currentToolStartedAt = current?.currentToolStartedAt;
-							input.foregroundControl.currentPath = current?.currentPath;
-							input.foregroundControl.turnCount = current?.turnCount;
-							input.foregroundControl.tokens = current?.tokens;
-							input.foregroundControl.toolCount = current?.toolCount;
-							input.foregroundControl.updatedAt = Date.now();
-						}
-						input.onUpdate?.({
-							...progressUpdate,
-							details: {
-								mode: "chain",
-								results: input.results.concat(stepResults),
-								progress: input.allProgress.concat(stepProgress),
-								controlEvents: progressUpdate.details?.controlEvents,
-								chainAgents: input.chainAgents,
-								totalSteps: input.totalSteps,
-								currentStepIndex: input.stepIndex,
-								outputs: input.outputs,
-								workflowGraph: buildWorkflowGraphSnapshot({
-									runId: input.runId,
-									mode: "chain",
-									steps: input.chainSteps,
-									results: input.results.concat(stepResults),
-									currentStepIndex: input.stepIndex,
-									currentFlatIndex: input.globalTaskIndex + taskIndex,
-									dynamicChildren: input.dynamicChildren,
-									dynamicGroupStatuses: input.dynamicGroupStatuses,
-								}),
-							},
-						});
-					}
-					: undefined,
-			});
+			const result = await runSync(
+				input.ctx.cwd,
+				normalizeChildSpec(
+					{
+						task: taskStr,
+						description: task.description,
+						permissions: task.permissions,
+						model: task.model,
+						tier: task.tier,
+						thinking: task.thinking,
+						modelSelection: captureModelSelection({ model: task.model, tier: task.tier }),
+						skill: task.skill,
+						cwd: taskCwd,
+						output: task.output,
+						outputMode: task.outputMode,
+						acceptance: task.acceptance,
+						toolBudget: task.toolBudget,
+					},
+					{
+						parentMode: snapshotParentPermissionMode(input.ctx.sessionManager.getSessionId() ?? undefined),
+						runId: input.runId,
+						index: input.globalTaskIndex + taskIndex,
+					},
+				),
+				{
+					parentSessionId: input.ctx.sessionManager.getSessionId() ?? undefined,
+					cwd: taskCwd,
+					signal: input.signal,
+					interruptSignal: interruptController.signal,
+					allowIntercomDetach: taskChildConfig?.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
+					intercomEvents: input.intercomEvents,
+					runId: input.runId,
+					index: input.globalTaskIndex + taskIndex,
+					sessionDir: input.sessionDirForIndex(input.globalTaskIndex + taskIndex),
+					sessionFile:
+						input.sessionFileForTask?.(task.agent, input.globalTaskIndex + taskIndex, effectiveModel) ??
+						input.sessionFileForIndex?.(input.globalTaskIndex + taskIndex),
+					thinkingOverride: input.thinkingOverrideForTask?.(
+						task.agent,
+						input.globalTaskIndex + taskIndex,
+						effectiveModel,
+					),
+					artifactsDir: input.artifactConfig.enabled ? input.artifactsDir : undefined,
+					artifactConfig: input.artifactConfig,
+					outputPath,
+					outputMode: behavior.outputMode,
+					maxSubagentDepth,
+					controlConfig: input.controlConfig,
+					onControlEvent: input.onControlEvent,
+					intercomSessionName: input.childIntercomTarget?.(task.agent, input.globalTaskIndex + taskIndex),
+					orchestratorIntercomTarget: input.orchestratorIntercomTarget,
+					communicationEnabled: input.communicationEnabled,
+					nestedRoute: input.nestedRoute,
+					modelOverride: effectiveModel,
+					availableModels: input.availableModels,
+					preferredModelProvider: input.ctx.model?.provider,
+					modelScope: input.modelScope,
+					skills: behavior.skills === false ? [] : behavior.skills,
+					structuredOutput: structuredRuntime,
+					acceptance: task.acceptance,
+					acceptanceContext: { mode: "chain", dynamic: input.dynamic && task.acceptance === undefined },
+					timeoutMs: input.timeoutMs,
+					deadlineAt: input.deadlineAt,
+					turnBudget: input.turnBudget,
+					onDetachedExit: input.onDetachedExit
+						? (result) => input.onDetachedExit?.(input.globalTaskIndex + taskIndex, result)
+						: undefined,
+					toolBudget: toolBudget.toolBudget,
+					onUpdate: input.onUpdate
+						? (progressUpdate) => {
+								const stepResults = progressUpdate.details?.results || [];
+								const stepProgress = progressUpdate.details?.progress || [];
+								if (input.foregroundControl && stepProgress.length > 0) {
+									const current = stepProgress[0];
+									input.foregroundControl.currentAgent = task.description || task.agent;
+									input.foregroundControl.currentChildId = task.agent;
+									input.foregroundControl.currentIndex = input.globalTaskIndex + taskIndex;
+									input.foregroundControl.currentActivityState = current?.activityState;
+									input.foregroundControl.lastActivityAt = current?.lastActivityAt;
+									input.foregroundControl.currentTool = current?.currentTool;
+									input.foregroundControl.currentToolStartedAt = current?.currentToolStartedAt;
+									input.foregroundControl.currentPath = current?.currentPath;
+									input.foregroundControl.turnCount = current?.turnCount;
+									input.foregroundControl.tokens = current?.tokens;
+									input.foregroundControl.toolCount = current?.toolCount;
+									input.foregroundControl.updatedAt = Date.now();
+								}
+								input.onUpdate?.({
+									...progressUpdate,
+									details: {
+										mode: "chain",
+										results: input.results.concat(stepResults),
+										progress: input.allProgress.concat(stepProgress),
+										controlEvents: progressUpdate.details?.controlEvents,
+										chainAgents: input.chainAgents,
+										totalSteps: input.totalSteps,
+										currentStepIndex: input.stepIndex,
+										outputs: input.outputs,
+										workflowGraph: buildWorkflowGraphSnapshot({
+											runId: input.runId,
+											mode: "chain",
+											steps: input.chainSteps,
+											results: input.results.concat(stepResults),
+											currentStepIndex: input.stepIndex,
+											currentFlatIndex: input.globalTaskIndex + taskIndex,
+											dynamicChildren: input.dynamicChildren,
+											dynamicGroupStatuses: input.dynamicGroupStatuses,
+										}),
+									},
+								});
+							}
+						: undefined,
+				},
+			);
 			if (input.foregroundControl?.currentIndex === input.globalTaskIndex + taskIndex) {
 				input.foregroundControl.interrupt = undefined;
 				input.foregroundControl.updatedAt = Date.now();
@@ -427,7 +530,10 @@ async function runParallelChainTasks(input: ParallelChainRunInput): Promise<Sing
 		{
 			signal: input.signal,
 			onAbort: (task) => ({
-				agent: task.agent, task: "(cancelled)", exitCode: 1, messages: [],
+				agent: task.agent,
+				task: "(cancelled)",
+				exitCode: 1,
+				messages: [],
 				usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0 },
 				error: "Subagent launch cancelled.",
 			}),
@@ -439,7 +545,8 @@ async function runParallelChainTasks(input: ParallelChainRunInput): Promise<Sing
 
 interface ChainExecutionParams {
 	communicationEnabled?: boolean;
-	chain: ChainStep[];
+	modelScope?: ModelScopeConfig;
+	chain: MaterializedChainStep[];
 	task?: string;
 	agents: ChildRuntimeConfig[];
 	ctx: ExtensionContext;
@@ -450,7 +557,11 @@ interface ChainExecutionParams {
 	sessionDirForIndex: (idx?: number) => string | undefined;
 	sessionFileForIndex?: (idx?: number) => string | undefined;
 	sessionFileForTask?: (agentName: string, idx?: number, modelOverride?: string) => string | undefined;
-	thinkingOverrideForTask?: (agentName: string, idx?: number, modelOverride?: string) => ChildRuntimeConfig["thinking"] | undefined;
+	thinkingOverrideForTask?: (
+		agentName: string,
+		idx?: number,
+		modelOverride?: string,
+	) => ChildRuntimeConfig["thinking"] | undefined;
 	artifactsDir: string;
 	artifactConfig: ArtifactConfig;
 	includeProgress?: boolean;
@@ -499,7 +610,7 @@ interface ChainExecutionResult {
 	isError?: boolean;
 	/** User requested async execution via TUI - caller should dispatch to executeAsyncChain */
 	requestedAsync?: {
-		chain: ChainStep[];
+		chain: MaterializedChainStep[];
 		chainSkills: string[];
 	};
 }
@@ -550,11 +661,16 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 			? `[${step.parallel.map((t) => t.description || t.label || t.agent || "child").join("+")}]`
 			: isDynamicParallelStep(step)
 				? `expand:${step.parallel.description || step.parallel.label || step.parallel.agent || "child"}`
-			: ((step as SequentialStep).description || (step as SequentialStep).label || (step as SequentialStep).agent || "child"),
+				: (step as MaterializedSequentialStep).description ||
+					(step as MaterializedSequentialStep).label ||
+					(step as MaterializedSequentialStep).agent ||
+					"child",
 	);
 	const totalSteps = chainSteps.length;
 
-	const makeDetailsInput = (overrides: Pick<Partial<ChainExecutionDetailsInput>, "currentStepIndex" | "currentFlatIndex"> = {}): ChainExecutionDetailsInput => ({
+	const makeDetailsInput = (
+		overrides: Pick<Partial<ChainExecutionDetailsInput>, "currentStepIndex" | "currentFlatIndex"> = {},
+	): ChainExecutionDetailsInput => ({
 		results,
 		...(includeProgress !== undefined ? { includeProgress } : {}),
 		allProgress,
@@ -571,12 +687,13 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 	});
 
 	const firstStep = chainSteps[0]!;
-	const originalTask = params.task
-		?? (isParallelStep(firstStep)
+	const originalTask =
+		params.task ??
+		(isParallelStep(firstStep)
 			? firstStep.parallel[0]!.task!
 			: isDynamicParallelStep(firstStep)
 				? firstStep.parallel.task!
-				: (firstStep as SequentialStep).task!);
+				: (firstStep as MaterializedSequentialStep).task!);
 	try {
 		validateChainOutputBindings(chainSteps, { maxItems: params.dynamicFanoutMaxItems });
 	} catch (error) {
@@ -590,6 +707,15 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 		throw error;
 	}
 
+	// A later step's output is otherwise checked only when that step starts, after earlier children ran.
+	// Checked before the chain directory exists, so a refused chain leaves nothing behind.
+	const sessionId = ctx.sessionManager.getSessionId() ?? undefined;
+	const plannedChainDir = chainDirPath(runId, chainDirBase);
+	for (const outputPath of staticChainOutputPaths(chainSteps, plannedChainDir)) {
+		const readOnlyError =
+			outputTargetError(outputPath, ctx.cwd) ?? readOnlyOutputError(outputPath, plannedChainDir, sessionId);
+		if (readOnlyError) return buildChainExecutionErrorResult(readOnlyError, makeDetailsInput());
+	}
 	const chainDir = createChainDir(runId, chainDirBase);
 	const hasParallelSteps = chainSteps.some((step) => isParallelStep(step) || isDynamicParallelStep(step));
 	let templates: ResolvedTemplates = resolveChainTemplates(chainSteps);
@@ -599,7 +725,7 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 	const availableSkills = discoverAvailableSkills(cwd ?? ctx.cwd);
 
 	if (shouldClarify) {
-		const seqSteps = chainSteps as SequentialStep[];
+		const seqSteps = chainSteps as MaterializedSequentialStep[];
 		const agentConfigs: ChildRuntimeConfig[] = [];
 		for (const step of seqSteps) {
 			const config = agents.find((a) => a.name === step.agent);
@@ -623,9 +749,7 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 			model: step.model,
 		}));
 
-		const resolvedBehaviors = agentConfigs.map((_config, i) =>
-			resolveStepBehavior(stepOverrides[i]!, chainSkills),
-		);
+		const resolvedBehaviors = agentConfigs.map((_config, i) => resolveStepBehavior(stepOverrides[i]!, chainSkills));
 		const flatTemplates = templates as string[];
 
 		const result = await ctx.ui.custom<ChainClarifyResult>(
@@ -659,7 +783,7 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 
 		if (result.runInBackground) {
 			removeChainDir(chainDir);
-			const updatedChain: ChainStep[] = chainSteps.map((step, i) => {
+			const updatedChain: MaterializedChainStep[] = chainSteps.map((step, i) => {
 				if (isParallelStep(step)) return step;
 				const override = result.behaviorOverrides[i];
 				return {
@@ -715,21 +839,44 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 					});
 				} catch (error) {
 					const message = error instanceof Error ? error.message : String(error);
-					return buildChainExecutionErrorResult(message, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }));
+					return buildChainExecutionErrorResult(
+						message,
+						makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }),
+					);
 				}
 			}
 
 			try {
 				const agentNames = step.parallel.map((task) => task.agent);
-				const parallelBehaviors = resolveParallelBehaviors(step.parallel, stepIndex, chainSkills)
-					.map((behavior, taskIndex) => suppressProgressForReadOnlyTask(behavior, parallelTemplates[taskIndex] ?? step.parallel[taskIndex]?.task, originalTask));
+				const parallelBehaviors = resolveParallelBehaviors(step.parallel, stepIndex, chainSkills).map(
+					(behavior, taskIndex) =>
+						suppressProgressForReadOnlyTask(
+							behavior,
+							parallelTemplates[taskIndex] ?? step.parallel[taskIndex]?.task,
+							originalTask,
+						),
+				);
 				for (let taskIndex = 0; taskIndex < step.parallel.length; taskIndex++) {
 					const behavior = parallelBehaviors[taskIndex]!;
-					const outputPath = typeof behavior.output === "string"
-						? (path.isAbsolute(behavior.output) ? behavior.output : path.join(chainDir, behavior.output))
-						: undefined;
-					const validationError = validateFileOnlyOutputMode(behavior.outputMode, outputPath, `Parallel chain step ${stepIndex + 1} task ${taskIndex + 1} (${step.parallel[taskIndex]!.agent})`);
-					if (validationError) return buildChainExecutionErrorResult(validationError, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex + taskIndex }));
+					const outputPath =
+						typeof behavior.output === "string"
+							? path.isAbsolute(behavior.output)
+								? behavior.output
+								: path.join(chainDir, behavior.output)
+							: undefined;
+					const validationError =
+						validateFileOnlyOutputMode(
+							behavior.outputMode,
+							outputPath,
+							`Parallel chain step ${stepIndex + 1} task ${taskIndex + 1} (${step.parallel[taskIndex]!.agent})`,
+						) ??
+						outputTargetError(outputPath, ctx.cwd) ??
+						readOnlyOutputError(outputPath, chainDir, sessionId);
+					if (validationError)
+						return buildChainExecutionErrorResult(
+							validationError,
+							makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex + taskIndex }),
+						);
 				}
 				progressCreated = ensureParallelProgressFile(chainDir, progressCreated, parallelBehaviors);
 				createParallelDirs(chainDir, stepIndex, step.parallel.length, agentNames);
@@ -794,22 +941,36 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				const interrupted = interruptedIndexInStep >= 0 ? parallelResults[interruptedIndexInStep] : undefined;
 				if (interrupted) {
 					return {
-						content: [{ type: "text", text: `Chain paused after interrupt at step ${stepIndex + 1} (${interrupted.agent}). Waiting for explicit next action.` }],
-						details: buildChainExecutionDetails(makeDetailsInput({
-							currentStepIndex: stepIndex,
-							currentFlatIndex: globalTaskIndex - step.parallel.length + interruptedIndexInStep,
-						})),
+						content: [
+							{
+								type: "text",
+								text: `Chain paused after interrupt at step ${stepIndex + 1} (${interrupted.agent}). Waiting for explicit next action.`,
+							},
+						],
+						details: buildChainExecutionDetails(
+							makeDetailsInput({
+								currentStepIndex: stepIndex,
+								currentFlatIndex: globalTaskIndex - step.parallel.length + interruptedIndexInStep,
+							}),
+						),
 					};
 				}
 				const detachedIndexInStep = parallelResults.findIndex((result) => result.detached);
 				const detached = detachedIndexInStep >= 0 ? parallelResults[detachedIndexInStep] : undefined;
 				if (detached) {
 					return {
-						content: [{ type: "text", text: `Chain detached for intercom coordination at step ${stepIndex + 1} (${detached.agent}). Reply to the supervisor request first, then wait with subagent_wait({ id: "${runId}" }). Use subagent({ action: "status", id: "${runId}" }) to recover the result; do not resume or launch a replacement while it remains detached.` }],
-						details: buildChainExecutionDetails(makeDetailsInput({
-							currentStepIndex: stepIndex,
-							currentFlatIndex: globalTaskIndex - step.parallel.length + detachedIndexInStep,
-						})),
+						content: [
+							{
+								type: "text",
+								text: `Chain detached for intercom coordination at step ${stepIndex + 1} (${detached.agent}). Reply to the supervisor request first, then wait with subagent_wait({ id: "${runId}" }). Use subagent({ action: "status", id: "${runId}" }) to recover the result; do not resume or launch a replacement while it remains detached.`,
+							},
+						],
+						details: buildChainExecutionDetails(
+							makeDetailsInput({
+								currentStepIndex: stepIndex,
+								currentFlatIndex: globalTaskIndex - step.parallel.length + detachedIndexInStep,
+							}),
+						),
 					};
 				}
 
@@ -818,7 +979,10 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 					.filter((result) => result.exitCode !== 0 && result.exitCode !== -1);
 				if (failures.length > 0) {
 					const failureSummary = failures
-						.map((failure) => `- Task ${failure.originalIndex + 1} (${failure.agent}): ${failure.error || "failed"}`)
+						.map(
+							(failure) =>
+								`- Task ${failure.originalIndex + 1} (${failure.agent}): ${failure.error || "failed"}`,
+						)
 						.join("\n");
 					const errorMsg = `Parallel step ${stepIndex + 1} failed:\n${failureSummary}`;
 					const summary = buildChainSummary(chainSteps, results, chainDir, "failed", {
@@ -828,10 +992,12 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 					return {
 						content: [{ type: "text", text: summary }],
 						isError: true,
-						details: buildChainExecutionDetails(makeDetailsInput({
-							currentStepIndex: stepIndex,
-							currentFlatIndex: globalTaskIndex - step.parallel.length + failures[0]!.originalIndex,
-						})),
+						details: buildChainExecutionDetails(
+							makeDetailsInput({
+								currentStepIndex: stepIndex,
+								currentFlatIndex: globalTaskIndex - step.parallel.length + failures[0]!.originalIndex,
+							}),
+						),
 					};
 				}
 
@@ -842,9 +1008,12 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 
 				const taskResults: ParallelTaskResult[] = parallelResults.map((result, i) => {
 					const outputTarget = parallelBehaviors[i]?.output;
-					const outputTargetPath = typeof outputTarget === "string"
-						? (path.isAbsolute(outputTarget) ? outputTarget : path.join(chainDir, outputTarget))
-						: undefined;
+					const outputTargetPath =
+						typeof outputTarget === "string"
+							? path.isAbsolute(outputTarget)
+								? outputTarget
+								: path.join(chainDir, outputTarget)
+							: undefined;
 					return {
 						agent: result.agent,
 						taskIndex: i,
@@ -871,11 +1040,21 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 			const reservedDynamicItems = step.expand.maxItems ?? params.dynamicFanoutMaxItems ?? 0;
 			let materialized: ReturnType<typeof materializeDynamicParallelStep>;
 			try {
-				materialized = materializeDynamicParallelStep(step, outputs, stepIndex, { maxItems: params.dynamicFanoutMaxItems });
+				materialized = materializeDynamicParallelStep(step, outputs, stepIndex, {
+					maxItems: params.dynamicFanoutMaxItems,
+				});
 			} catch (error) {
-				const message = error instanceof DynamicFanoutError ? error.message : error instanceof Error ? error.message : String(error);
+				const message =
+					error instanceof DynamicFanoutError
+						? error.message
+						: error instanceof Error
+							? error.message
+							: String(error);
 				dynamicGroupStatuses[stepIndex] = { status: "failed", error: message };
-				return buildChainExecutionErrorResult(message, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }));
+				return buildChainExecutionErrorResult(
+					message,
+					makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }),
+				);
 			}
 
 			dynamicChildren[stepIndex] = materialized.items.map((item, itemIndex) => ({
@@ -891,9 +1070,17 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				try {
 					validateDynamicCollection(step.collect.outputSchema, collection);
 				} catch (error) {
-					const message = error instanceof DynamicFanoutError ? error.message : error instanceof Error ? error.message : String(error);
+					const message =
+						error instanceof DynamicFanoutError
+							? error.message
+							: error instanceof Error
+								? error.message
+								: String(error);
 					dynamicGroupStatuses[stepIndex] = { status: "failed", error: message };
-					return buildChainExecutionErrorResult(message, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }));
+					return buildChainExecutionErrorResult(
+						message,
+						makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }),
+					);
 				}
 				outputs[step.collect.as] = {
 					text: JSON.stringify(collection),
@@ -923,8 +1110,15 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 					dynamicGroupStatuses[stepIndex].acceptance = groupAcceptance;
 					const groupAcceptanceFailure = acceptanceFailureMessage(groupAcceptance);
 					if (groupAcceptanceFailure) {
-						dynamicGroupStatuses[stepIndex] = { status: "failed", error: groupAcceptanceFailure, acceptance: groupAcceptance };
-						return buildChainExecutionErrorResult(groupAcceptanceFailure, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }));
+						dynamicGroupStatuses[stepIndex] = {
+							status: "failed",
+							error: groupAcceptanceFailure,
+							acceptance: groupAcceptance,
+						};
+						return buildChainExecutionErrorResult(
+							groupAcceptanceFailure,
+							makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }),
+						);
 					}
 				}
 				prev = "Dynamic fanout produced 0 results.";
@@ -932,29 +1126,53 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				continue;
 			}
 
-			const dynamicParallelStep: ParallelStep = {
+			const dynamicParallelStep: MaterializedParallelStep = {
 				parallel: materialized.parallel,
 				concurrency: step.concurrency,
 				failFast: step.failFast,
 			};
 			const parallelTemplates = materialized.parallel.map((task) => task.task ?? "{previous}");
-			const parallelBehaviors = resolveParallelBehaviors(dynamicParallelStep.parallel, stepIndex, chainSkills)
-				.map((behavior, taskIndex) => suppressProgressForReadOnlyTask(behavior, parallelTemplates[taskIndex] ?? dynamicParallelStep.parallel[taskIndex]?.task, originalTask));
+			const parallelBehaviors = resolveParallelBehaviors(dynamicParallelStep.parallel, stepIndex, chainSkills).map(
+				(behavior, taskIndex) =>
+					suppressProgressForReadOnlyTask(
+						behavior,
+						parallelTemplates[taskIndex] ?? dynamicParallelStep.parallel[taskIndex]?.task,
+						originalTask,
+					),
+			);
 
 			for (let taskIndex = 0; taskIndex < dynamicParallelStep.parallel.length; taskIndex++) {
 				const behavior = parallelBehaviors[taskIndex]!;
-				const outputPath = typeof behavior.output === "string"
-					? (path.isAbsolute(behavior.output) ? behavior.output : path.join(chainDir, behavior.output))
-					: undefined;
-				const validationError = validateFileOnlyOutputMode(behavior.outputMode, outputPath, `Dynamic chain step ${stepIndex + 1} item ${taskIndex + 1} (${dynamicParallelStep.parallel[taskIndex]!.agent})`);
+				const outputPath =
+					typeof behavior.output === "string"
+						? path.isAbsolute(behavior.output)
+							? behavior.output
+							: path.join(chainDir, behavior.output)
+						: undefined;
+				const validationError =
+					validateFileOnlyOutputMode(
+						behavior.outputMode,
+						outputPath,
+						`Dynamic chain step ${stepIndex + 1} item ${taskIndex + 1} (${dynamicParallelStep.parallel[taskIndex]!.agent})`,
+					) ??
+					outputTargetError(outputPath, ctx.cwd) ??
+					readOnlyOutputError(outputPath, chainDir, sessionId);
 				if (validationError) {
 					dynamicGroupStatuses[stepIndex] = { status: "failed", error: validationError };
-					return buildChainExecutionErrorResult(validationError, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex + taskIndex }));
+					return buildChainExecutionErrorResult(
+						validationError,
+						makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex + taskIndex }),
+					);
 				}
 			}
 
 			progressCreated = ensureParallelProgressFile(chainDir, progressCreated, parallelBehaviors);
-			createParallelDirs(chainDir, stepIndex, dynamicParallelStep.parallel.length, dynamicParallelStep.parallel.map((task) => task.agent));
+			createParallelDirs(
+				chainDir,
+				stepIndex,
+				dynamicParallelStep.parallel.length,
+				dynamicParallelStep.parallel.map((task) => task.agent),
+			);
 			const parallelResults = await runParallelChainTasks({
 				step: dynamicParallelStep,
 				parallelTemplates,
@@ -1016,22 +1234,36 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 			const interrupted = interruptedIndexInStep >= 0 ? parallelResults[interruptedIndexInStep] : undefined;
 			if (interrupted) {
 				return {
-					content: [{ type: "text", text: `Chain paused after interrupt at step ${stepIndex + 1} (${interrupted.agent}). Waiting for explicit next action.` }],
-					details: buildChainExecutionDetails(makeDetailsInput({
-						currentStepIndex: stepIndex,
-						currentFlatIndex: dynamicStartIndex + interruptedIndexInStep,
-					})),
+					content: [
+						{
+							type: "text",
+							text: `Chain paused after interrupt at step ${stepIndex + 1} (${interrupted.agent}). Waiting for explicit next action.`,
+						},
+					],
+					details: buildChainExecutionDetails(
+						makeDetailsInput({
+							currentStepIndex: stepIndex,
+							currentFlatIndex: dynamicStartIndex + interruptedIndexInStep,
+						}),
+					),
 				};
 			}
 			const detachedIndexInStep = parallelResults.findIndex((result) => result.detached);
 			const detached = detachedIndexInStep >= 0 ? parallelResults[detachedIndexInStep] : undefined;
 			if (detached) {
 				return {
-					content: [{ type: "text", text: `Chain detached for intercom coordination at step ${stepIndex + 1} (${detached.agent}). Reply to the supervisor request first, then wait with subagent_wait({ id: "${runId}" }). Use subagent({ action: "status", id: "${runId}" }) to recover the result; do not resume or launch a replacement while it remains detached.` }],
-					details: buildChainExecutionDetails(makeDetailsInput({
-						currentStepIndex: stepIndex,
-						currentFlatIndex: dynamicStartIndex + detachedIndexInStep,
-					})),
+					content: [
+						{
+							type: "text",
+							text: `Chain detached for intercom coordination at step ${stepIndex + 1} (${detached.agent}). Reply to the supervisor request first, then wait with subagent_wait({ id: "${runId}" }). Use subagent({ action: "status", id: "${runId}" }) to recover the result; do not resume or launch a replacement while it remains detached.`,
+						},
+					],
+					details: buildChainExecutionDetails(
+						makeDetailsInput({
+							currentStepIndex: stepIndex,
+							currentFlatIndex: dynamicStartIndex + detachedIndexInStep,
+						}),
+					),
 				};
 			}
 			const failures = parallelResults
@@ -1039,7 +1271,10 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				.filter((result) => result.exitCode !== 0 && result.exitCode !== -1);
 			if (failures.length > 0) {
 				const failureSummary = failures
-					.map((failure) => `- Item ${failure.originalIndex + 1} (${failure.agent}, key ${materialized.items[failure.originalIndex]?.key ?? failure.originalIndex}): ${failure.error || "failed"}`)
+					.map(
+						(failure) =>
+							`- Item ${failure.originalIndex + 1} (${failure.agent}, key ${materialized.items[failure.originalIndex]?.key ?? failure.originalIndex}): ${failure.error || "failed"}`,
+					)
 					.join("\n");
 				const errorMsg = `Dynamic step ${stepIndex + 1} failed:\n${failureSummary}`;
 				dynamicGroupStatuses[stepIndex] = { status: "failed", error: errorMsg };
@@ -1050,18 +1285,28 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				return {
 					content: [{ type: "text", text: summary }],
 					isError: true,
-					details: buildChainExecutionDetails(makeDetailsInput({
-						currentStepIndex: stepIndex,
-						currentFlatIndex: dynamicStartIndex + failures[0]!.originalIndex,
-					})),
+					details: buildChainExecutionDetails(
+						makeDetailsInput({
+							currentStepIndex: stepIndex,
+							currentFlatIndex: dynamicStartIndex + failures[0]!.originalIndex,
+						}),
+					),
 				};
 			}
 			try {
 				validateDynamicCollection(step.collect.outputSchema, collected);
 			} catch (error) {
-				const message = error instanceof DynamicFanoutError ? error.message : error instanceof Error ? error.message : String(error);
+				const message =
+					error instanceof DynamicFanoutError
+						? error.message
+						: error instanceof Error
+							? error.message
+							: String(error);
 				dynamicGroupStatuses[stepIndex] = { status: "failed", error: message };
-				return buildChainExecutionErrorResult(message, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: dynamicStartIndex }));
+				return buildChainExecutionErrorResult(
+					message,
+					makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: dynamicStartIndex }),
+				);
 			}
 			outputs[step.collect.as] = {
 				text: JSON.stringify(collected),
@@ -1090,10 +1335,22 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				cwd: cwd ?? ctx.cwd,
 			});
 			dynamicGroupStatuses[stepIndex].acceptance = groupAcceptance;
-			const groupAcceptanceFailure = effectiveGroupAcceptance.explicit ? acceptanceFailureMessage(groupAcceptance) : undefined;
+			const groupAcceptanceFailure = effectiveGroupAcceptance.explicit
+				? acceptanceFailureMessage(groupAcceptance)
+				: undefined;
 			if (groupAcceptanceFailure) {
-				dynamicGroupStatuses[stepIndex] = { status: "failed", error: groupAcceptanceFailure, acceptance: groupAcceptance };
-				return buildChainExecutionErrorResult(groupAcceptanceFailure, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex - dynamicParallelStep.parallel.length }));
+				dynamicGroupStatuses[stepIndex] = {
+					status: "failed",
+					error: groupAcceptanceFailure,
+					acceptance: groupAcceptance,
+				};
+				return buildChainExecutionErrorResult(
+					groupAcceptanceFailure,
+					makeDetailsInput({
+						currentStepIndex: stepIndex,
+						currentFlatIndex: globalTaskIndex - dynamicParallelStep.parallel.length,
+					}),
+				);
 			}
 			const taskResults: ParallelTaskResult[] = parallelResults.map((result, i) => ({
 				agent: result.agent,
@@ -1103,9 +1360,12 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				error: result.error,
 				timedOut: result.timedOut,
 			}));
-			prev = aggregateParallelOutputs(taskResults, (i, agent) => `=== Dynamic Item ${i + 1} (${agent}, key ${materialized.items[i]?.key ?? i}) ===`);
+			prev = aggregateParallelOutputs(
+				taskResults,
+				(i, agent) => `=== Dynamic Item ${i + 1} (${agent}, key ${materialized.items[i]?.key ?? i}) ===`,
+			);
 		} else {
-			const seqStep = step as SequentialStep;
+			const seqStep = step as MaterializedSequentialStep;
 			const stepTemplate = stepTemplates as string;
 
 			const agentConfig = agents.find((a) => a.name === seqStep.agent);
@@ -1114,7 +1374,9 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				return {
 					content: [{ type: "text", text: `Unknown agent: ${seqStep.agent}` }],
 					isError: true,
-					details: buildChainExecutionDetails(makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex })),
+					details: buildChainExecutionDetails(
+						makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }),
+					),
 				};
 			}
 
@@ -1124,12 +1386,13 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				outputMode: seqStep.outputMode,
 				reads: tuiOverride?.reads !== undefined ? tuiOverride.reads : seqStep.reads,
 				progress: tuiOverride?.progress !== undefined ? tuiOverride.progress : seqStep.progress,
-				skills:
-					tuiOverride?.skills !== undefined
-						? tuiOverride.skills
-						: normalizeSkillInput(seqStep.skill),
+				skills: tuiOverride?.skills !== undefined ? tuiOverride.skills : normalizeSkillInput(seqStep.skill),
 			};
-			const behavior = suppressProgressForReadOnlyTask(resolveStepBehavior(stepOverride, chainSkills), stepTemplate, originalTask);
+			const behavior = suppressProgressForReadOnlyTask(
+				resolveStepBehavior(stepOverride, chainSkills),
+				stepTemplate,
+				originalTask,
+			);
 
 			const isFirstProgress = behavior.progress && !progressCreated;
 			if (isFirstProgress) {
@@ -1159,13 +1422,29 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				preferredProvider: ctx.model?.provider,
 			});
 
-			const outputPath = typeof behavior.output === "string"
-				? (path.isAbsolute(behavior.output) ? behavior.output : path.join(chainDir, behavior.output))
-				: undefined;
-			stepTask = withChainHandoff(injectSingleOutputInstruction(stepTask, outputPath, agentConfig), stepIndex < totalSteps - 1);
-			const validationError = validateFileOnlyOutputMode(behavior.outputMode, outputPath, `Chain step ${stepIndex + 1} (${seqStep.agent})`);
+			const outputPath =
+				typeof behavior.output === "string"
+					? path.isAbsolute(behavior.output)
+						? behavior.output
+						: path.join(chainDir, behavior.output)
+					: undefined;
+			stepTask = withChainHandoff(
+				injectSingleOutputInstruction(stepTask, outputPath, agentConfig),
+				stepIndex < totalSteps - 1,
+			);
+			const validationError =
+				validateFileOnlyOutputMode(
+					behavior.outputMode,
+					outputPath,
+					`Chain step ${stepIndex + 1} (${seqStep.agent})`,
+				) ??
+				outputTargetError(outputPath, ctx.cwd) ??
+				readOnlyOutputError(outputPath, chainDir, sessionId);
 			if (validationError) {
-				return buildChainExecutionErrorResult(validationError, makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }));
+				return buildChainExecutionErrorResult(
+					validationError,
+					makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: globalTaskIndex }),
+				);
 			}
 			const maxSubagentDepth = resolveChildMaxSubagentDepth(params.maxSubagentDepth, agentConfig.maxSubagentDepth);
 			const childIndex = globalTaskIndex;
@@ -1188,121 +1467,136 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 			const structuredRuntime = seqStep.outputSchema
 				? createStructuredOutputRuntime(seqStep.outputSchema, path.join(chainDir, "structured-output"))
 				: undefined;
-			const toolBudget = resolveChainToolBudget({ stepBudget: seqStep.toolBudget, runBudget: params.toolBudget, agentBudget: agentConfig?.toolBudget, configBudget: params.configToolBudget });
-			if (toolBudget.error) return buildChainExecutionErrorResult(toolBudget.error, {
-				results,
-				includeProgress,
-				allProgress,
-				allArtifactPaths,
-				artifactsDir: params.artifactsDir,
-				chainAgents,
-				chainSteps,
-				totalSteps,
-				currentStepIndex: stepIndex,
-				runId: params.runId,
-				outputs,
-				currentFlatIndex: globalTaskIndex,
-				dynamicChildren,
-				dynamicGroupStatuses,
+			const toolBudget = resolveChainToolBudget({
+				stepBudget: seqStep.toolBudget,
+				runBudget: params.toolBudget,
+				agentBudget: agentConfig?.toolBudget,
+				configBudget: params.configToolBudget,
 			});
-			const r = await runSync(ctx.cwd, normalizeChildSpec({
-				task: stepTask,
-				description: seqStep.description,
-				permissions: seqStep.permissions,
-				model: seqStep.model,
-				tier: seqStep.tier,
-				thinking: seqStep.thinking,
-				modelSelection: captureModelSelection({ model: seqStep.model, tier: seqStep.tier }),
-				skill: seqStep.skill,
-				cwd: seqStep.cwd,
-				output: seqStep.output,
-				outputMode: seqStep.outputMode,
-				acceptance: seqStep.acceptance,
-				toolBudget: seqStep.toolBudget,
-			}, { parentMode: snapshotParentPermissionMode(ctx.sessionManager.getSessionId() ?? undefined), runId, index: childIndex }), {
-				parentSessionId: ctx.sessionManager.getSessionId() ?? undefined,
-				cwd: resolveChildCwd(cwd ?? ctx.cwd, seqStep.cwd),
-				signal,
-				interruptSignal: interruptController.signal,
-				allowIntercomDetach: agentConfig.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
-				intercomEvents,
-				runId,
-				index: childIndex,
-				sessionDir: sessionDirForIndex(childIndex),
-				sessionFile: sessionFileForTask?.(seqStep.agent, childIndex, effectiveModel)
-					?? sessionFileForIndex?.(childIndex),
-				thinkingOverride: thinkingOverrideForTask?.(seqStep.agent, childIndex, effectiveModel),
-				artifactsDir: artifactConfig.enabled ? artifactsDir : undefined,
-				artifactConfig,
-				outputPath,
-				outputMode: behavior.outputMode,
-				maxSubagentDepth,
-				controlConfig,
-				onControlEvent,
-				intercomSessionName: childIntercomTarget?.(seqStep.agent, childIndex),
-				orchestratorIntercomTarget,
-				communicationEnabled,
-				nestedRoute: params.nestedRoute,
-				modelOverride: effectiveModel,
-				availableModels,
-				preferredModelProvider: ctx.model?.provider,
-				modelScope,
-				skills: behavior.skills === false ? [] : behavior.skills,
-				structuredOutput: structuredRuntime,
-				acceptance: seqStep.acceptance,
-				acceptanceContext: { mode: "chain" },
-				timeoutMs: params.timeoutMs,
-				deadlineAt,
-				turnBudget: params.turnBudget,
-				onDetachedExit: onDetachedExit
-					? (result) => onDetachedExit(childIndex, result)
-					: undefined,
-				toolBudget: toolBudget.toolBudget,
-				onUpdate: onUpdate
-					? (p) => {
-						const stepResults = p.details?.results || [];
-						const stepProgress = p.details?.progress || [];
-						if (foregroundControl && stepProgress.length > 0) {
-							const current = stepProgress[0];
-							foregroundControl.currentAgent = seqStep.description || seqStep.agent;
-							foregroundControl.currentChildId = seqStep.agent;
-							foregroundControl.currentIndex = childIndex;
-							foregroundControl.currentActivityState = current?.activityState;
-							foregroundControl.lastActivityAt = current?.lastActivityAt;
-							foregroundControl.currentTool = current?.currentTool;
-							foregroundControl.currentToolStartedAt = current?.currentToolStartedAt;
-							foregroundControl.currentPath = current?.currentPath;
-							foregroundControl.turnCount = current?.turnCount;
-							foregroundControl.tokens = current?.tokens;
-							foregroundControl.toolCount = current?.toolCount;
-							foregroundControl.updatedAt = Date.now();
-						}
-						onUpdate({
-							...p,
-							details: {
-								mode: "chain",
-								results: results.concat(stepResults),
-								progress: allProgress.concat(stepProgress),
-								controlEvents: p.details?.controlEvents,
-								chainAgents,
-								totalSteps,
-								currentStepIndex: stepIndex,
-								outputs,
-								workflowGraph: buildWorkflowGraphSnapshot({
-									runId,
-									mode: "chain",
-									steps: chainSteps,
-									results: results.concat(stepResults),
-									currentStepIndex: stepIndex,
-									currentFlatIndex: childIndex,
-									dynamicChildren,
-									dynamicGroupStatuses,
-								}),
-							},
-						});
-					}
-					: undefined,
-			});
+			if (toolBudget.error)
+				return buildChainExecutionErrorResult(toolBudget.error, {
+					results,
+					includeProgress,
+					allProgress,
+					allArtifactPaths,
+					artifactsDir: params.artifactsDir,
+					chainAgents,
+					chainSteps,
+					totalSteps,
+					currentStepIndex: stepIndex,
+					runId: params.runId,
+					outputs,
+					currentFlatIndex: globalTaskIndex,
+					dynamicChildren,
+					dynamicGroupStatuses,
+				});
+			const r = await runSync(
+				ctx.cwd,
+				normalizeChildSpec(
+					{
+						task: stepTask,
+						description: seqStep.description,
+						permissions: seqStep.permissions,
+						model: seqStep.model,
+						tier: seqStep.tier,
+						thinking: seqStep.thinking,
+						modelSelection: captureModelSelection({ model: seqStep.model, tier: seqStep.tier }),
+						skill: seqStep.skill,
+						cwd: seqStep.cwd,
+						output: seqStep.output,
+						outputMode: seqStep.outputMode,
+						acceptance: seqStep.acceptance,
+						toolBudget: seqStep.toolBudget,
+					},
+					{
+						parentMode: snapshotParentPermissionMode(ctx.sessionManager.getSessionId() ?? undefined),
+						runId,
+						index: childIndex,
+					},
+				),
+				{
+					parentSessionId: ctx.sessionManager.getSessionId() ?? undefined,
+					cwd: resolveChildCwd(cwd ?? ctx.cwd, seqStep.cwd),
+					signal,
+					interruptSignal: interruptController.signal,
+					allowIntercomDetach: agentConfig.systemPrompt?.includes(INTERCOM_BRIDGE_MARKER) === true,
+					intercomEvents,
+					runId,
+					index: childIndex,
+					sessionDir: sessionDirForIndex(childIndex),
+					sessionFile:
+						sessionFileForTask?.(seqStep.agent, childIndex, effectiveModel) ?? sessionFileForIndex?.(childIndex),
+					thinkingOverride: thinkingOverrideForTask?.(seqStep.agent, childIndex, effectiveModel),
+					artifactsDir: artifactConfig.enabled ? artifactsDir : undefined,
+					artifactConfig,
+					outputPath,
+					outputMode: behavior.outputMode,
+					maxSubagentDepth,
+					controlConfig,
+					onControlEvent,
+					intercomSessionName: childIntercomTarget?.(seqStep.agent, childIndex),
+					orchestratorIntercomTarget,
+					communicationEnabled,
+					nestedRoute: params.nestedRoute,
+					modelOverride: effectiveModel,
+					availableModels,
+					preferredModelProvider: ctx.model?.provider,
+					modelScope,
+					skills: behavior.skills === false ? [] : behavior.skills,
+					structuredOutput: structuredRuntime,
+					acceptance: seqStep.acceptance,
+					acceptanceContext: { mode: "chain" },
+					timeoutMs: params.timeoutMs,
+					deadlineAt,
+					turnBudget: params.turnBudget,
+					onDetachedExit: onDetachedExit ? (result) => onDetachedExit(childIndex, result) : undefined,
+					toolBudget: toolBudget.toolBudget,
+					onUpdate: onUpdate
+						? (p) => {
+								const stepResults = p.details?.results || [];
+								const stepProgress = p.details?.progress || [];
+								if (foregroundControl && stepProgress.length > 0) {
+									const current = stepProgress[0];
+									foregroundControl.currentAgent = seqStep.description || seqStep.agent;
+									foregroundControl.currentChildId = seqStep.agent;
+									foregroundControl.currentIndex = childIndex;
+									foregroundControl.currentActivityState = current?.activityState;
+									foregroundControl.lastActivityAt = current?.lastActivityAt;
+									foregroundControl.currentTool = current?.currentTool;
+									foregroundControl.currentToolStartedAt = current?.currentToolStartedAt;
+									foregroundControl.currentPath = current?.currentPath;
+									foregroundControl.turnCount = current?.turnCount;
+									foregroundControl.tokens = current?.tokens;
+									foregroundControl.toolCount = current?.toolCount;
+									foregroundControl.updatedAt = Date.now();
+								}
+								onUpdate({
+									...p,
+									details: {
+										mode: "chain",
+										results: results.concat(stepResults),
+										progress: allProgress.concat(stepProgress),
+										controlEvents: p.details?.controlEvents,
+										chainAgents,
+										totalSteps,
+										currentStepIndex: stepIndex,
+										outputs,
+										workflowGraph: buildWorkflowGraphSnapshot({
+											runId,
+											mode: "chain",
+											steps: chainSteps,
+											results: results.concat(stepResults),
+											currentStepIndex: stepIndex,
+											currentFlatIndex: childIndex,
+											dynamicChildren,
+											dynamicGroupStatuses,
+										}),
+									},
+								});
+							}
+						: undefined,
+				},
+			);
 			if (foregroundControl?.currentIndex === childIndex) {
 				foregroundControl.interrupt = undefined;
 				foregroundControl.updatedAt = Date.now();
@@ -1316,14 +1610,28 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 
 			if (r.interrupted) {
 				return {
-					content: [{ type: "text", text: `Chain paused after interrupt at step ${stepIndex + 1} (${r.agent}). Waiting for explicit next action.` }],
-					details: buildChainExecutionDetails(makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: childIndex })),
+					content: [
+						{
+							type: "text",
+							text: `Chain paused after interrupt at step ${stepIndex + 1} (${r.agent}). Waiting for explicit next action.`,
+						},
+					],
+					details: buildChainExecutionDetails(
+						makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: childIndex }),
+					),
 				};
 			}
 			if (r.detached) {
 				return {
-					content: [{ type: "text", text: `Chain detached for intercom coordination at step ${stepIndex + 1} (${r.agent}). Reply to the supervisor request first, then wait with subagent_wait({ id: "${runId}" }). Use subagent({ action: "status", id: "${runId}" }) to recover the result; do not resume or launch a replacement while it remains detached.` }],
-					details: buildChainExecutionDetails(makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: childIndex })),
+					content: [
+						{
+							type: "text",
+							text: `Chain detached for intercom coordination at step ${stepIndex + 1} (${r.agent}). Reply to the supervisor request first, then wait with subagent_wait({ id: "${runId}" }). Use subagent({ action: "status", id: "${runId}" }) to recover the result; do not resume or launch a replacement while it remains detached.`,
+						},
+					],
+					details: buildChainExecutionDetails(
+						makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: childIndex }),
+					),
 				};
 			}
 
@@ -1334,7 +1642,9 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 				});
 				return {
 					content: [{ type: "text", text: summary }],
-					details: buildChainExecutionDetails(makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: childIndex })),
+					details: buildChainExecutionDetails(
+						makeDetailsInput({ currentStepIndex: stepIndex, currentFlatIndex: childIndex }),
+					),
 					isError: true,
 				};
 			}
@@ -1347,9 +1657,10 @@ export async function executeChain(params: ChainExecutionParams): Promise<ChainE
 					if (!fs.existsSync(expectedPath)) {
 						const dirFiles = fs.readdirSync(chainDir);
 						const mdFiles = dirFiles.filter((file) => file.endsWith(".md") && file !== "progress.md");
-						const warning = mdFiles.length > 0
-							? `Agent wrote to different file(s): ${mdFiles.join(", ")} instead of ${behavior.output}`
-							: `Agent did not create expected output file: ${behavior.output}`;
+						const warning =
+							mdFiles.length > 0
+								? `Agent wrote to different file(s): ${mdFiles.join(", ")} instead of ${behavior.output}`
+								: `Agent did not create expected output file: ${behavior.output}`;
 						r.error = r.error ? `${r.error}\n${warning}` : warning;
 					}
 				} catch {

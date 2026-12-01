@@ -1,8 +1,8 @@
 import type { TUI } from "@earendil-works/pi-tui";
 import { beforeAll, describe, expect, it } from "vitest";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { BashExecutionComponent } from "../src/modes/interactive/components/bash-execution.ts";
 import { CompactionSummaryMessageComponent } from "../src/modes/interactive/components/compaction-summary-message.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 
 // app.tools.expand has no default key, so collapsed cards say "click" and expand on a click.

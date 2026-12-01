@@ -36,9 +36,7 @@ export class ActivityMonitor {
 	};
 	private nextId = 1;
 
-	logStart(
-		partial: Omit<ActivityEntry, "id" | "startTime" | "status">,
-	): string {
+	logStart(partial: Omit<ActivityEntry, "id" | "startTime" | "status">): string {
 		const id = `act-${this.nextId++}`;
 		const entry: ActivityEntry = {
 			...partial,
@@ -105,7 +103,9 @@ export class ActivityMonitor {
 		for (const cb of this.listeners) {
 			try {
 				cb();
-			} catch {}
+			} catch {
+				// One failing listener must not stop the others.
+			}
 		}
 	}
 }

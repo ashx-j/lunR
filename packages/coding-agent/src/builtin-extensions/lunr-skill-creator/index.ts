@@ -17,5 +17,5 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 const SKILLS_DIR = join(dirname(fileURLToPath(import.meta.url)), "skills");
 
 export default function (pi: ExtensionAPI) {
-  pi.on("resources_discover", async () => ({ skillPaths: [SKILLS_DIR] }));
+	pi.on("resources_discover", async () => ({ skillPaths: [SKILLS_DIR] }));
 }

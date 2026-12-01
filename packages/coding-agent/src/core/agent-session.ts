@@ -21,7 +21,7 @@ import {
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname } from "node:path";
 import type {
 	Agent,
 	AgentEvent,
@@ -38,50 +38,33 @@ import type {
 	ImageContent,
 	Message,
 	Model,
-	ProviderHeaders,
 	TextContent,
 } from "@earendil-works/pi-ai/compat";
 import {
-	clampThinkingLevel,
+	cleanupConversationResources,
 	cleanupSessionResources,
 	estimateContextTokens as estimateRequestContextTokens,
-	getSupportedThinkingLevels,
-	isContextOverflow,
-	isRetryableAssistantError,
 	modelsAreEqual,
 	resetApiProviders,
 	streamSimple,
 } from "@earendil-works/pi-ai/compat";
 import { getAgentDir } from "../config.ts";
-import { getThemeByName, theme } from "../modes/interactive/theme/theme.ts";
 import { stripFrontmatter } from "../utils/frontmatter.ts";
 import { resolvePath } from "../utils/paths.ts";
-import { sleep } from "../utils/sleep.ts";
 import { formatNoApiKeyFoundMessage, formatNoModelSelectedMessage } from "./auth-guidance.ts";
 import {
 	type AutoReviewer,
 	AutoReviewTracker,
 	buildAutoReviewContext,
 	missingReviewerReason,
-	needsAutoReview,
 	parseAutoReviewVerdict,
 	registerAutoReviewSnapshot,
 	resolveAutoReviewer,
+	reviewerFailed,
 	SUBAGENT_CHILD_AUTO_REVIEW_ENV,
 } from "./auto-review.ts";
 import { type BashResult, executeBashWithOperations } from "./bash-executor.ts";
-import {
-	type CompactionResult,
-	calculateContextTokens,
-	collectEntriesForBranchSummary,
-	compact,
-	estimateContextTokens,
-	estimateTokens,
-	generateBranchSummary,
-	prepareCompaction,
-	shouldCompact,
-} from "./compaction/index.ts";
-import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";
+import { type CompactionResult, shouldCompact } from "./compaction/index.ts";
 import type { ToolHtmlRenderer } from "./export-html/index.ts";
 import {
 	type ContextUsage,
@@ -95,8 +78,6 @@ import {
 	type MessageStartEvent,
 	type MessageUpdateEvent,
 	type ReplacedSessionContext,
-	type SessionBeforeCompactResult,
-	type SessionBeforeTreeResult,
 	type SessionStartEvent,
 	type ShutdownHandler,
 	type ToolDefinition,
@@ -104,23 +85,30 @@ import {
 	type ToolExecutionStartEvent,
 	type ToolExecutionUpdateEvent,
 	type ToolInfo,
-	type TreePreparation,
 	type TurnEndEvent,
 	type TurnStartEvent,
-	wrapRegisteredTools,
 } from "./extensions/index.ts";
 import { emitSessionShutdownEvent } from "./extensions/runner.ts";
 import type { Extension, InlineExtension } from "./extensions/types.ts";
-import { MEMORY_TOOL_NAMES } from "./memory-cap.ts";
 import type { BashExecutionMessage, CustomMessage } from "./messages.ts";
 import { convertToLlm } from "./messages.ts";
 import { isUserInstructionsPath, loadSelectedUserInstructions } from "./model-instructions.ts";
 import { ModelRegistry } from "./model-registry.ts";
 import type { ModelRuntime } from "./model-runtime.ts";
 import {
+	cycleModel,
+	cycleThinkingLevel,
+	getAvailableThinkingLevels,
+	type ModelSelectionHost,
+	resolvedCatalogModel,
+	setModel,
+	setThinkingLevel,
+	supportsThinking,
+} from "./model-selection.ts";
+import { type CompiledPermissionRules, compilePermissionRules } from "./permission-rules.ts";
+import {
 	AUTONOMOUS_ADDENDUM,
 	deletePermissionContext,
-	gateToolCall,
 	getPermissionMode,
 	initializePermissionContext,
 	type PermissionMode,
@@ -130,13 +118,21 @@ import {
 } from "./permissions.ts";
 import { READ_ONLY_MODE_ADDENDUM } from "./plan-mode.ts";
 import { expandPromptTemplate, type PromptTemplate } from "./prompt-templates.ts";
+import { withoutDeletedHeaders } from "./provider-headers.ts";
 import type { ResourceExtensionPaths, ResourceLoader } from "./resource-loader.ts";
-import { rollbackSnapshotBeforeWrite } from "./rollback.ts";
-import type { BranchSummaryEntry, CompactionEntry, SessionEntry, SessionManager } from "./session-manager.ts";
+import { SAVED_LOGIN_WITHHELD } from "./saved-login-redaction.ts";
+import { SessionCompaction, type SessionCompactionHost } from "./session-compaction.ts";
+import type { SessionEntry, SessionManager } from "./session-manager.ts";
 import { CURRENT_SESSION_VERSION, getLatestCompactionEntry, type SessionHeader } from "./session-manager.ts";
+import {
+	isRetryableError,
+	isRotationError,
+	prepareRetry,
+	type SessionRetryHost,
+	tryRotateSubscriptionKey,
+} from "./session-retry.ts";
 import type { SettingsManager } from "./settings-manager.ts";
 import type { SlashCommandInfo } from "./slash-commands.ts";
-import { createSyntheticSourceInfo, type SourceInfo } from "./source-info.ts";
 import {
 	isSubagentChildProcess,
 	resolveChildRuntimePermissionMode,
@@ -147,13 +143,20 @@ import {
 	type SubagentWaitInterruptionRegistration,
 } from "./subagent-wait-interruption.ts";
 import { type BuildSystemPromptOptions, buildSystemPrompt } from "./system-prompt.ts";
+import { getThemeByName, theme } from "./theme/theme.ts";
 import { measureStartup } from "./timings.ts";
-import { TODO_TOOL_NAMES } from "./todo-settings.ts";
+import { installToolCallHooks, type ToolCallGate, type ToolCallHooksHost } from "./tool-call-hooks.ts";
+import { rebuildToolRegistry, type ToolDefinitionEntry, type ToolRegistryHost } from "./tool-registry.ts";
 import { type BashOperations, createLocalBashOperations } from "./tools/bash.ts";
+import { BashJobs } from "./tools/bash-jobs.ts";
 import { createAllToolDefinitions } from "./tools/index.ts";
-import { resolveToCwd } from "./tools/path-utils.ts";
 import { createToolDefinitionFromAgentTool } from "./tools/tool-definition-wrapper.ts";
-import { isAuthInvalidError, isUsageLimitError } from "./usage-limit.ts";
+import { getUserMessagesForForking, runTreeNavigation, type TreeNavigationHost } from "./tree-navigation.ts";
+
+export { NothingToCompactError } from "./session-compaction.ts";
+// NothingToCompactError moved with compaction, and the tool-call gate types with the hooks;
+// callers still import them from here.
+export type { ToolCallGate, ToolCallGateResult } from "./tool-call-hooks.ts";
 
 // ============================================================================
 // Skill Block Parsing
@@ -219,12 +222,6 @@ export type AgentSessionEventListener = (event: AgentSessionEvent) => void;
 // ============================================================================
 // Types
 // ============================================================================
-
-function withoutDeletedHeaders(headers: ProviderHeaders | undefined): Record<string, string> | undefined {
-	return headers
-		? Object.fromEntries(Object.entries(headers).filter((entry): entry is [string, string] => entry[1] !== null))
-		: undefined;
-}
 
 export interface AgentSessionConfig {
 	/** Explicit permission override; otherwise child inheritance, checkpoint, then settings. */
@@ -363,46 +360,6 @@ export interface SessionStats {
 	combinedUsage?: UsageTotals;
 }
 
-interface ToolDefinitionEntry {
-	definition: ToolDefinition;
-	sourceInfo: SourceInfo;
-}
-
-// lunr: core-owned tool-call gate. return { block: true, reason } to prevent
-// execution; the agent loop turns it into an error tool result shown to the model.
-export interface ToolCallGateResult {
-	block: boolean;
-	reason?: string;
-}
-export type ToolCallGate = (
-	toolName: string,
-	input: Record<string, unknown>,
-	toolCallId: string,
-) => ToolCallGateResult | undefined | Promise<ToolCallGateResult | undefined>;
-
-function estimateMessagesTokens(messages: AgentMessage[]): number {
-	let tokens = 0;
-	for (const message of messages) {
-		tokens += estimateTokens(message);
-	}
-	return tokens;
-}
-
-// ============================================================================
-// Constants
-// ============================================================================
-
-/** Standard thinking levels (no-model fallback). Live models use getSupportedThinkingLevels. */
-const THINKING_LEVELS: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-
-/** Thrown by `compact()` before any compaction event when the branch has nothing old enough to summarize. */
-export class NothingToCompactError extends Error {
-	constructor() {
-		super("Nothing to compact (session too small)");
-		this.name = "NothingToCompactError";
-	}
-}
-
 // ============================================================================
 // AgentSession Class
 // ============================================================================
@@ -432,19 +389,27 @@ export class AgentSession {
 	private _followUpMessages: string[] = [];
 	/** Messages queued to be included with the next user prompt as context ("asides"). */
 	private _pendingNextTurnMessages: CustomMessage[] = [];
+	/** `run_in_background` jobs. They survive tool rebuilds and stop when the session is disposed. */
+	readonly bashJobs = new BashJobs();
 
-	// Compaction state
-	private _compactionAbortController: AbortController | undefined = undefined;
-	private _manualCompactionPromise: Promise<CompactionResult> | undefined = undefined;
-	private _autoCompactionAbortController: AbortController | undefined = undefined;
-	private _overflowRecoveryAttempted = false;
+	// The hosts below are built in field initializers, before the constructor assigns `agent`,
+	// `sessionManager` and the model runtime, so every member that reads a field must be a getter.
+	// Compaction state and runs; see session-compaction.ts.
+	private readonly _compaction = new SessionCompaction(this.createCompactionHost());
+
+	// Passed to the model-selection.ts functions behind setModel, cycleModel and the thinking level methods.
+	private readonly _modelSelectionHost: ModelSelectionHost = this.createModelSelectionHost();
 
 	// Branch summarization state
 	private _branchSummaryAbortController: AbortController | undefined = undefined;
+	// Passed to the tree-navigation.ts functions.
+	private readonly _treeNavigationHost: TreeNavigationHost = this.createTreeNavigationHost();
 
 	// Retry state
 	private _retryAbortController: AbortController | undefined = undefined;
 	private _retryAttempt = 0;
+	// Passed to the session-retry.ts functions after a failed run.
+	private readonly _retryHost: SessionRetryHost = this.createRetryHost();
 
 	// Bash execution state
 	private _bashOperations = new Map<AbortController, Promise<void>>();
@@ -482,9 +447,13 @@ export class AgentSession {
 
 	// Tool registry for extension getTools/setTools
 	private _toolRegistry: Map<string, AgentTool> = new Map();
+	// lunr: tools this session started unloaded, in declared order (see setDeferredToolsByName).
+	private _deferredToolNames: string[] = [];
 	private _toolDefinitions: Map<string, ToolDefinitionEntry> = new Map();
 	private _toolPromptSnippets: Map<string, string> = new Map();
 	private _toolPromptGuidelines: Map<string, string[]> = new Map();
+	// Passed to tool-registry.ts, which rebuilds the four maps above.
+	private readonly _toolRegistryHost: ToolRegistryHost = this.createToolRegistryHost();
 
 	// Base system prompt (without extension appends) - used to apply fresh appends each turn
 	private _baseSystemPrompt = "";
@@ -508,6 +477,7 @@ export class AgentSession {
 	constructor(config: AgentSessionConfig) {
 		this.agent = config.agent;
 		this.sessionManager = config.sessionManager;
+		this.sessionManager.setSavedLoginFilter(config.modelRuntime.savedLogins);
 		this.settingsManager = config.settingsManager;
 		const childProcess = isSubagentChildProcess();
 		const parentAutoReview = childProcess ? process.env[SUBAGENT_CHILD_AUTO_REVIEW_ENV] : undefined;
@@ -552,7 +522,7 @@ export class AgentSession {
 		// Always subscribe to agent events for internal handling
 		// (session persistence, extensions, auto-compaction, retry logic)
 		this._unsubscribeAgent = this.agent.subscribe(this._handleAgentEvent);
-		this._installAgentToolHooks();
+		installToolCallHooks(this.agent, this.createToolCallHooksHost());
 		this._installAgentNextTurnRefresh();
 
 		this._buildRuntime({
@@ -615,6 +585,208 @@ export class AgentSession {
 		throw new Error(formatNoApiKeyFoundMessage(model.provider));
 	}
 
+	// Builds the SessionCompactionHost. Members stay getters because the model, the extension
+	// runner and the active prompt change over the session's life.
+	private createCompactionHost(): SessionCompactionHost {
+		const session = this;
+		return {
+			get agent() {
+				return session.agent;
+			},
+			get sessionManager() {
+				return session.sessionManager;
+			},
+			get settingsManager() {
+				return session.settingsManager;
+			},
+			get extensionRunner() {
+				return session._extensionRunner;
+			},
+			get modelRuntime() {
+				return session._modelRuntime;
+			},
+			get model() {
+				return session.model;
+			},
+			get thinkingLevel() {
+				return session.thinkingLevel;
+			},
+			get systemPrompt() {
+				return session.systemPrompt;
+			},
+			get activePromptRun() {
+				return session._activePromptRun;
+			},
+			emit: (event) => this._emit(event),
+			getSummarizationRequestAuth: (model) => this._getSummarizationRequestAuth(model),
+			disconnectFromAgent: () => this._disconnectFromAgent(),
+			reconnectToAgent: () => this._reconnectToAgent(),
+			trackOperation: (operation) => this._trackOperation(operation),
+			abort: () => this.abort(),
+			assertCanStartWork: () => this.assertCanStartWork(),
+		};
+	}
+
+	// Builds the ModelSelectionHost. Members stay getters because the model, the thinking level
+	// and the extension runner change over the session's life.
+	private createModelSelectionHost(): ModelSelectionHost {
+		const session = this;
+		return {
+			get agent() {
+				return session.agent;
+			},
+			get sessionManager() {
+				return session.sessionManager;
+			},
+			get settingsManager() {
+				return session.settingsManager;
+			},
+			get extensionRunner() {
+				return session._extensionRunner;
+			},
+			get modelRuntime() {
+				return session._modelRuntime;
+			},
+			get model() {
+				return session.model;
+			},
+			get thinkingLevel() {
+				return session.thinkingLevel;
+			},
+			get scopedModels() {
+				return session._scopedModels;
+			},
+			emit: (event) => this._emit(event),
+			syncOpenAIServiceTier: () => this._syncOpenAIServiceTier(),
+			dropModelResources: (previous) => this._dropModelResources(previous),
+			refreshSystemPromptForCurrentModel: () => this._refreshSystemPromptForCurrentModel(),
+			setThinkingLevel: (level) => this.setThinkingLevel(level),
+			getAvailableThinkingLevels: () => this.getAvailableThinkingLevels(),
+			supportsThinking: () => this.supportsThinking(),
+		};
+	}
+
+	// Builds the SessionRetryHost. The retry count and abort controller stay AgentSession fields,
+	// which the host reads and sets; the model changes over the session's life.
+	private createRetryHost(): SessionRetryHost {
+		const session = this;
+		return {
+			get agent() {
+				return session.agent;
+			},
+			get settingsManager() {
+				return session.settingsManager;
+			},
+			get modelRuntime() {
+				return session._modelRuntime;
+			},
+			get model() {
+				return session.model;
+			},
+			get retryAttempt() {
+				return session._retryAttempt;
+			},
+			set retryAttempt(attempt) {
+				session._retryAttempt = attempt;
+			},
+			get retryAbortController() {
+				return session._retryAbortController;
+			},
+			set retryAbortController(controller) {
+				session._retryAbortController = controller;
+			},
+			emit: (event) => this._emit(event),
+		};
+	}
+
+	// Builds the ToolCallHooksHost. Every member is a getter or an arrow, so the hooks read the
+	// session's state, including the current extension runner, at each tool call.
+	private createToolCallHooksHost(): ToolCallHooksHost {
+		const session = this;
+		return {
+			get settingsManager() {
+				return session.settingsManager;
+			},
+			get cwd() {
+				return session._cwd;
+			},
+			get sessionId() {
+				return session.sessionId;
+			},
+			get permissionMode() {
+				return session.permissionMode;
+			},
+			get autoReviewEnabled() {
+				return session._autoReviewEnabled;
+			},
+			get toolCallGates() {
+				return session._toolCallGates;
+			},
+			get extensionRunner() {
+				return session._extensionRunner;
+			},
+			get bashJobs() {
+				return session.bashJobs;
+			},
+			permissionRules: () => this._permissionRules(),
+			reviewAutoAction: (toolName, args, toolCallId) => this._reviewAutoAction(toolName, args, toolCallId),
+		};
+	}
+
+	// Builds the ToolRegistryHost. The 4 maps are getter/setter pairs because the rebuild replaces them.
+	private createToolRegistryHost(): ToolRegistryHost {
+		const session = this;
+		return {
+			get settingsManager() {
+				return session.settingsManager;
+			},
+			get extensionRunner() {
+				return session._extensionRunner;
+			},
+			get baseToolDefinitions() {
+				return session._baseToolDefinitions;
+			},
+			get customTools() {
+				return session._customTools;
+			},
+			get allowedToolNames() {
+				return session._allowedToolNames;
+			},
+			get excludedToolNames() {
+				return session._excludedToolNames;
+			},
+			get deferredToolNames() {
+				return session._deferredToolNames;
+			},
+			get toolRegistry() {
+				return session._toolRegistry;
+			},
+			set toolRegistry(registry) {
+				session._toolRegistry = registry;
+			},
+			get toolDefinitions() {
+				return session._toolDefinitions;
+			},
+			set toolDefinitions(definitions) {
+				session._toolDefinitions = definitions;
+			},
+			get toolPromptSnippets() {
+				return session._toolPromptSnippets;
+			},
+			set toolPromptSnippets(snippets) {
+				session._toolPromptSnippets = snippets;
+			},
+			get toolPromptGuidelines() {
+				return session._toolPromptGuidelines;
+			},
+			set toolPromptGuidelines(guidelines) {
+				session._toolPromptGuidelines = guidelines;
+			},
+			getActiveToolNames: () => this.getActiveToolNames(),
+			setActiveToolsByName: (toolNames) => this.setActiveToolsByName(toolNames),
+		};
+	}
+
 	private async _getSummarizationRequestAuth(model: Model<Api>): Promise<{
 		apiKey?: string;
 		headers?: Record<string, string>;
@@ -634,121 +806,6 @@ export class AgentSession {
 		}
 	}
 
-	/**
-	 * Install tool hooks once on the Agent instance.
-	 *
-	 * The callbacks read `this._extensionRunner` at execution time, so extension reload swaps in the
-	 * new runner without reinstalling hooks. Extension-specific tool wrappers are still used to adapt
-	 * registered tool execution to the extension context. Tool call and tool result interception now
-	 * happens here instead of in wrappers.
-	 */
-	private _installAgentToolHooks(): void {
-		this.agent.beforeToolCall = async ({ toolCall, args, assistantMessage }) => {
-			// lunr: the permission gate runs before host gates and may request approval.
-			const permBlock = await gateToolCall(
-				toolCall.name,
-				args as Record<string, unknown>,
-				this._cwd,
-				this.sessionId,
-				{
-					confirmLargeSubagentLaunches: this.settingsManager.getConfirmLargeSubagentLaunches(),
-					assistantMessage,
-				},
-			);
-			if (permBlock) {
-				return { block: true, reason: permBlock.reason };
-			}
-			if (
-				this.permissionMode === "auto" &&
-				this._autoReviewEnabled &&
-				needsAutoReview(toolCall.name, args as Record<string, unknown>, this._cwd)
-			) {
-				const reviewBlock = await this._reviewAutoAction(toolCall.name, args, toolCall.id);
-				if (reviewBlock) return { block: true, reason: reviewBlock };
-			}
-
-			// lunr: await host gates before snapshots, extension handlers or tool execution.
-			for (const gate of this._toolCallGates) {
-				const gateResult = await gate(toolCall.name, args as Record<string, unknown>, toolCall.id);
-				if (gateResult?.block) {
-					return { block: true, reason: gateResult.reason };
-				}
-			}
-
-			// lunr: rollback snapshot — capture pre-write content for mutating tools before they run.
-			try {
-				const toolName = toolCall.name;
-				const argPath =
-					args && typeof args === "object" && "path" in args
-						? resolveToCwd(String((args as Record<string, unknown>).path), this._cwd)
-						: undefined;
-				const pathsToSnapshot: string[] = [];
-				if (toolName === "edit" || toolName === "write") {
-					if (argPath) pathsToSnapshot.push(argPath);
-				} else if (toolName === "memory_add" || toolName === "memory_remove") {
-					// lunr: simple-memory lives next to the lunr agent dir (~/.lunr/simple-memory)
-					pathsToSnapshot.push(join(dirname(getAgentDir()), "simple-memory", "memory.md"));
-				} else if (toolName === "cron" && args && typeof args === "object") {
-					const action = String((args as Record<string, unknown>).action ?? "");
-					if (action === "create" || action === "update" || action === "remove") {
-						pathsToSnapshot.push(join(getAgentDir(), "cron", "jobs.json"));
-					}
-				}
-				for (const p of pathsToSnapshot) {
-					rollbackSnapshotBeforeWrite(p, this.sessionId);
-				}
-			} catch {
-				// rollback failures must never block the tool call
-			}
-
-			const runner = this._extensionRunner;
-			if (!runner.hasHandlers("tool_call")) {
-				return undefined;
-			}
-
-			try {
-				return await runner.emitToolCall({
-					type: "tool_call",
-					toolName: toolCall.name,
-					toolCallId: toolCall.id,
-					input: args as Record<string, unknown>,
-				});
-			} catch (err) {
-				if (err instanceof Error) {
-					throw err;
-				}
-				throw new Error(`Extension failed, blocking execution: ${String(err)}`);
-			}
-		};
-
-		this.agent.afterToolCall = async ({ toolCall, args, result, isError }) => {
-			const runner = this._extensionRunner;
-			if (!runner.hasHandlers("tool_result")) {
-				return undefined;
-			}
-
-			const hookResult = await runner.emitToolResult({
-				type: "tool_result",
-				toolName: toolCall.name,
-				toolCallId: toolCall.id,
-				input: args as Record<string, unknown>,
-				content: result.content,
-				details: result.details,
-				isError,
-			});
-
-			if (!hookResult) {
-				return undefined;
-			}
-
-			return {
-				content: hookResult.content,
-				details: hookResult.details,
-				isError: hookResult.isError ?? isError,
-			};
-		};
-	}
-
 	private _installAgentNextTurnRefresh(): void {
 		const previousPrepareNextTurnWithContext =
 			this.agent.prepareNextTurnWithContext ??
@@ -761,24 +818,33 @@ export class AgentSession {
 				...(previousSnapshot?.context ?? turn.context),
 				systemPrompt: this._withSystemPromptAppend(this._systemPromptOverride ?? this._baseSystemPrompt),
 				tools: this.agent.state.tools.slice(),
+				deferredTools: this.agent.state.deferredTools,
 			};
 			const model = this.model;
 			const settings = this.settingsManager.getCompactionSettings();
+			// Codex has a hard window, and a ceiling exists for long runs, so both check between tool turns.
+			// A ceiling compaction that failed or was cancelled is not retried until the next prompt.
+			const ceilingSet = settings.ceilingTokens !== undefined;
 			if (
-				model?.provider === "openai-codex" &&
+				model &&
+				(model.provider === "openai-codex" || (ceilingSet && !this._compaction.ceilingFailedThisRun)) &&
 				settings.enabled &&
 				shouldCompact(
 					estimateRequestContextTokens({ ...previousContext, messages: convertToLlm(previousContext.messages) })
 						.tokens,
 					model.contextWindow,
 					settings,
+					this._compaction.prefixTokens(settings),
+					this._compaction.lastCompactedTokens(settings),
 				)
 			) {
 				const previousCompactionId = getLatestCompactionEntry(this.sessionManager.getBranch())?.id;
-				await this._runAutoCompaction("threshold", true);
+				await this._compaction.runAutoCompaction("threshold", true);
 				const currentCompaction = getLatestCompactionEntry(this.sessionManager.getBranch());
 				if (currentCompaction && currentCompaction.id !== previousCompactionId) {
 					previousContext = { ...previousContext, messages: this.agent.state.messages.slice() };
+				} else if (ceilingSet) {
+					this._compaction.ceilingFailedThisRun = true;
 				}
 			}
 
@@ -851,7 +917,7 @@ export class AgentSession {
 		// When a user message starts, check if it's from either queue and remove it BEFORE emitting
 		// This ensures the UI sees the updated queue state
 		if (event.type === "message_start" && event.message.role === "user") {
-			this._overflowRecoveryAttempted = false;
+			this._compaction.overflowRecoveryAttempted = false;
 			const messageText = this._getUserMessageText(event.message);
 			if (messageText) {
 				// Check steering queue first
@@ -874,6 +940,9 @@ export class AgentSession {
 
 		// Emit to extensions first
 		await this._emitExtensionEvent(event);
+		// After any extension replacement and before listeners, persistence and the next request: the loop
+		// adds this same object to its context only after message_end listeners return.
+		if (event.type === "message_end") this._scrubSavedLogins(event.message);
 
 		// Notify all listeners
 		this._emit(event.type === "agent_end" ? { ...event, willRetry: this._willRetryAfterAgentEnd(event) } : event);
@@ -905,7 +974,7 @@ export class AgentSession {
 
 				const assistantMsg = event.message as AssistantMessage;
 				if (assistantMsg.stopReason !== "error") {
-					this._overflowRecoveryAttempted = false;
+					this._compaction.overflowRecoveryAttempted = false;
 				}
 
 				// Reset retry counter immediately on successful assistant response
@@ -931,7 +1000,7 @@ export class AgentSession {
 		for (let i = event.messages.length - 1; i >= 0; i--) {
 			const message = event.messages[i];
 			if (message.role === "assistant") {
-				return this._isRetryableError(message as AssistantMessage);
+				return isRetryableError(this._retryHost, message as AssistantMessage);
 			}
 		}
 		return false;
@@ -956,6 +1025,39 @@ export class AgentSession {
 			}
 		}
 		return undefined;
+	}
+
+	/**
+	 * Replaces saved-login values (`core/saved-login-redaction.ts`) in the text of a message entering
+	 * history, in place, so agent state, the loop's context and every later request share it. Every
+	 * message the agent loop produces passes here at message_end, including its own error and refusal
+	 * results; `sendCustomMessage` and `recordBashResult` call it for the messages they add outside the
+	 * loop. Only tool results, custom messages and `!` output are filtered, and only their text: details
+	 * never reach a request, and the session file gets every line filtered by `SessionManager`. If
+	 * redaction throws, the text is replaced with SAVED_LOGIN_WITHHELD instead of going on raw.
+	 */
+	private _scrubSavedLogins(message: AgentMessage): void {
+		const savedLogins = this._modelRuntime.savedLogins;
+		// Undefined only for test doubles of the model runtime.
+		if (!savedLogins) return;
+		try {
+			if (message.role === "toolResult") {
+				message.content = savedLogins.redactContent(message.content) ?? message.content;
+			} else if (message.role === "custom") {
+				message.content = savedLogins.redactMessageContent(message.content);
+			} else if (message.role === "bashExecution") {
+				message.output = savedLogins.redactText(message.output);
+			}
+		} catch {
+			if (message.role === "toolResult") {
+				message.content = [{ type: "text", text: SAVED_LOGIN_WITHHELD }];
+				message.isError = true;
+			} else if (message.role === "custom") {
+				message.content = SAVED_LOGIN_WITHHELD;
+			} else if (message.role === "bashExecution") {
+				message.output = SAVED_LOGIN_WITHHELD;
+			}
+		}
 	}
 
 	private _replaceMessageInPlace(target: AgentMessage, replacement: AgentMessage): void {
@@ -1183,6 +1285,7 @@ export class AgentSession {
 		);
 		this._disconnectFromAgent();
 		this._eventListeners = [];
+		this.bashJobs.stopAll();
 		cleanupSessionResources(this.sessionId);
 		deletePermissionContext(this.sessionId);
 		this.sessionManager.dispose();
@@ -1277,6 +1380,12 @@ export class AgentSession {
 		);
 	}
 
+	/** Settings allow and deny rules, compiled once per settings change. */
+	private _permissionRules(): CompiledPermissionRules {
+		const { global, project, projectTrusted } = this.settingsManager.getPermissionRuleSettings();
+		return compilePermissionRules(global, project, projectTrusted, this._cwd);
+	}
+
 	/** ACP clients approve each tool themselves, so their workers turn auto review off. */
 	setAutoReviewEnabled(enabled: boolean): void {
 		this._autoReviewEnabled = enabled;
@@ -1289,6 +1398,12 @@ export class AgentSession {
 			configuredRef: this.settingsManager.getAutoReviewModel(),
 			sessionModel: this.model,
 			getModel: (provider, modelId) => this._modelRuntime.getModel(provider, modelId),
+			getOffered: (provider) => {
+				const offered = this._modelRuntime.getAvailableSnapshot().filter((model) => model.provider === provider);
+				// An ambient env key, or a subscription saved without a model list, lists nothing to check against.
+				return offered.length > 0 ? offered : undefined;
+			},
+			getCatalog: (provider) => this._modelRuntime.getModels(provider),
 		});
 	}
 
@@ -1330,11 +1445,11 @@ export class AgentSession {
 				reason =
 					verdict?.reason ??
 					(response.stopReason === "error"
-						? `The review model failed: ${response.errorMessage ?? "unknown error"}.`
+						? reviewerFailed(reviewer.ref, response.errorMessage ?? "unknown error")
 						: "The review model gave no clear answer.");
 			} catch (error) {
 				if (this.agent.signal?.aborted) return "Aborted before auto review finished.";
-				reason = `The review model failed: ${error instanceof Error ? error.message : String(error)}.`;
+				reason = reviewerFailed(reviewer.ref, error instanceof Error ? error.message : String(error));
 			}
 		}
 		const limitReached = this._autoReviewTracker.recordBlock();
@@ -1436,6 +1551,11 @@ export class AgentSession {
 	setActiveToolsByName(toolNames: string[]): void {
 		const tools: AgentTool[] = [];
 		const validToolNames: string[] = [];
+		// bash_job is the only way to read or stop what bash starts in the background, so it comes with bash.
+		const bashIndex = toolNames.indexOf("bash");
+		if (bashIndex !== -1 && !toolNames.includes("bash_job")) {
+			toolNames = [...toolNames.slice(0, bashIndex + 1), "bash_job", ...toolNames.slice(bashIndex + 1)];
+		}
 		for (const name of toolNames) {
 			const tool = this._toolRegistry.get(name);
 			if (tool) {
@@ -1444,6 +1564,8 @@ export class AgentSession {
 			}
 		}
 		this.agent.state.tools = tools;
+		// lunr: every registry refresh ends here, so the declared deferred tools always carry current wrappers.
+		this.agent.state.deferredTools = this._deferredToolNames.flatMap((name) => this._toolRegistry.get(name) ?? []);
 
 		// Rebuild base system prompt with new tool set
 		this._baseSystemPrompt = this._rebuildSystemPrompt(validToolNames);
@@ -1452,18 +1574,30 @@ export class AgentSession {
 		);
 	}
 
+	/**
+	 * lunr: start these registered tools unloaded. They leave the active set and join the set declared to
+	 * providers with native deferred loading (`Context.deferredTools`), after any names declared earlier.
+	 * A name declared earlier keeps its place and stays loaded if it loaded since. Accepts nothing when the
+	 * session has an explicit tool allowlist or the user turned off loading tools on demand. Returns the
+	 * accepted names.
+	 */
+	setDeferredToolsByName(toolNames: string[]): string[] {
+		if (this._allowedToolNames || !this.settingsManager.getDeferredToolsEnabled()) return [];
+		const accepted = [...new Set(toolNames.filter((name) => this._toolRegistry.has(name)))];
+		const added = new Set(accepted.filter((name) => !this._deferredToolNames.includes(name)));
+		this._deferredToolNames = [...this._deferredToolNames, ...added];
+		this.setActiveToolsByName(this.getActiveToolNames().filter((name) => !added.has(name)));
+		return accepted;
+	}
+
 	/** Rebuild the registry after a settings-backed feature changes availability. */
 	refreshToolRegistry(): void {
-		this._refreshToolRegistry();
+		rebuildToolRegistry(this._toolRegistryHost);
 	}
 
 	/** Whether compaction or branch summarization is currently running */
 	get isCompacting(): boolean {
-		return (
-			this._autoCompactionAbortController !== undefined ||
-			this._compactionAbortController !== undefined ||
-			this._branchSummaryAbortController !== undefined
-		);
+		return this._compaction.isRunning || this._branchSummaryAbortController !== undefined;
 	}
 
 	/** All messages including custom types like BashExecutionMessage */
@@ -1511,32 +1645,14 @@ export class AgentSession {
 		return this._resourceLoader.getPrompts().prompts;
 	}
 
-	private _normalizePromptSnippet(text: string | undefined): string | undefined {
-		if (!text) return undefined;
-		const oneLine = text
-			.replace(/[\r\n]+/g, " ")
-			.replace(/\s+/g, " ")
-			.trim();
-		return oneLine.length > 0 ? oneLine : undefined;
-	}
-
-	private _normalizePromptGuidelines(guidelines: string[] | undefined): string[] {
-		if (!guidelines || guidelines.length === 0) {
-			return [];
-		}
-
-		const unique = new Set<string>();
-		for (const guideline of guidelines) {
-			const normalized = guideline.trim();
-			if (normalized.length > 0) {
-				unique.add(normalized);
-			}
-		}
-		return Array.from(unique);
-	}
-
 	private _rebuildSystemPrompt(toolNames: string[]): string {
-		const validToolNames = toolNames.filter((name) => this._toolRegistry.has(name));
+		// lunr: declared deferred tools count as selected whether loaded or not, in declared order after the
+		// rest. The prompt's tool checks then give the same text before and after a load, so a load keeps
+		// the cached prefix and the model keeps the guidance that tells it when to load a tool.
+		const validToolNames = [
+			...toolNames.filter((name) => !this._deferredToolNames.includes(name)),
+			...this._deferredToolNames,
+		].filter((name) => this._toolRegistry.has(name));
 		const toolSnippets: Record<string, string> = {};
 		const promptGuidelines: string[] = [];
 		for (const name of validToolNames) {
@@ -1636,7 +1752,7 @@ export class AgentSession {
 
 	private _reservePromptRun(): ActivePromptRun {
 		this.assertCanStartWork();
-		if (this._isAgentRunActive || this._manualCompactionPromise) {
+		if (this._isAgentRunActive || this._compaction.manualPromise) {
 			throw new Error(
 				"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
 			);
@@ -1699,16 +1815,24 @@ export class AgentSession {
 
 		// lunr: quota-dead or auth-invalid keys rotate immediately — same-key backoff
 		// against an exhausted credential is pointless.
-		if (msg.stopReason === "error" && this._isRotationError(msg) && (await this._tryRotateSubscriptionKey(msg))) {
+		if (
+			msg.stopReason === "error" &&
+			isRotationError(msg) &&
+			(await tryRotateSubscriptionKey(this._retryHost, msg))
+		) {
 			return true;
 		}
 
-		if (this._isRetryableError(msg) && (await this._prepareRetry(msg))) {
+		if (isRetryableError(this._retryHost, msg) && (await prepareRetry(this._retryHost, msg))) {
 			return true;
 		}
 
 		// lunr: last-resort rotation for retryable errors once same-key backoff is exhausted.
-		if (msg.stopReason === "error" && this._isRetryableError(msg) && (await this._tryRotateSubscriptionKey(msg))) {
+		if (
+			msg.stopReason === "error" &&
+			isRetryableError(this._retryHost, msg) &&
+			(await tryRotateSubscriptionKey(this._retryHost, msg))
+		) {
 			return true;
 		}
 
@@ -1722,7 +1846,7 @@ export class AgentSession {
 			this._retryAttempt = 0;
 		}
 
-		if (await this._checkCompaction(msg)) {
+		if (await this._compaction.checkCompaction(msg)) {
 			return true;
 		}
 
@@ -1773,7 +1897,7 @@ export class AgentSession {
 						completion.cancelled = true;
 						this.agent.abort();
 						this.abortRetry();
-						this._autoCompactionAbortController?.abort();
+						this._compaction.abortAuto();
 					};
 					completion.signal.addEventListener("abort", cancel, { once: true });
 					completion.detach = () => completion.signal?.removeEventListener("abort", cancel);
@@ -1904,7 +2028,9 @@ export class AgentSession {
 		}
 
 		const lastAssistant = this._findLastAssistantMessage();
-		if (lastAssistant) await this._checkCompaction(lastAssistant, false);
+		// A new prompt may try a failed ceiling compaction once more; this opening check counts as that try.
+		this._compaction.ceilingFailedThisRun = false;
+		if (lastAssistant) await this._compaction.checkCompaction(lastAssistant, false);
 
 		const userContent: (TextContent | ImageContent)[] = [{ type: "text", text: input.text }];
 		if (input.images) userContent.push(...input.images);
@@ -1912,6 +2038,16 @@ export class AgentSession {
 		if (input.fromExtension) this._extensionUserMessages.add(userMessage);
 		const messages: AgentMessage[] = [userMessage, ...this._pendingNextTurnMessages];
 		this._pendingNextTurnMessages = [];
+		const jobNotice = this.bashJobs.takeExitNotices();
+		if (jobNotice) {
+			messages.push({
+				role: "custom",
+				customType: "bash-job",
+				content: jobNotice,
+				display: true,
+				timestamp: Date.now(),
+			});
+		}
 
 		const result = await this._extensionRunner.emitBeforeAgentStart(
 			input.text,
@@ -2232,12 +2368,15 @@ export class AgentSession {
 		} else if (options?.triggerTurn) {
 			await this._runAgentPrompt(appMessage);
 		} else {
+			// Queued messages above keep the sender's details object for hasQueuedCustomMessage; the
+			// loop scrubs them at message_end. This one enters history here.
+			this._scrubSavedLogins(appMessage);
 			this.agent.state.messages.push(appMessage);
 			this.sessionManager.appendCustomMessageEntry(
-				message.customType,
-				message.content,
-				message.display,
-				message.details,
+				appMessage.customType,
+				appMessage.content,
+				appMessage.display,
+				appMessage.details,
 			);
 			this._emit({ type: "message_start", message: appMessage });
 			this._emit({ type: "message_end", message: appMessage });
@@ -2348,8 +2487,11 @@ export class AgentSession {
 		this.abortRetry();
 		if (this._activePromptRun && !this.agent.signal) this._activePromptRun.gracefulStopRequested = true;
 		const bash = [...this._bashOperations.values()];
+		const running = !this.isIdle;
 		this.abortBash();
 		this.agent.abort();
+		// A spare Claude Code process prepared for the aborted run's next request is not needed.
+		if (running) cleanupConversationResources(this.sessionId);
 		await this.waitForIdle();
 		await Promise.all(bash);
 	}
@@ -2365,18 +2507,9 @@ export class AgentSession {
 	// Model Management
 	// =========================================================================
 
-	private async _emitModelSelect(
-		nextModel: Model<Api>,
-		previousModel: Model<Api> | undefined,
-		source: "set" | "cycle" | "restore",
-	): Promise<void> {
-		if (modelsAreEqual(previousModel, nextModel)) return;
-		await this._extensionRunner.emit({
-			type: "model_select",
-			model: nextModel,
-			previousModel,
-			source,
-		});
+	/** A spare Claude Code process prepared for the old model is not needed after a switch. */
+	private _dropModelResources(previous: Model<Api> | undefined): void {
+		if (!previous || !modelsAreEqual(previous, this.model)) cleanupConversationResources(this.sessionId);
 	}
 
 	/**
@@ -2385,22 +2518,7 @@ export class AgentSession {
 	 * @throws Error if no auth is configured for the model
 	 */
 	async setModel(model: Model<Api>): Promise<void> {
-		if (!(await this._modelRuntime.checkAuth(model.provider))) {
-			throw new Error(`No API key for ${model.provider}/${model.id}`);
-		}
-
-		const previousModel = this.model;
-		const thinkingLevel = this._getThinkingLevelForModelSwitch();
-		this.agent.state.model = model;
-		this._syncOpenAIServiceTier();
-		this._refreshSystemPromptForCurrentModel();
-		this.sessionManager.appendModelChange(model.provider, model.id);
-		this.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
-
-		// Re-clamp thinking level for new model's capabilities
-		this.setThinkingLevel(thinkingLevel);
-
-		await this._emitModelSelect(model, previousModel, "set");
+		return setModel(this._modelSelectionHost, model);
 	}
 
 	/**
@@ -2410,74 +2528,7 @@ export class AgentSession {
 	 * @returns The new model info, or undefined if only one model available
 	 */
 	async cycleModel(direction: "forward" | "backward" = "forward"): Promise<ModelCycleResult | undefined> {
-		if (this._scopedModels.length > 0) {
-			return this._cycleScopedModel(direction);
-		}
-		return this._cycleAvailableModel(direction);
-	}
-
-	private async _cycleScopedModel(direction: "forward" | "backward"): Promise<ModelCycleResult | undefined> {
-		const checks = await Promise.all(
-			this._scopedModels.map(async (scoped) => ({
-				scoped,
-				auth: await this._modelRuntime.checkAuth(scoped.model.provider),
-			})),
-		);
-		const scopedModels = checks.filter(({ auth }) => auth !== undefined).map(({ scoped }) => scoped);
-		if (scopedModels.length <= 1) return undefined;
-
-		const currentModel = this.model;
-		let currentIndex = scopedModels.findIndex((sm) => modelsAreEqual(sm.model, currentModel));
-
-		if (currentIndex === -1) currentIndex = 0;
-		const len = scopedModels.length;
-		const nextIndex = direction === "forward" ? (currentIndex + 1) % len : (currentIndex - 1 + len) % len;
-		const next = scopedModels[nextIndex];
-		const thinkingLevel = this._getThinkingLevelForModelSwitch(next.thinkingLevel);
-
-		// Apply model
-		this.agent.state.model = next.model;
-		this._syncOpenAIServiceTier();
-		this._refreshSystemPromptForCurrentModel();
-		this.sessionManager.appendModelChange(next.model.provider, next.model.id);
-		this.settingsManager.setDefaultModelAndProvider(next.model.provider, next.model.id);
-
-		// Apply thinking level.
-		// - Explicit scoped model thinking level overrides current session level
-		// - Undefined scoped model thinking level inherits the current session preference
-		// setThinkingLevel clamps to model capabilities.
-		this.setThinkingLevel(thinkingLevel);
-
-		await this._emitModelSelect(next.model, currentModel, "cycle");
-
-		return { model: next.model, thinkingLevel: this.thinkingLevel, isScoped: true };
-	}
-
-	private async _cycleAvailableModel(direction: "forward" | "backward"): Promise<ModelCycleResult | undefined> {
-		const availableModels = await this._modelRuntime.getAvailable();
-		if (availableModels.length <= 1) return undefined;
-
-		const currentModel = this.model;
-		let currentIndex = availableModels.findIndex((m) => modelsAreEqual(m, currentModel));
-
-		if (currentIndex === -1) currentIndex = 0;
-		const len = availableModels.length;
-		const nextIndex = direction === "forward" ? (currentIndex + 1) % len : (currentIndex - 1 + len) % len;
-		const nextModel = availableModels[nextIndex];
-
-		const thinkingLevel = this._getThinkingLevelForModelSwitch();
-		this.agent.state.model = nextModel;
-		this._syncOpenAIServiceTier();
-		this._refreshSystemPromptForCurrentModel();
-		this.sessionManager.appendModelChange(nextModel.provider, nextModel.id);
-		this.settingsManager.setDefaultModelAndProvider(nextModel.provider, nextModel.id);
-
-		// Re-clamp thinking level for new model's capabilities
-		this.setThinkingLevel(thinkingLevel);
-
-		await this._emitModelSelect(nextModel, currentModel, "cycle");
-
-		return { model: nextModel, thinkingLevel: this.thinkingLevel, isScoped: false };
+		return cycleModel(this._modelSelectionHost, direction);
 	}
 
 	// =========================================================================
@@ -2490,27 +2541,7 @@ export class AgentSession {
 	 * Saves to session and settings only if the level actually changes.
 	 */
 	setThinkingLevel(level: ThinkingLevel): void {
-		const availableLevels = this.getAvailableThinkingLevels();
-		const effectiveLevel = availableLevels.includes(level) ? level : this._clampThinkingLevel(level, availableLevels);
-
-		// Only persist if actually changing
-		const previousLevel = this.agent.state.thinkingLevel;
-		const isChanging = effectiveLevel !== previousLevel;
-
-		this.agent.state.thinkingLevel = effectiveLevel;
-
-		if (isChanging) {
-			this.sessionManager.appendThinkingLevelChange(effectiveLevel);
-			if (this.supportsThinking() || effectiveLevel !== "off") {
-				this.settingsManager.setDefaultThinkingLevel(effectiveLevel);
-			}
-			this._emit({ type: "thinking_level_changed", level: effectiveLevel });
-			void this._extensionRunner.emit({
-				type: "thinking_level_select",
-				level: effectiveLevel,
-				previousLevel,
-			});
-		}
+		setThinkingLevel(this._modelSelectionHost, level);
 	}
 
 	/**
@@ -2518,15 +2549,7 @@ export class AgentSession {
 	 * @returns New level, or undefined if model doesn't support thinking
 	 */
 	cycleThinkingLevel(): ThinkingLevel | undefined {
-		if (!this.supportsThinking()) return undefined;
-
-		const levels = this.getAvailableThinkingLevels();
-		const currentIndex = levels.indexOf(this.thinkingLevel);
-		const nextIndex = (currentIndex + 1) % levels.length;
-		const nextLevel = levels[nextIndex];
-
-		this.setThinkingLevel(nextLevel);
-		return nextLevel;
+		return cycleThinkingLevel(this._modelSelectionHost);
 	}
 
 	/**
@@ -2534,9 +2557,7 @@ export class AgentSession {
 	 * Uses the registry row when /refresh has a newer copy than the session object.
 	 */
 	getAvailableThinkingLevels(): ThinkingLevel[] {
-		const model = this.resolvedCatalogModel();
-		if (!model) return THINKING_LEVELS;
-		return getSupportedThinkingLevels(model) as ThinkingLevel[];
+		return getAvailableThinkingLevels(this._modelSelectionHost);
 	}
 
 	/** Replace the session model with the current registry copy after a catalog refresh. */
@@ -2544,42 +2565,11 @@ export class AgentSession {
 		this._refreshCurrentModelFromRegistry();
 	}
 
-	private resolvedCatalogModel(): Model<Api> | undefined {
-		const current = this.model;
-		if (!current) return undefined;
-		const registry = this._modelRuntime.getModel(current.provider, current.id);
-		if (!registry || registry === current) return current;
-		const thinkingLevelMap =
-			current.thinkingLevelMap || registry.thinkingLevelMap
-				? { ...current.thinkingLevelMap, ...registry.thinkingLevelMap }
-				: current.thinkingLevelMap;
-		return {
-			...current,
-			...registry,
-			compat: { ...current.compat, ...registry.compat },
-			thinkingLevelMap,
-		};
-	}
-
 	/**
 	 * Check if current model supports thinking/reasoning.
 	 */
 	supportsThinking(): boolean {
-		return !!this.model?.reasoning;
-	}
-
-	private _getThinkingLevelForModelSwitch(explicitLevel?: ThinkingLevel): ThinkingLevel {
-		if (explicitLevel !== undefined) {
-			return explicitLevel;
-		}
-		if (!this.supportsThinking()) {
-			return this.settingsManager.getDefaultThinkingLevel() ?? DEFAULT_THINKING_LEVEL;
-		}
-		return this.thinkingLevel;
-	}
-
-	private _clampThinkingLevel(level: ThinkingLevel, _availableLevels: ThinkingLevel[]): ThinkingLevel {
-		return this.model ? (clampThinkingLevel(this.model, level) as ThinkingLevel) : "off";
+		return supportsThinking(this._modelSelectionHost);
 	}
 
 	// =========================================================================
@@ -2613,180 +2603,20 @@ export class AgentSession {
 	// Compaction
 	// =========================================================================
 
-	private _latestCompactionResult(): CompactionResult | undefined {
-		const pathEntries = this.sessionManager.getBranch();
-		const lastEntry = pathEntries[pathEntries.length - 1];
-		if (lastEntry?.type !== "compaction") return undefined;
-		return {
-			summary: lastEntry.summary,
-			firstKeptEntryId: lastEntry.firstKeptEntryId,
-			tokensBefore: lastEntry.tokensBefore,
-			estimatedTokensAfter: estimateMessagesTokens(this.sessionManager.buildSessionContext().messages),
-			details: lastEntry.details,
-		};
-	}
-
 	/**
 	 * Manually compact the session context.
 	 * Aborts current agent operation first.
 	 * @param customInstructions Optional instructions for the compaction summary
 	 */
 	async compact(customInstructions?: string): Promise<CompactionResult> {
-		this.assertCanStartWork();
-		const existing = this._latestCompactionResult();
-		if (existing) return existing;
-		if (this._manualCompactionPromise) return this._manualCompactionPromise;
-
-		const promise = this._trackOperation(() => this._compact(customInstructions));
-		this._manualCompactionPromise = promise;
-		try {
-			return await promise;
-		} finally {
-			if (this._manualCompactionPromise === promise) this._manualCompactionPromise = undefined;
-		}
-	}
-
-	private async _compact(customInstructions?: string): Promise<CompactionResult> {
-		await this.abort();
-		this.assertCanStartWork();
-		const existing = this._latestCompactionResult();
-		if (existing) return existing;
-		// Checks that fail before compaction_start emit no compaction events; callers report the error.
-		if (!this.model) throw new Error(formatNoModelSelectedMessage());
-		const model = this.model;
-		const { apiKey, headers, env } = await this._getSummarizationRequestAuth(model);
-		const pathEntries = this.sessionManager.getBranch();
-		const preparation = prepareCompaction(
-			pathEntries,
-			this.settingsManager.getCompactionSettings(),
-			model.contextWindow,
-		);
-		if (!preparation) throw new NothingToCompactError();
-		this._disconnectFromAgent();
-		this._compactionAbortController = new AbortController();
-
-		try {
-			this._emit({ type: "compaction_start", reason: "manual" });
-
-			let extensionCompaction: CompactionResult | undefined;
-			let fromExtension = false;
-
-			if (this._extensionRunner.hasHandlers("session_before_compact")) {
-				const result = (await this._extensionRunner.emit({
-					type: "session_before_compact",
-					preparation,
-					branchEntries: pathEntries,
-					customInstructions,
-					reason: "manual",
-					willRetry: false,
-					signal: this._compactionAbortController.signal,
-				})) as SessionBeforeCompactResult | undefined;
-
-				if (result?.cancel) {
-					throw new Error("Compaction cancelled");
-				}
-
-				if (result?.compaction) {
-					extensionCompaction = result.compaction;
-					fromExtension = true;
-				}
-			}
-
-			let summary: string;
-			let firstKeptEntryId: string;
-			let tokensBefore: number;
-			let details: unknown;
-
-			if (extensionCompaction) {
-				// Extension provided compaction content
-				summary = extensionCompaction.summary;
-				firstKeptEntryId = extensionCompaction.firstKeptEntryId;
-				tokensBefore = extensionCompaction.tokensBefore;
-				details = extensionCompaction.details;
-			} else {
-				// Generate compaction result
-				const result = await compact(
-					preparation,
-					model,
-					apiKey,
-					headers,
-					customInstructions,
-					this._compactionAbortController.signal,
-					this.thinkingLevel,
-					this.agent.streamFn,
-					env,
-					(response) => this.sessionManager.appendRequestUsage("compaction", response),
-				);
-				summary = result.summary;
-				firstKeptEntryId = result.firstKeptEntryId;
-				tokensBefore = result.tokensBefore;
-				details = result.details;
-			}
-
-			if (this._compactionAbortController.signal.aborted) {
-				throw new Error("Compaction cancelled");
-			}
-
-			this.sessionManager.appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromExtension);
-			const newEntries = this.sessionManager.getEntries();
-			const sessionContext = this.sessionManager.buildSessionContext();
-			this.agent.state.messages = sessionContext.messages;
-			const estimatedTokensAfter = estimateMessagesTokens(sessionContext.messages);
-
-			// Get the saved compaction entry for the extension event
-			const savedCompactionEntry = newEntries.find((e) => e.type === "compaction" && e.summary === summary) as
-				| CompactionEntry
-				| undefined;
-
-			if (this._extensionRunner && savedCompactionEntry) {
-				await this._extensionRunner.emit({
-					type: "session_compact",
-					compactionEntry: savedCompactionEntry,
-					fromExtension,
-					reason: "manual",
-					willRetry: false,
-				});
-			}
-
-			const compactionResult: CompactionResult = {
-				summary,
-				firstKeptEntryId,
-				tokensBefore,
-				estimatedTokensAfter,
-				details,
-			};
-			this._emit({
-				type: "compaction_end",
-				reason: "manual",
-				result: compactionResult,
-				aborted: false,
-				willRetry: false,
-			});
-			return compactionResult;
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			const aborted = message === "Compaction cancelled" || (error instanceof Error && error.name === "AbortError");
-			this._emit({
-				type: "compaction_end",
-				reason: "manual",
-				result: undefined,
-				aborted,
-				willRetry: false,
-				errorMessage: aborted ? undefined : `Compaction failed: ${message}`,
-			});
-			throw error;
-		} finally {
-			this._compactionAbortController = undefined;
-			this._reconnectToAgent();
-		}
+		return this._compaction.compact(customInstructions);
 	}
 
 	/**
 	 * Cancel in-progress compaction (manual or auto).
 	 */
 	abortCompaction(): void {
-		this._compactionAbortController?.abort();
-		this._autoCompactionAbortController?.abort();
+		this._compaction.abort();
 	}
 
 	/**
@@ -2797,274 +2627,20 @@ export class AgentSession {
 	}
 
 	/**
-	 * Check if compaction is needed and run it.
-	 * Called after agent_end and before prompt submission.
-	 *
-	 * Two cases:
-	 * 1. Overflow: LLM returned context overflow error, remove error message from agent state, compact, auto-retry
-	 * 2. Threshold: Context over threshold, compact, NO auto-retry (user continues manually)
-	 *
-	 * @param assistantMessage The assistant message to check
-	 * @param skipAbortedCheck If false, include aborted messages (for pre-prompt check). Default: true
+	 * The configured compaction ceiling and the token count this session compacts at (the raised
+	 * ceiling, capped by the window threshold), when a ceiling is set.
 	 */
-	private async _checkCompaction(assistantMessage: AssistantMessage, skipAbortedCheck = true): Promise<boolean> {
-		const settings = this.settingsManager.getCompactionSettings();
-		if (!settings.enabled) return false;
-
-		// Skip if message was aborted (user cancelled) - unless skipAbortedCheck is false
-		if (skipAbortedCheck && assistantMessage.stopReason === "aborted") return false;
-
-		const contextWindow = this.model?.contextWindow ?? 0;
-
-		// Skip overflow check if the message came from a different model.
-		// This handles the case where user switched from a smaller-context model (e.g. opus)
-		// to a larger-context model (e.g. codex) - the overflow error from the old model
-		// shouldn't trigger compaction for the new model.
-		const sameModel =
-			this.model && assistantMessage.provider === this.model.provider && assistantMessage.model === this.model.id;
-
-		// Skip compaction checks if this assistant message is older than the latest
-		// compaction boundary. This prevents a stale pre-compaction usage/error
-		// from retriggering compaction on the first prompt after compaction.
-		const compactionEntry = getLatestCompactionEntry(this.sessionManager.getBranch());
-		const assistantIsFromBeforeCompaction =
-			compactionEntry !== null && assistantMessage.timestamp <= new Date(compactionEntry.timestamp).getTime();
-		if (assistantIsFromBeforeCompaction) {
-			return false;
-		}
-
-		// Case 1: Overflow - LLM returned context overflow error, or reported usage exceeded
-		// the configured window. A successful response over the configured window should compact
-		// but must not retry: the assistant answer already completed and agent.continue() cannot
-		// continue from an assistant message.
-		if (sameModel && isContextOverflow(assistantMessage, contextWindow)) {
-			const willRetry = assistantMessage.stopReason !== "stop";
-
-			if (!willRetry) {
-				return await this._runAutoCompaction("overflow", false);
-			}
-
-			if (this._overflowRecoveryAttempted) {
-				this._emit({
-					type: "compaction_end",
-					reason: "overflow",
-					result: undefined,
-					aborted: false,
-					willRetry: false,
-					errorMessage:
-						"Context overflow recovery failed after one compact-and-retry attempt. Try reducing context or switching to a larger-context model.",
-				});
-				return false;
-			}
-
-			this._overflowRecoveryAttempted = true;
-			// Remove the error message from agent state (it IS saved to session for history,
-			// but we don't want it in context for the retry)
-			const messages = this.agent.state.messages;
-			if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
-				this.agent.state.messages = messages.slice(0, -1);
-			}
-			return await this._runAutoCompaction("overflow", willRetry);
-		}
-
-		// Case 2: Threshold - context is getting large
-		// For error messages or all-zero usage messages, estimate from the last valid response.
-		// This ensures sessions that hit persistent API errors (e.g. 529) or malformed zero-usage
-		// responses can still compact and do not reset context accounting.
-		let contextTokens: number;
-		const directContextTokens = assistantMessage.usage ? calculateContextTokens(assistantMessage.usage) : 0;
-		if (assistantMessage.stopReason === "error" || directContextTokens === 0) {
-			const messages = this.agent.state.messages;
-			const estimate = estimateContextTokens(messages);
-			if (estimate.lastUsageIndex === null) return false; // No usage data at all
-			// Verify the usage source is post-compaction. Kept pre-compaction messages
-			// have stale usage reflecting the old (larger) context and would falsely
-			// trigger compaction right after one just finished.
-			const usageMsg = messages[estimate.lastUsageIndex];
-			if (
-				compactionEntry &&
-				usageMsg.role === "assistant" &&
-				(usageMsg as AssistantMessage).timestamp <= new Date(compactionEntry.timestamp).getTime()
-			) {
-				return false;
-			}
-			contextTokens = estimate.tokens;
-		} else {
-			contextTokens = directContextTokens;
-		}
-		if (shouldCompact(contextTokens, contextWindow, settings)) {
-			return await this._runAutoCompaction("threshold", false);
-		}
-		return false;
+	getCompactionCeiling(): { configured: number; effective: number; keptTokens?: number } | undefined {
+		return this._compaction.getCeiling();
 	}
 
 	/**
-	 * Internal: Run auto-compaction with events.
+	 * The lowest ceiling this session would use, whatever the setting (`compactionCeilingFloor`), and
+	 * `keptTokens` when what the last compaction kept, not the estimate, sets it. That lasts until the
+	 * next compaction keeps less.
 	 */
-	private async _runAutoCompaction(reason: "overflow" | "threshold", willRetry: boolean): Promise<boolean> {
-		if (!this.model || this._compactionAbortController || this._autoCompactionAbortController) return false;
-		const settings = this.settingsManager.getCompactionSettings();
-		let started = false;
-
-		try {
-			let apiKey: string | undefined;
-			let headers: Record<string, string> | undefined;
-			let env: Record<string, string> | undefined;
-			if (this.agent.streamFn === streamSimple) {
-				const authResult = await this._modelRuntime.getAuth(this.model);
-				if (!authResult?.auth.apiKey) return false;
-				apiKey = authResult.auth.apiKey;
-				headers = withoutDeletedHeaders(authResult.auth.headers);
-				env = authResult.env;
-			} else {
-				({ apiKey, headers, env } = await this._getSummarizationRequestAuth(this.model));
-			}
-
-			const pathEntries = this.sessionManager.getBranch();
-
-			const preparation = prepareCompaction(pathEntries, settings, this.model.contextWindow);
-			if (!preparation) {
-				return false;
-			}
-
-			this._emit({ type: "compaction_start", reason });
-			this._autoCompactionAbortController = new AbortController();
-			started = true;
-
-			let extensionCompaction: CompactionResult | undefined;
-			let fromExtension = false;
-
-			if (this._extensionRunner.hasHandlers("session_before_compact")) {
-				const extensionResult = (await this._extensionRunner.emit({
-					type: "session_before_compact",
-					preparation,
-					branchEntries: pathEntries,
-					customInstructions: undefined,
-					reason,
-					willRetry,
-					signal: this._autoCompactionAbortController.signal,
-				})) as SessionBeforeCompactResult | undefined;
-
-				if (extensionResult?.cancel) {
-					this._emit({
-						type: "compaction_end",
-						reason,
-						result: undefined,
-						aborted: true,
-						willRetry: false,
-					});
-					return false;
-				}
-
-				if (extensionResult?.compaction) {
-					extensionCompaction = extensionResult.compaction;
-					fromExtension = true;
-				}
-			}
-
-			let summary: string;
-			let firstKeptEntryId: string;
-			let tokensBefore: number;
-			let details: unknown;
-
-			if (extensionCompaction) {
-				// Extension provided compaction content
-				summary = extensionCompaction.summary;
-				firstKeptEntryId = extensionCompaction.firstKeptEntryId;
-				tokensBefore = extensionCompaction.tokensBefore;
-				details = extensionCompaction.details;
-			} else {
-				// Generate compaction result
-				const compactResult = await compact(
-					preparation,
-					this.model,
-					apiKey,
-					headers,
-					undefined,
-					this._autoCompactionAbortController.signal,
-					this.thinkingLevel,
-					this.agent.streamFn,
-					env,
-					(response) => this.sessionManager.appendRequestUsage("compaction", response),
-				);
-				summary = compactResult.summary;
-				firstKeptEntryId = compactResult.firstKeptEntryId;
-				tokensBefore = compactResult.tokensBefore;
-				details = compactResult.details;
-			}
-
-			if (this._autoCompactionAbortController.signal.aborted) {
-				this._emit({
-					type: "compaction_end",
-					reason,
-					result: undefined,
-					aborted: true,
-					willRetry: false,
-				});
-				return false;
-			}
-
-			this.sessionManager.appendCompaction(summary, firstKeptEntryId, tokensBefore, details, fromExtension);
-			const newEntries = this.sessionManager.getEntries();
-			const sessionContext = this.sessionManager.buildSessionContext();
-			this.agent.state.messages = sessionContext.messages;
-			const estimatedTokensAfter = estimateMessagesTokens(sessionContext.messages);
-
-			// Get the saved compaction entry for the extension event
-			const savedCompactionEntry = newEntries.find((e) => e.type === "compaction" && e.summary === summary) as
-				| CompactionEntry
-				| undefined;
-
-			if (this._extensionRunner && savedCompactionEntry) {
-				await this._extensionRunner.emit({
-					type: "session_compact",
-					compactionEntry: savedCompactionEntry,
-					fromExtension,
-					reason,
-					willRetry,
-				});
-			}
-
-			const result: CompactionResult = {
-				summary,
-				firstKeptEntryId,
-				tokensBefore,
-				estimatedTokensAfter,
-				details,
-			};
-			this._emit({ type: "compaction_end", reason, result, aborted: false, willRetry });
-
-			if (willRetry) {
-				const messages = this.agent.state.messages;
-				const lastMsg = messages[messages.length - 1];
-				if (lastMsg?.role === "assistant" && (lastMsg as AssistantMessage).stopReason === "error") {
-					this.agent.state.messages = messages.slice(0, -1);
-				}
-				return true;
-			}
-
-			// Only ordinary runs continue queued requests after successful compaction.
-			// Correlated completion must settle before those requests begin.
-			return !this._activePromptRun?.completion && this.agent.hasQueuedMessages();
-		} catch (error) {
-			const errorMessage = error instanceof Error ? error.message : "compaction failed";
-			if (started) {
-				this._emit({
-					type: "compaction_end",
-					reason,
-					result: undefined,
-					aborted: false,
-					willRetry: false,
-					errorMessage:
-						reason === "overflow"
-							? `Context overflow recovery failed: ${errorMessage}`
-							: `Auto-compaction failed: ${errorMessage}`,
-				});
-			}
-			return false;
-		} finally {
-			this._autoCompactionAbortController = undefined;
-		}
+	getCompactionCeilingFloor(): { floor: number; keptTokens?: number } {
+		return this._compaction.getCeilingFloor();
 	}
 
 	/**
@@ -3124,7 +2700,7 @@ export class AgentSession {
 		this.applyDeferredExtensionFlags(fresh);
 		await this.emitSessionStartForExtensions(fresh);
 		await this.extendResourcesFromExtensions(this._sessionStartEvent.reason === "reload" ? "reload" : "startup");
-		this._refreshToolRegistry({
+		rebuildToolRegistry(this._toolRegistryHost, {
 			activeToolNames: this.getActiveToolNames(),
 			includeAllExtensionTools: true,
 		});
@@ -3326,7 +2902,8 @@ export class AgentSession {
 				getActiveTools: () => this.getActiveToolNames(),
 				getAllTools: () => this.getAllTools(),
 				setActiveTools: (toolNames) => this.setActiveToolsByName(toolNames),
-				refreshTools: () => this._refreshToolRegistry(),
+				setDeferredTools: (toolNames) => this.setDeferredToolsByName(toolNames),
+				refreshTools: () => rebuildToolRegistry(this._toolRegistryHost),
 				getCommands,
 				setModel: async (model) => {
 					if (!this._modelRuntime.hasConfiguredAuth(model.provider)) return false;
@@ -3337,7 +2914,7 @@ export class AgentSession {
 				setThinkingLevel: (level) => this.setThinkingLevel(level),
 			},
 			{
-				getModel: () => this.resolvedCatalogModel(),
+				getModel: () => resolvedCatalogModel(this._modelSelectionHost),
 				isIdle: () => this.isIdle,
 				promptWithCompletion: (text, options) => this.promptWithCompletion(text, options),
 				sendMessage: (message, options) => this.sendCustomMessage(message, options),
@@ -3384,103 +2961,6 @@ export class AgentSession {
 		);
 	}
 
-	private _refreshToolRegistry(options?: { activeToolNames?: string[]; includeAllExtensionTools?: boolean }): void {
-		const previousRegistryNames = new Set(this._toolRegistry.keys());
-		const previousActiveToolNames = this.getActiveToolNames();
-		const allowedToolNames = this._allowedToolNames;
-		const excludedToolNames = this._excludedToolNames;
-		const isAllowedTool = (name: string): boolean =>
-			(!allowedToolNames || allowedToolNames.has(name)) &&
-			!excludedToolNames?.has(name) &&
-			(this.settingsManager.getMemoryEnabled() || !MEMORY_TOOL_NAMES.has(name)) &&
-			(this.settingsManager.getTodosEnabled() || !TODO_TOOL_NAMES.has(name)) &&
-			(name !== "browser" || this.settingsManager.getBrowserEnabled());
-
-		const registeredTools = this._extensionRunner.getAllRegisteredTools();
-		const allCustomTools = [
-			...registeredTools,
-			...this._customTools.map((definition) => ({
-				definition,
-				sourceInfo: createSyntheticSourceInfo(`<sdk:${definition.name}>`, { source: "sdk" }),
-			})),
-		].filter((tool) => isAllowedTool(tool.definition.name));
-		const definitionRegistry = new Map<string, ToolDefinitionEntry>(
-			Array.from(this._baseToolDefinitions.entries())
-				.filter(([name]) => isAllowedTool(name))
-				.map(([name, definition]) => [
-					name,
-					{
-						definition,
-						sourceInfo: createSyntheticSourceInfo(`<builtin:${name}>`, { source: "builtin" }),
-					},
-				]),
-		);
-		for (const tool of allCustomTools) {
-			definitionRegistry.set(tool.definition.name, {
-				definition: tool.definition,
-				sourceInfo: tool.sourceInfo,
-			});
-		}
-		this._toolDefinitions = definitionRegistry;
-		this._toolPromptSnippets = new Map(
-			Array.from(definitionRegistry.values())
-				.map(({ definition }) => {
-					const snippet = this._normalizePromptSnippet(definition.promptSnippet);
-					return snippet ? ([definition.name, snippet] as const) : undefined;
-				})
-				.filter((entry): entry is readonly [string, string] => entry !== undefined),
-		);
-		this._toolPromptGuidelines = new Map(
-			Array.from(definitionRegistry.values())
-				.map(({ definition }) => {
-					const guidelines = this._normalizePromptGuidelines(definition.promptGuidelines);
-					return guidelines.length > 0 ? ([definition.name, guidelines] as const) : undefined;
-				})
-				.filter((entry): entry is readonly [string, string[]] => entry !== undefined),
-		);
-		const runner = this._extensionRunner;
-		const wrappedExtensionTools = wrapRegisteredTools(allCustomTools, runner);
-		const wrappedBuiltInTools = wrapRegisteredTools(
-			Array.from(this._baseToolDefinitions.values())
-				.filter((definition) => isAllowedTool(definition.name))
-				.map((definition) => ({
-					definition,
-					sourceInfo: createSyntheticSourceInfo(`<builtin:${definition.name}>`, { source: "builtin" }),
-				})),
-			runner,
-		);
-
-		const toolRegistry = new Map(wrappedBuiltInTools.map((tool) => [tool.name, tool]));
-		for (const tool of wrappedExtensionTools as AgentTool[]) {
-			toolRegistry.set(tool.name, tool);
-		}
-		this._toolRegistry = toolRegistry;
-
-		const nextActiveToolNames = (
-			options?.activeToolNames ? [...options.activeToolNames] : [...previousActiveToolNames]
-		).filter((name) => isAllowedTool(name));
-
-		if (allowedToolNames) {
-			for (const toolName of this._toolRegistry.keys()) {
-				if (allowedToolNames.has(toolName)) {
-					nextActiveToolNames.push(toolName);
-				}
-			}
-		} else if (options?.includeAllExtensionTools) {
-			for (const tool of wrappedExtensionTools) {
-				nextActiveToolNames.push(tool.name);
-			}
-		} else if (!options?.activeToolNames) {
-			for (const toolName of this._toolRegistry.keys()) {
-				if (!previousRegistryNames.has(toolName)) {
-					nextActiveToolNames.push(toolName);
-				}
-			}
-		}
-
-		this.setActiveToolsByName([...new Set(nextActiveToolNames)]);
-	}
-
 	private _buildRuntime(options: {
 		activeToolNames?: string[];
 		flagValues?: Map<string, boolean | string>;
@@ -3489,6 +2969,7 @@ export class AgentSession {
 		const autoResizeImages = this.settingsManager.getImageAutoResize();
 		const shellCommandPrefix = this.settingsManager.getShellCommandPrefix();
 		const shellPath = this.settingsManager.getShellPath();
+		const defaultTimeout = this.settingsManager.getBashTimeoutSeconds();
 		const baseToolDefinitions = this._baseToolsOverride
 			? Object.fromEntries(
 					Object.entries(this._baseToolsOverride).map(([name, tool]) => [
@@ -3498,7 +2979,7 @@ export class AgentSession {
 				)
 			: createAllToolDefinitions(this._cwd, {
 					read: { autoResizeImages },
-					bash: { commandPrefix: shellCommandPrefix, shellPath },
+					bash: { commandPrefix: shellCommandPrefix, shellPath, defaultTimeout, jobs: this.bashJobs },
 				});
 
 		this._baseToolDefinitions = new Map(
@@ -3529,7 +3010,7 @@ export class AgentSession {
 			? Object.keys(this._baseToolsOverride)
 			: ["read", "bash", "edit", "write"];
 		const baseActiveToolNames = options.activeToolNames ?? defaultActiveToolNames;
-		this._refreshToolRegistry({
+		rebuildToolRegistry(this._toolRegistryHost, {
 			activeToolNames: baseActiveToolNames,
 			includeAllExtensionTools: options.includeAllExtensionTools,
 		});
@@ -3543,8 +3024,11 @@ export class AgentSession {
 		this.syncQueueModesFromSettings();
 		resetApiProviders();
 		await this._resourceLoader.reload();
+		// lunr: reload reactivates every extension tool; the loader declares its deferred set again at the next prompt.
+		this._deferredToolNames = [];
+		const activeToolNamesBeforeReload = this.getActiveToolNames();
 		this._buildRuntime({
-			activeToolNames: this.getActiveToolNames(),
+			activeToolNames: activeToolNamesBeforeReload,
 			flagValues: previousFlagValues,
 			includeAllExtensionTools: true,
 		});
@@ -3559,6 +3043,15 @@ export class AgentSession {
 			await this._extensionRunner.emit({ type: "session_start", reason: "reload" });
 			await this.extendResourcesFromExtensions("reload");
 		}
+		// Tools an extension registers again in session_start (subagent_supervisor, mcp) were missing when
+		// the runtime was rebuilt, so they came back at the end of the list. Put every still active tool back
+		// where it was, so the first request after a reload sends the same tool list and keeps its cached prefix.
+		const activeToolNames = this.getActiveToolNames();
+		const restored = [
+			...activeToolNamesBeforeReload.filter((name) => activeToolNames.includes(name)),
+			...activeToolNames.filter((name) => !activeToolNamesBeforeReload.includes(name)),
+		];
+		if (restored.some((name, index) => name !== activeToolNames[index])) this.setActiveToolsByName(restored);
 	}
 
 	// =========================================================================
@@ -3566,123 +3059,10 @@ export class AgentSession {
 	// =========================================================================
 
 	/**
-	 * Check if an error is retryable (overloaded, rate limit, server errors).
-	 * Context overflow errors are NOT retryable (handled by compaction instead).
-	 */
-	private _isRetryableError(message: AssistantMessage): boolean {
-		// Context overflow is handled by compaction, not retry.
-		if (isContextOverflow(message, this.model?.contextWindow ?? 0)) return false;
-		return isRetryableAssistantError(message);
-	}
-
-	/**
-	 * Prepare a retryable error for continuation with exponential backoff.
-	 * @returns true if the caller should continue the agent, false otherwise
-	 */
-	private async _prepareRetry(message: AssistantMessage): Promise<boolean> {
-		const settings = this.settingsManager.getRetrySettings();
-		if (!settings.enabled) {
-			return false;
-		}
-
-		this._retryAttempt++;
-
-		if (this._retryAttempt > settings.maxRetries) {
-			// Preserve the completed attempt count so post-run handling can emit the final failure.
-			this._retryAttempt--;
-			return false;
-		}
-
-		const delayMs = settings.baseDelayMs * 2 ** (this._retryAttempt - 1);
-
-		this._emit({
-			type: "auto_retry_start",
-			attempt: this._retryAttempt,
-			maxAttempts: settings.maxRetries,
-			delayMs,
-			errorMessage: message.errorMessage || "Unknown error",
-		});
-
-		// Remove error message from agent state (keep in session for history)
-		const messages = this.agent.state.messages;
-		if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
-			this.agent.state.messages = messages.slice(0, -1);
-		}
-
-		// Wait with exponential backoff (abortable)
-		this._retryAbortController = new AbortController();
-		try {
-			await sleep(delayMs, this._retryAbortController.signal);
-		} catch {
-			// Aborted during sleep - emit end event so UI can clean up
-			const attempt = this._retryAttempt;
-			this._retryAttempt = 0;
-			this._emit({
-				type: "auto_retry_end",
-				success: false,
-				attempt,
-				finalError: "Retry cancelled",
-			});
-			return false;
-		} finally {
-			this._retryAbortController = undefined;
-		}
-
-		return true;
-	}
-
-	/**
 	 * Cancel in-progress retry.
 	 */
 	abortRetry(): void {
 		this._retryAbortController?.abort();
-	}
-
-	/** lunr: errors that mark a subscription key dead — rotate without same-key backoff. */
-	private _isRotationError(message: AssistantMessage): boolean {
-		const errorMessage = message.errorMessage ?? "";
-		return isUsageLimitError(errorMessage) || isAuthInvalidError(errorMessage);
-	}
-
-	/**
-	 * lunr: multi-subscription rotation. When a run is about to fail final, switch
-	 * the provider to the next pooled key (mirrored into the credential store by
-	 * SubscriptionManager) and continue immediately — no backoff sleep. Returns
-	 * false when rotation is impossible, leaving the error as the final message.
-	 */
-	private async _tryRotateSubscriptionKey(message: AssistantMessage): Promise<boolean> {
-		const requestKey = this._modelRuntime.getRequestSubscriptionKey(message);
-		if (!requestKey) return false;
-		const providerId = requestKey.providerId;
-		// A runtime --api-key override wins over auth.json in RuntimeCredentials.read(),
-		// so mirroring a rotated key into the store would have no effect — skip rotation.
-		if (this._modelRuntime.hasRuntimeApiKey(providerId)) return false;
-		const manager = this._modelRuntime.subscriptionManager;
-
-		const errorMessage = message.errorMessage ?? "Unknown error";
-		const entry = await manager.rotateOnFailure(providerId, errorMessage, requestKey.fingerprint);
-		if (!entry) return false;
-
-		// Close out any in-flight retry indicator; a fresh key gets a fresh retry budget.
-		if (this._retryAttempt > 0) {
-			this._emit({ type: "auto_retry_end", success: true, attempt: this._retryAttempt });
-		}
-		this._retryAttempt = 0;
-
-		// Remove error message from agent state (keep in session for history) —
-		// same slice pattern as _prepareRetry.
-		const messages = this.agent.state.messages;
-		if (messages.length > 0 && messages[messages.length - 1].role === "assistant") {
-			this.agent.state.messages = messages.slice(0, -1);
-		}
-
-		this._emit({
-			type: "subscription_rotation",
-			providerId,
-			keyName: entry.name,
-			errorMessage,
-		});
-		return true;
 	}
 
 	/** Whether auto-retry is currently in progress */
@@ -3768,6 +3148,7 @@ export class AgentSession {
 			timestamp: Date.now(),
 			excludeFromContext: options?.excludeFromContext,
 		};
+		this._scrubSavedLogins(bashMessage);
 
 		// If agent is streaming, defer adding to avoid breaking tool_use/tool_result ordering
 		if (this.isStreaming) {
@@ -3861,205 +3242,7 @@ export class AgentSession {
 			throw new Error("Wait for the current response to finish before navigating the session tree.");
 		}
 		if (this._branchSummaryAbortController) throw new Error("Tree navigation is already in progress.");
-		return this._trackOperation(() => this._navigateTree(targetId, options));
-	}
-
-	private async _navigateTree(
-		targetId: string,
-		options: { summarize?: boolean; customInstructions?: string; replaceInstructions?: boolean; label?: string } = {},
-	): Promise<{
-		editorText?: string;
-		editorImages?: ImageContent[];
-		cancelled: boolean;
-		aborted?: boolean;
-		summaryEntry?: BranchSummaryEntry;
-	}> {
-		const oldLeafId = this.sessionManager.getLeafId();
-
-		// No-op if already at target
-		if (targetId === oldLeafId) {
-			return { cancelled: false };
-		}
-
-		// Model required for summarization
-		if (options.summarize && !this.model) {
-			throw new Error("No model available for summarization");
-		}
-
-		const targetEntry = this.sessionManager.getEntry(targetId);
-		if (!targetEntry) {
-			throw new Error(`Entry ${targetId} not found`);
-		}
-
-		// Collect entries to summarize (from old leaf to common ancestor)
-		const { entries: entriesToSummarize, commonAncestorId } = collectEntriesForBranchSummary(
-			this.sessionManager,
-			oldLeafId,
-			targetId,
-		);
-
-		// Prepare event data - mutable so extensions can override
-		let customInstructions = options.customInstructions;
-		let replaceInstructions = options.replaceInstructions;
-		let label = options.label;
-
-		const preparation: TreePreparation = {
-			targetId,
-			oldLeafId,
-			commonAncestorId,
-			entriesToSummarize,
-			userWantsSummary: options.summarize ?? false,
-			customInstructions,
-			replaceInstructions,
-			label,
-		};
-
-		// Set up abort controller for summarization
-		this._branchSummaryAbortController = new AbortController();
-
-		try {
-			let extensionSummary: { summary: string; details?: unknown } | undefined;
-			let fromExtension = false;
-
-			// Emit session_before_tree event
-			if (this._extensionRunner.hasHandlers("session_before_tree")) {
-				const result = (await this._extensionRunner.emit({
-					type: "session_before_tree",
-					preparation,
-					signal: this._branchSummaryAbortController.signal,
-				})) as SessionBeforeTreeResult | undefined;
-
-				if (result?.cancel) {
-					return { cancelled: true };
-				}
-
-				if (result?.summary && options.summarize) {
-					extensionSummary = result.summary;
-					fromExtension = true;
-				}
-
-				// Allow extensions to override instructions and label
-				if (result?.customInstructions !== undefined) {
-					customInstructions = result.customInstructions;
-				}
-				if (result?.replaceInstructions !== undefined) {
-					replaceInstructions = result.replaceInstructions;
-				}
-				if (result?.label !== undefined) {
-					label = result.label;
-				}
-			}
-
-			// Run default summarizer if needed
-			let summaryText: string | undefined;
-			let summaryDetails: unknown;
-			if (options.summarize && entriesToSummarize.length > 0 && !extensionSummary) {
-				const model = this.model!;
-				const { apiKey, headers, env } = await this._getSummarizationRequestAuth(model);
-				const branchSummarySettings = this.settingsManager.getBranchSummarySettings();
-				const result = await generateBranchSummary(entriesToSummarize, {
-					model,
-					apiKey,
-					headers,
-					env,
-					signal: this._branchSummaryAbortController.signal,
-					customInstructions,
-					replaceInstructions,
-					reserveTokens: branchSummarySettings.reserveTokens,
-					streamFn: this.agent.streamFn,
-					onUsage: (response) => this.sessionManager.appendRequestUsage("branch-summary", response),
-				});
-				if (result.aborted) {
-					return { cancelled: true, aborted: true };
-				}
-				if (result.error) {
-					throw new Error(result.error);
-				}
-				summaryText = result.summary;
-				summaryDetails = {
-					readFiles: result.readFiles || [],
-					modifiedFiles: result.modifiedFiles || [],
-				};
-			} else if (extensionSummary) {
-				summaryText = extensionSummary.summary;
-				summaryDetails = extensionSummary.details;
-			}
-
-			if (this._branchSummaryAbortController.signal.aborted) return { cancelled: true, aborted: true };
-			// Determine the new leaf position based on target type
-			let newLeafId: string | null;
-			let editorText: string | undefined;
-			let editorImages: ImageContent[] | undefined;
-
-			if (targetEntry.type === "message" && targetEntry.message.role === "user") {
-				// User message: leaf = parent (null if root), text goes to editor
-				newLeafId = targetEntry.parentId;
-				editorText = this._extractUserMessageText(targetEntry.message.content);
-				editorImages = this._extractUserMessageImages(targetEntry.message.content);
-			} else if (targetEntry.type === "custom_message") {
-				// Custom message: leaf = parent (null if root), text goes to editor
-				newLeafId = targetEntry.parentId;
-				editorText =
-					typeof targetEntry.content === "string"
-						? targetEntry.content
-						: targetEntry.content
-								.filter((c): c is { type: "text"; text: string } => c.type === "text")
-								.map((c) => c.text)
-								.join("");
-			} else {
-				// Non-user message: leaf = selected node
-				newLeafId = targetId;
-			}
-
-			// Switch leaf (with or without summary)
-			// Summary is attached at the navigation target position (newLeafId), not the old branch
-			let summaryEntry: BranchSummaryEntry | undefined;
-			if (summaryText) {
-				// Create summary at target position (can be null for root)
-				const summaryId = this.sessionManager.branchWithSummary(
-					newLeafId,
-					summaryText,
-					summaryDetails,
-					fromExtension,
-				);
-				summaryEntry = this.sessionManager.getEntry(summaryId) as BranchSummaryEntry;
-
-				// Attach label to the summary entry
-				if (label) {
-					this.sessionManager.appendLabelChange(summaryId, label);
-				}
-			} else if (newLeafId === null) {
-				// No summary, navigating to root - reset leaf
-				this.sessionManager.resetLeaf();
-			} else {
-				// No summary, navigating to non-root
-				this.sessionManager.branch(newLeafId);
-			}
-
-			// Attach label to target entry when not summarizing (no summary entry to label)
-			if (label && !summaryText) {
-				this.sessionManager.appendLabelChange(targetId, label);
-			}
-
-			// Update agent state
-			const sessionContext = this.sessionManager.buildSessionContext();
-			this.agent.state.messages = sessionContext.messages;
-
-			// Emit session_tree event
-			await this._extensionRunner.emit({
-				type: "session_tree",
-				newLeafId: this.sessionManager.getLeafId(),
-				oldLeafId,
-				summaryEntry,
-				fromExtension: summaryText ? fromExtension : undefined,
-			});
-
-			// Emit to custom tools
-
-			return { editorText, editorImages, cancelled: false, summaryEntry };
-		} finally {
-			this._branchSummaryAbortController = undefined;
-		}
+		return this._trackOperation(() => runTreeNavigation(this._treeNavigationHost, targetId, options));
 	}
 
 	/**
@@ -4067,42 +3250,37 @@ export class AgentSession {
 	 * another branch are not listed; /tree reaches those.
 	 */
 	getUserMessagesForForking(): Array<{ entryId: string; text: string }> {
-		const entries = this.sessionManager.getBranch();
-		const result: Array<{ entryId: string; text: string }> = [];
-
-		for (const entry of entries) {
-			if (entry.type !== "message") continue;
-			if (entry.message.role !== "user") continue;
-
-			const text = this._extractUserMessageText(entry.message.content);
-			if (text) {
-				result.push({ entryId: entry.id, text });
-			}
-		}
-
-		return result;
+		return getUserMessagesForForking(this._treeNavigationHost);
 	}
 
-	private _extractUserMessageText(content: string | Array<{ type: string; text?: string }>): string {
-		if (typeof content === "string") return content;
-		if (Array.isArray(content)) {
-			return content
-				.filter((c): c is { type: "text"; text: string } => c.type === "text")
-				.map((c) => c.text)
-				.join("");
-		}
-		return "";
-	}
-
-	private _extractUserMessageImages(
-		content: string | Array<{ type: string; mimeType?: string; data?: string }>,
-	): ImageContent[] | undefined {
-		if (typeof content === "string" || !Array.isArray(content)) return undefined;
-		const images = content.filter(
-			(part): part is ImageContent =>
-				part.type === "image" && typeof part.data === "string" && typeof part.mimeType === "string",
-		);
-		return images.length > 0 ? images : undefined;
+	// Builds the TreeNavigationHost. Members stay getters because the model and the extension
+	// runner change over the session's life; the abort controller is AgentSession's field.
+	private createTreeNavigationHost(): TreeNavigationHost {
+		const session = this;
+		return {
+			get agent() {
+				return session.agent;
+			},
+			get sessionManager() {
+				return session.sessionManager;
+			},
+			get settingsManager() {
+				return session.settingsManager;
+			},
+			get extensionRunner() {
+				return session._extensionRunner;
+			},
+			get model() {
+				return session.model;
+			},
+			get branchSummaryAbortController() {
+				return session._branchSummaryAbortController;
+			},
+			set branchSummaryAbortController(controller) {
+				session._branchSummaryAbortController = controller;
+			},
+			getSummarizationRequestAuth: (model) => this._getSummarizationRequestAuth(model),
+		};
 	}
 
 	/**
@@ -4190,16 +3368,22 @@ export class AgentSession {
 	 * @returns Path to exported file
 	 */
 	async exportToHtml(outputPath?: string): Promise<string> {
-		const [{ exportSessionToHtml }, { createToolHtmlRenderer }] = await Promise.all([
+		const [{ exportSessionToHtml }, { createToolHtmlRenderer }, { getBuiltinToolRenderer }] = await Promise.all([
 			import("./export-html/index.ts"),
 			import("./export-html/tool-renderer.ts"),
+			import("../modes/interactive/tool-renderers/index.ts"),
 		]);
 		const configuredThemeName = this.settingsManager.getTheme();
 		const themeName = configuredThemeName && getThemeByName(configuredThemeName) ? configuredThemeName : undefined;
 
 		// Create tool renderer if we have an extension runner (for custom tool HTML rendering)
 		const toolRenderer: ToolHtmlRenderer = createToolHtmlRenderer({
-			getToolDefinition: (name) => this.getToolDefinition(name),
+			// Built-in definitions carry no renderers; the export draws them as the TUI does.
+			getToolDefinition: (name) => {
+				const definition = this.getToolDefinition(name);
+				if (!definition || definition !== this._baseToolDefinitions.get(name)) return definition;
+				return { ...definition, ...getBuiltinToolRenderer(name) };
+			},
 			theme,
 			cwd: this.sessionManager.getCwd(),
 		});

@@ -1,22 +1,22 @@
-import { spawn } from "child_process";
 import { setTimeout as sleep } from "node:timers/promises";
+import { spawn, spawnSync } from "child_process";
+import { randomUUID } from "crypto";
 import { closeSync, existsSync, openSync, readFileSync, unlinkSync, writeFileSync } from "fs";
-import { join, dirname } from "path";
-import { fileURLToPath } from "url";
 import { createRequire } from "module";
 import net from "net";
-import { randomUUID } from "crypto";
+import { dirname, join } from "path";
+import { fileURLToPath } from "url";
 import { createMessageReader, writeMessage } from "./framing.ts";
 import {
-  ensureIntercomRuntimeDir,
-  getAgentDirPath,
-  getBrokerConnectTarget,
-  getIntercomDirPath,
-  INTERCOM_PROTOCOL_NAME,
-  INTERCOM_PROTOCOL_VERSION,
-  INTERCOM_RUNTIME_FILE_MODE,
-  restrictIntercomRuntimeFile,
-  type BrokerConnectTarget,
+	type BrokerConnectTarget,
+	ensureIntercomRuntimeDir,
+	getAgentDirPath,
+	getBrokerConnectTarget,
+	getIntercomDirPath,
+	INTERCOM_PROTOCOL_NAME,
+	INTERCOM_PROTOCOL_VERSION,
+	INTERCOM_RUNTIME_FILE_MODE,
+	restrictIntercomRuntimeFile,
 } from "./paths.ts";
 
 const INTERCOM_DIR = getIntercomDirPath();
@@ -27,434 +27,476 @@ const BROKER_STDERR = join(INTERCOM_DIR, "broker.stderr.log");
 const NATIVE_SUPERVISOR_CHANNEL_DIR_ENV = "PI_SUBAGENT_SUPERVISOR_CHANNEL_DIR";
 
 type BrokerLaunchSpec =
-  | {
-    kind: "direct";
-    command: string;
-    args: string[];
-  }
-  | {
-    kind: "windows-launcher";
-    command: string;
-    args: string[];
-    launcherPath: string;
-    launcherCommandLine: string;
-  };
+	| {
+			kind: "direct";
+			command: string;
+			args: string[];
+	  }
+	| {
+			kind: "windows-launcher";
+			command: string;
+			args: string[];
+			launcherPath: string;
+			launcherCommandLine: string;
+	  };
 
 export function getTsxCliPath(extensionDir: string = EXTENSION_DIR): string {
-  // Resolve tsx via Node's module resolution so it works regardless of whether
-  // tsx is bundled under extensionDir/node_modules or hoisted to a workspace
-  // root by npm. We resolve the tsx package main entry (its "exports" field
-  // does not expose ./dist/cli.mjs as a subpath) and then locate cli.mjs next
-  // to it. Falls back to the legacy relative path if resolution fails.
-  try {
-    const requireFromExtension = createRequire(import.meta.url);
-    const tsxMain = requireFromExtension.resolve("tsx");
-    return join(dirname(tsxMain), "cli.mjs");
-  } catch {
-    return join(extensionDir, "node_modules", "tsx", "dist", "cli.mjs");
-  }
+	// Resolve tsx via Node's module resolution so it works regardless of whether
+	// tsx is bundled under extensionDir/node_modules or hoisted to a workspace
+	// root by npm. We resolve the tsx package main entry (its "exports" field
+	// does not expose ./dist/cli.mjs as a subpath) and then locate cli.mjs next
+	// to it. Falls back to the legacy relative path if resolution fails.
+	try {
+		const requireFromExtension = createRequire(import.meta.url);
+		const tsxMain = requireFromExtension.resolve("tsx");
+		return join(dirname(tsxMain), "cli.mjs");
+	} catch {
+		return join(extensionDir, "node_modules", "tsx", "dist", "cli.mjs");
+	}
 }
 
 export function isNativeSupervisorChannelActive(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(env[NATIVE_SUPERVISOR_CHANNEL_DIR_ENV]?.trim());
+	return Boolean(env[NATIVE_SUPERVISOR_CHANNEL_DIR_ENV]?.trim());
 }
 
 export function resolveBrokerScriptPath(brokerDir: string = dirname(fileURLToPath(import.meta.url))): string {
-  const tsPath = join(brokerDir, "broker.ts");
-  if (existsSync(tsPath)) return tsPath;
-  return join(brokerDir, "broker.js");
+	const tsPath = join(brokerDir, "broker.ts");
+	if (existsSync(tsPath)) return tsPath;
+	return join(brokerDir, "broker.js");
 }
 
 function isCompiledBrokerScript(brokerPath: string): boolean {
-  return brokerPath.endsWith(".js");
+	return brokerPath.endsWith(".js");
 }
 
 function quoteWindowsArg(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
+	return `"${value.replace(/"/g, '""')}"`;
 }
 
 export function getWindowsHiddenLauncherPath(intercomDir: string = INTERCOM_DIR): string {
-  return join(intercomDir, "broker-launch.vbs");
+	return join(intercomDir, "broker-launch.vbs");
 }
 
 function usesDefaultBrokerCommand(brokerCommand: string, brokerArgs: string[]): boolean {
-  return brokerCommand === "npx"
-    && brokerArgs.length === 2
-    && brokerArgs[0] === "--no-install"
-    && brokerArgs[1] === "tsx";
+	return (
+		brokerCommand === "npx" && brokerArgs.length === 2 && brokerArgs[0] === "--no-install" && brokerArgs[1] === "tsx"
+	);
 }
 
 function defaultBrokerArgv(
-  brokerPath: string,
-  extensionDir: string,
-  nodePath: string,
-  brokerCommand: string,
-  brokerArgs: string[],
+	brokerPath: string,
+	extensionDir: string,
+	nodePath: string,
+	brokerCommand: string,
+	brokerArgs: string[],
 ): { command: string; args: string[] } {
-  if (usesDefaultBrokerCommand(brokerCommand, brokerArgs) && isCompiledBrokerScript(brokerPath)) {
-    return { command: nodePath, args: [brokerPath] };
-  }
-  if (usesDefaultBrokerCommand(brokerCommand, brokerArgs)) {
-    return { command: nodePath, args: [getTsxCliPath(extensionDir), brokerPath] };
-  }
-  return { command: brokerCommand, args: [...brokerArgs, brokerPath] };
+	if (usesDefaultBrokerCommand(brokerCommand, brokerArgs) && isCompiledBrokerScript(brokerPath)) {
+		return { command: nodePath, args: [brokerPath] };
+	}
+	if (usesDefaultBrokerCommand(brokerCommand, brokerArgs)) {
+		return { command: nodePath, args: [getTsxCliPath(extensionDir), brokerPath] };
+	}
+	return { command: brokerCommand, args: [...brokerArgs, brokerPath] };
 }
 
 function withWindowsStderr(commandLine: string, stderrLogPath?: string): string {
-  if (!stderrLogPath) return commandLine;
-  const redirected = `${commandLine} 1>NUL 2>>${quoteWindowsArg(stderrLogPath)}`;
-  return `cmd.exe /s /c "${redirected}"`;
+	if (!stderrLogPath) return commandLine;
+	const redirected = `${commandLine} 1>NUL 2>>${quoteWindowsArg(stderrLogPath)}`;
+	return `cmd.exe /s /c "${redirected}"`;
 }
 
 export function getWindowsBrokerCommandLine(
-  brokerPath: string,
-  extensionDir: string = EXTENSION_DIR,
-  nodePath: string = process.execPath,
-  brokerCommand = "npx",
-  brokerArgs: string[] = ["--no-install", "tsx"],
-  stderrLogPath?: string,
+	brokerPath: string,
+	extensionDir: string = EXTENSION_DIR,
+	nodePath: string = process.execPath,
+	brokerCommand = "npx",
+	brokerArgs: string[] = ["--no-install", "tsx"],
+	stderrLogPath?: string,
 ): string {
-  const argv = defaultBrokerArgv(brokerPath, extensionDir, nodePath, brokerCommand, brokerArgs);
-  const commandLine = [quoteWindowsArg(argv.command), ...argv.args.map(quoteWindowsArg)].join(" ");
-  return withWindowsStderr(commandLine, stderrLogPath);
+	const argv = defaultBrokerArgv(brokerPath, extensionDir, nodePath, brokerCommand, brokerArgs);
+	const commandLine = [quoteWindowsArg(argv.command), ...argv.args.map(quoteWindowsArg)].join(" ");
+	return withWindowsStderr(commandLine, stderrLogPath);
 }
 
 export function getWindowsHiddenLauncherScript(commandLine: string): string {
-  return [
-    'Set WshShell = CreateObject("WScript.Shell")',
-    `exitCode = WshShell.Run("${commandLine.replace(/"/g, '""')}", 0, True)`,
-    'Set WshShell = Nothing',
-    'WScript.Quit exitCode',
-    '',
-  ].join("\r\n");
+	return [
+		'Set WshShell = CreateObject("WScript.Shell")',
+		`exitCode = WshShell.Run("${commandLine.replace(/"/g, '""')}", 0, True)`,
+		"Set WshShell = Nothing",
+		"WScript.Quit exitCode",
+		"",
+	].join("\r\n");
 }
 
 export function isBrokerHealthOkMessage(message: unknown, requestId: string): boolean {
-  if (typeof message !== "object" || message === null || !("type" in message)) {
-    return false;
-  }
-  const response = message as Record<string, unknown>;
-  return response.type === "health_ok"
-    && response.requestId === requestId
-    && response.protocol === INTERCOM_PROTOCOL_NAME
-    && response.version === INTERCOM_PROTOCOL_VERSION;
+	if (typeof message !== "object" || message === null || !("type" in message)) {
+		return false;
+	}
+	const response = message as Record<string, unknown>;
+	return (
+		response.type === "health_ok" &&
+		response.requestId === requestId &&
+		response.protocol === INTERCOM_PROTOCOL_NAME &&
+		response.version === INTERCOM_PROTOCOL_VERSION
+	);
 }
 
 function writeWindowsHiddenLauncher(
-  commandLine: string,
-  launcherPath: string = getWindowsHiddenLauncherPath(),
+	commandLine: string,
+	launcherPath: string = getWindowsHiddenLauncherPath(),
 ): string {
-  ensureIntercomRuntimeDir(dirname(launcherPath));
-  writeFileSync(launcherPath, getWindowsHiddenLauncherScript(commandLine), {
-    encoding: "utf-8",
-    mode: INTERCOM_RUNTIME_FILE_MODE,
-  });
-  restrictIntercomRuntimeFile(launcherPath);
-  return launcherPath;
+	ensureIntercomRuntimeDir(dirname(launcherPath));
+	writeFileSync(launcherPath, getWindowsHiddenLauncherScript(commandLine), {
+		encoding: "utf-8",
+		mode: INTERCOM_RUNTIME_FILE_MODE,
+	});
+	restrictIntercomRuntimeFile(launcherPath);
+	return launcherPath;
 }
 
 export function getBrokerLaunchSpec(
-  brokerPath: string,
-  brokerCommand: string,
-  brokerArgs: string[],
-  extensionDir: string = EXTENSION_DIR,
-  platform: NodeJS.Platform = process.platform,
-  intercomDir: string = INTERCOM_DIR,
-  nodePath: string = process.execPath,
-  stderrLogPath?: string,
+	brokerPath: string,
+	brokerCommand: string,
+	brokerArgs: string[],
+	extensionDir: string = EXTENSION_DIR,
+	platform: NodeJS.Platform = process.platform,
+	intercomDir: string = INTERCOM_DIR,
+	nodePath: string = process.execPath,
+	stderrLogPath?: string,
 ): BrokerLaunchSpec {
-  if (platform === "win32") {
-    const launcherPath = getWindowsHiddenLauncherPath(intercomDir);
-    return {
-      kind: "windows-launcher",
-      command: "wscript.exe",
-      args: ["//B", "//NoLogo", launcherPath],
-      launcherPath,
-      launcherCommandLine: getWindowsBrokerCommandLine(
-        brokerPath,
-        extensionDir,
-        nodePath,
-        brokerCommand,
-        brokerArgs,
-        stderrLogPath,
-      ),
-    };
-  }
+	if (platform === "win32") {
+		const launcherPath = getWindowsHiddenLauncherPath(intercomDir);
+		return {
+			kind: "windows-launcher",
+			command: "wscript.exe",
+			args: ["//B", "//NoLogo", launcherPath],
+			launcherPath,
+			launcherCommandLine: getWindowsBrokerCommandLine(
+				brokerPath,
+				extensionDir,
+				nodePath,
+				brokerCommand,
+				brokerArgs,
+				stderrLogPath,
+			),
+		};
+	}
 
-  const argv = defaultBrokerArgv(brokerPath, extensionDir, nodePath, brokerCommand, brokerArgs);
-  return {
-    kind: "direct",
-    command: argv.command,
-    args: argv.args,
-  };
+	const argv = defaultBrokerArgv(brokerPath, extensionDir, nodePath, brokerCommand, brokerArgs);
+	return {
+		kind: "direct",
+		command: argv.command,
+		args: argv.args,
+	};
 }
 
 export function getBrokerSpawnOptions(
-  extensionDir: string = EXTENSION_DIR,
-  env: NodeJS.ProcessEnv = process.env,
-  stderrFd?: number,
+	extensionDir: string = EXTENSION_DIR,
+	env: NodeJS.ProcessEnv = process.env,
+	stderrFd?: number,
 ): {
-  detached: true;
-  stdio: "ignore" | ["ignore", "ignore", number];
-  cwd: string;
-  env: NodeJS.ProcessEnv;
-  windowsHide: true;
+	detached: true;
+	stdio: "ignore" | ["ignore", "ignore", number];
+	cwd: string;
+	env: NodeJS.ProcessEnv;
+	windowsHide: true;
 } {
-  return {
-    detached: true,
-    stdio: stderrFd === undefined ? "ignore" : ["ignore", "ignore", stderrFd],
-    cwd: extensionDir,
-    env: { ...env, PI_CODING_AGENT_DIR: getAgentDirPath(env), NODE_NO_WARNINGS: "1" },
-    windowsHide: true,
-  };
+	return {
+		detached: true,
+		stdio: stderrFd === undefined ? "ignore" : ["ignore", "ignore", stderrFd],
+		cwd: extensionDir,
+		env: { ...env, PI_CODING_AGENT_DIR: getAgentDirPath(env), NODE_NO_WARNINGS: "1" },
+		windowsHide: true,
+	};
 }
 
 function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error));
+	return error instanceof Error ? error : new Error(String(error));
 }
 
 export async function spawnBrokerIfNeeded(brokerCommand: string, brokerArgs: string[]): Promise<void> {
-  if (isNativeSupervisorChannelActive()) {
-    return;
-  }
+	if (isNativeSupervisorChannelActive()) {
+		return;
+	}
 
-  ensureIntercomRuntimeDir(INTERCOM_DIR);
+	ensureIntercomRuntimeDir(INTERCOM_DIR);
 
-  if (await isBrokerRunning()) {
-    return;
-  }
+	if (await isBrokerRunning()) {
+		return;
+	}
 
-  const ownsLock = acquireSpawnLock();
-  try {
-    if (!ownsLock) {
-      await waitForBroker();
-      return;
-    }
-    if (await isBrokerRunning()) {
-      return;
-    }
+	const ownsLock = acquireSpawnLock();
+	try {
+		if (!ownsLock) {
+			await waitForBroker();
+			return;
+		}
+		if (await isBrokerRunning()) {
+			return;
+		}
 
-    const brokerPath = resolveBrokerScriptPath();
-    const launch = getBrokerLaunchSpec(
-      brokerPath,
-      brokerCommand,
-      brokerArgs,
-      EXTENSION_DIR,
-      process.platform,
-      INTERCOM_DIR,
-      process.execPath,
-      BROKER_STDERR,
-    );
-    if (launch.kind === "windows-launcher") {
-      writeWindowsHiddenLauncher(launch.launcherCommandLine, launch.launcherPath);
-    }
-    let stderrFd: number | undefined;
-    if (launch.kind === "windows-launcher") {
-      // cmd.exe cannot redirect into a log held open by the parent on Windows.
-      writeFileSync(BROKER_STDERR, "", { mode: INTERCOM_RUNTIME_FILE_MODE });
-    } else {
-      stderrFd = openSync(BROKER_STDERR, "w", INTERCOM_RUNTIME_FILE_MODE);
-    }
-    try {
-      const child = spawn(launch.command, launch.args, getBrokerSpawnOptions(EXTENSION_DIR, process.env, stderrFd));
-      child.unref();
+		const brokerPath = resolveBrokerScriptPath();
+		const launch = getBrokerLaunchSpec(
+			brokerPath,
+			brokerCommand,
+			brokerArgs,
+			EXTENSION_DIR,
+			process.platform,
+			INTERCOM_DIR,
+			process.execPath,
+			BROKER_STDERR,
+		);
+		if (launch.kind === "windows-launcher") {
+			writeWindowsHiddenLauncher(launch.launcherCommandLine, launch.launcherPath);
+		}
+		let stderrFd: number | undefined;
+		if (launch.kind === "windows-launcher") {
+			// cmd.exe cannot redirect into a log held open by the parent on Windows.
+			writeFileSync(BROKER_STDERR, "", { mode: INTERCOM_RUNTIME_FILE_MODE });
+		} else {
+			stderrFd = openSync(BROKER_STDERR, "w", INTERCOM_RUNTIME_FILE_MODE);
+		}
+		try {
+			const child = spawn(launch.command, launch.args, getBrokerSpawnOptions(EXTENSION_DIR, process.env, stderrFd));
+			child.unref();
 
-      await new Promise<void>((resolve, reject) => {
-        const healthCheck = new AbortController();
-        const cleanup = () => {
-          healthCheck.abort();
-          child.off("error", onError);
-          child.off("exit", onExit);
-          // The hidden launcher monitors startup only; its broker runs independently.
-          if (launch.kind === "windows-launcher" && child.pid && child.exitCode === null && child.signalCode === null) {
-            child.kill();
-          }
-        };
+			await new Promise<void>((resolve, reject) => {
+				const healthCheck = new AbortController();
+				const cleanup = () => {
+					healthCheck.abort();
+					child.off("error", onError);
+					child.off("exit", onExit);
+					// The hidden launcher monitors startup only; its broker runs independently.
+					if (
+						launch.kind === "windows-launcher" &&
+						child.pid &&
+						child.exitCode === null &&
+						child.signalCode === null
+					) {
+						child.kill();
+					}
+				};
 
-        const onError = (error: Error) => {
-          cleanup();
-          reject(new Error(`Failed to spawn intercom broker: ${error.message}`, { cause: error }));
-        };
+				const onError = (error: Error) => {
+					cleanup();
+					reject(new Error(`Failed to spawn intercom broker: ${error.message}`, { cause: error }));
+				};
 
-        const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
-          cleanup();
-          if (signal) {
-            reject(new Error(`Intercom broker exited before startup with signal ${signal}`));
-            return;
-          }
-          reject(new Error(`Intercom broker exited before startup with code ${code ?? "unknown"}`));
-        };
+				const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+					cleanup();
+					if (signal) {
+						reject(new Error(`Intercom broker exited before startup with signal ${signal}`));
+						return;
+					}
+					reject(new Error(`Intercom broker exited before startup with code ${code ?? "unknown"}`));
+				};
 
-        child.once("error", onError);
-        child.once("exit", onExit);
-        waitForBroker(5000, healthCheck.signal).then(() => {
-          cleanup();
-          resolve();
-        }, (error) => {
-          cleanup();
-          reject(toError(error));
-        });
-      });
-    } finally {
-      if (stderrFd !== undefined) {
-        try {
-          closeSync(stderrFd);
-        } catch {
-          // The child already inherited this fd; failing to close the parent copy is non-fatal.
-        }
-      }
-    }
-  } catch (error) {
-    const cause = toError(error);
-    throw new Error(`${cause.message}\nStartup log: ${BROKER_STDERR}`, { cause });
-  } finally {
-    if (ownsLock) releaseSpawnLock();
-  }
+				child.once("error", onError);
+				child.once("exit", onExit);
+				waitForBroker(5000, healthCheck.signal).then(
+					() => {
+						cleanup();
+						resolve();
+					},
+					(error) => {
+						// On Windows the launcher waits on its broker, so its process tree still holds a broker
+						// that never listened. cleanup() kills only the launcher, so end the tree first.
+						if (
+							launch.kind === "windows-launcher" &&
+							child.pid &&
+							child.exitCode === null &&
+							child.signalCode === null
+						) {
+							// A full path, so a taskkill.exe in the project directory cannot run instead.
+							const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+							spawnSync(taskkill, ["/F", "/T", "/PID", String(child.pid)], {
+								stdio: "ignore",
+								windowsHide: true,
+								timeout: 5_000,
+							});
+						}
+						cleanup();
+						// A broker that never listened can be stuck in Node's own startup, for example when a
+						// pids cgroup limit refuses its threads. It runs no code that could exit, so kill it.
+						// The detached child leads its own process group, which also holds a launcher's broker.
+						if (
+							launch.kind === "direct" &&
+							process.platform !== "win32" &&
+							child.pid &&
+							child.exitCode === null &&
+							child.signalCode === null
+						) {
+							try {
+								process.kill(-child.pid, "SIGKILL");
+							} catch {
+								// The group already exited.
+							}
+						}
+						reject(toError(error));
+					},
+				);
+			});
+		} finally {
+			if (stderrFd !== undefined) {
+				try {
+					closeSync(stderrFd);
+				} catch {
+					// The child already inherited this fd; failing to close the parent copy is non-fatal.
+				}
+			}
+		}
+	} catch (error) {
+		const cause = toError(error);
+		throw new Error(`${cause.message}\nStartup log: ${BROKER_STDERR}`, { cause });
+	} finally {
+		if (ownsLock) releaseSpawnLock();
+	}
 }
 
 async function isBrokerRunning(): Promise<boolean> {
-  if (await checkSocketConnectable()) {
-    return true;
-  }
+	if (await checkSocketConnectable()) {
+		return true;
+	}
 
-  if (!existsSync(BROKER_PID)) return false;
+	if (!existsSync(BROKER_PID)) return false;
 
-  try {
-    const pid = parseInt(readFileSync(BROKER_PID, "utf-8").trim(), 10);
-    if (!Number.isFinite(pid)) return false;
-    process.kill(pid, 0);
-    return checkSocketConnectable();
-  } catch {
-    // Missing or unreadable PID state means there is no live broker to reuse.
-    return false;
-  }
+	try {
+		const pid = parseInt(readFileSync(BROKER_PID, "utf-8").trim(), 10);
+		if (!Number.isFinite(pid)) return false;
+		process.kill(pid, 0);
+		return checkSocketConnectable();
+	} catch {
+		// Missing or unreadable PID state means there is no live broker to reuse.
+		return false;
+	}
 }
 
 function connectToBrokerTarget(target: BrokerConnectTarget): net.Socket {
-  return typeof target === "string"
-    ? net.connect(target)
-    : net.connect({ host: target.host, port: target.port });
+	return typeof target === "string" ? net.connect(target) : net.connect({ host: target.host, port: target.port });
 }
 
 function checkSocketConnectable(): Promise<boolean> {
-  return new Promise((resolve) => {
-    let target: BrokerConnectTarget;
-    try {
-      target = getBrokerConnectTarget();
-    } catch {
-      resolve(false);
-      return;
-    }
+	return new Promise((resolve) => {
+		let target: BrokerConnectTarget;
+		try {
+			target = getBrokerConnectTarget();
+		} catch {
+			resolve(false);
+			return;
+		}
 
-    const socket = connectToBrokerTarget(target);
-    const requestId = randomUUID();
-    const expectedStateId = typeof target === "string" ? undefined : target.stateId;
-    let settled = false;
-    const finish = (isConnected: boolean) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timeout);
-      socket.off("connect", onConnect);
-      socket.off("error", onError);
-      socket.off("data", reader);
-      socket.destroy();
-      resolve(isConnected);
-    };
-    const onConnect = () => {
-      try {
-        writeMessage(socket, {
-          type: "health",
-          requestId,
-          ...(expectedStateId ? { stateId: expectedStateId } : {}),
-        });
-      } catch {
-        finish(false);
-      }
-    };
-    const onError = () => finish(false);
-    const reader = createMessageReader((message) => {
-      finish(isBrokerHealthOkMessage(message, requestId));
-    }, () => finish(false));
-    socket.on("connect", onConnect);
-    socket.on("error", onError);
-    socket.on("data", reader);
-    const timeout = setTimeout(() => finish(false), 1000);
-  });
+		const socket = connectToBrokerTarget(target);
+		const requestId = randomUUID();
+		const expectedStateId = typeof target === "string" ? undefined : target.stateId;
+		let settled = false;
+		const finish = (isConnected: boolean) => {
+			if (settled) {
+				return;
+			}
+			settled = true;
+			clearTimeout(timeout);
+			socket.off("connect", onConnect);
+			socket.off("error", onError);
+			socket.off("data", reader);
+			socket.destroy();
+			resolve(isConnected);
+		};
+		const onConnect = () => {
+			try {
+				writeMessage(socket, {
+					type: "health",
+					requestId,
+					...(expectedStateId ? { stateId: expectedStateId } : {}),
+				});
+			} catch {
+				finish(false);
+			}
+		};
+		const onError = () => finish(false);
+		const reader = createMessageReader(
+			(message) => {
+				finish(isBrokerHealthOkMessage(message, requestId));
+			},
+			() => finish(false),
+		);
+		socket.on("connect", onConnect);
+		socket.on("error", onError);
+		socket.on("data", reader);
+		const timeout = setTimeout(() => finish(false), 1000);
+	});
 }
 
 function acquireSpawnLock(): boolean {
-  const maxRetries = 5;
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    try {
-      writeFileSync(BROKER_SPAWN_LOCK, `${process.pid}\n${Date.now()}\n`, {
-        flag: "wx",
-        mode: INTERCOM_RUNTIME_FILE_MODE,
-      });
-      restrictIntercomRuntimeFile(BROKER_SPAWN_LOCK);
-      return true;
-    } catch (error) {
-      if (!(error instanceof Error) || (error as NodeJS.ErrnoException).code !== "EEXIST") {
-        throw error;
-      }
-      if (isSpawnLockStale()) {
-        try {
-          unlinkSync(BROKER_SPAWN_LOCK);
-        } catch {
-          // If we can't delete the stale lock, retry a few times before giving up
-        }
-        continue;
-      }
-      return false;
-    }
-  }
-  return false;
+	const maxRetries = 5;
+	for (let attempt = 0; attempt < maxRetries; attempt++) {
+		try {
+			writeFileSync(BROKER_SPAWN_LOCK, `${process.pid}\n${Date.now()}\n`, {
+				flag: "wx",
+				mode: INTERCOM_RUNTIME_FILE_MODE,
+			});
+			restrictIntercomRuntimeFile(BROKER_SPAWN_LOCK);
+			return true;
+		} catch (error) {
+			if (!(error instanceof Error) || (error as NodeJS.ErrnoException).code !== "EEXIST") {
+				throw error;
+			}
+			if (isSpawnLockStale()) {
+				try {
+					unlinkSync(BROKER_SPAWN_LOCK);
+				} catch {
+					// If we can't delete the stale lock, retry a few times before giving up
+				}
+				continue;
+			}
+			return false;
+		}
+	}
+	return false;
 }
 
 function isSpawnLockStale(): boolean {
-  if (!existsSync(BROKER_SPAWN_LOCK)) {
-    return false;
-  }
+	if (!existsSync(BROKER_SPAWN_LOCK)) {
+		return false;
+	}
 
-  try {
-    const [pidLine = "", createdAtLine = "0"] = readFileSync(BROKER_SPAWN_LOCK, "utf-8").trim().split("\n");
-    const pid = Number.parseInt(pidLine, 10);
-    const createdAt = Number.parseInt(createdAtLine, 10);
-    const ageMs = Date.now() - createdAt;
+	try {
+		const [pidLine = "", createdAtLine = "0"] = readFileSync(BROKER_SPAWN_LOCK, "utf-8").trim().split("\n");
+		const pid = Number.parseInt(pidLine, 10);
+		const createdAt = Number.parseInt(createdAtLine, 10);
+		const ageMs = Date.now() - createdAt;
 
-    if (Number.isFinite(pid)) {
-      try {
-        process.kill(pid, 0);
-      } catch {
-        // The process that created the lock is gone.
-        return true;
-      }
-    }
+		if (Number.isFinite(pid)) {
+			try {
+				process.kill(pid, 0);
+			} catch {
+				// The process that created the lock is gone.
+				return true;
+			}
+		}
 
-    return !Number.isFinite(createdAt) || ageMs > 10_000;
-  } catch {
-    // Unreadable lock contents are treated as stale so a new broker can start.
-    return true;
-  }
+		return !Number.isFinite(createdAt) || ageMs > 10_000;
+	} catch {
+		// Unreadable lock contents are treated as stale so a new broker can start.
+		return true;
+	}
 }
 
 function releaseSpawnLock(): void {
-  try {
-    unlinkSync(BROKER_SPAWN_LOCK);
-  } catch {
-    // Another cleanup path may already have removed the lock.
-  }
+	try {
+		unlinkSync(BROKER_SPAWN_LOCK);
+	} catch {
+		// Another cleanup path may already have removed the lock.
+	}
 }
 
 async function waitForBroker(timeoutMs = 5000, signal?: AbortSignal): Promise<void> {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    signal?.throwIfAborted();
-    if (await checkSocketConnectable()) {
-      return;
-    }
-    await sleep(100, undefined, { signal });
-  }
-  throw new Error("Broker failed to start within timeout");
+	const start = Date.now();
+	while (Date.now() - start < timeoutMs) {
+		signal?.throwIfAborted();
+		if (await checkSocketConnectable()) {
+			return;
+		}
+		await sleep(100, undefined, { signal });
+	}
+	throw new Error("Broker failed to start within timeout");
 }

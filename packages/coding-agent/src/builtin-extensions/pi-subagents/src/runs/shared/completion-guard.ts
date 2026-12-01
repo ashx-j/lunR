@@ -42,9 +42,10 @@ export function hasMutationToolCall(messages: Message[]): boolean {
 			if (part.type !== "toolCall") continue;
 			if (part.name === "edit" || part.name === "write") return true;
 			if (part.name !== "bash") continue;
-			const args = typeof part.arguments === "object" && part.arguments !== null && !Array.isArray(part.arguments)
-				? part.arguments as Record<string, unknown>
-				: {};
+			const args =
+				typeof part.arguments === "object" && part.arguments !== null && !Array.isArray(part.arguments)
+					? (part.arguments as Record<string, unknown>)
+					: {};
 			if (typeof args.command === "string" && isMutatingBashCommand(args.command)) return true;
 		}
 	}

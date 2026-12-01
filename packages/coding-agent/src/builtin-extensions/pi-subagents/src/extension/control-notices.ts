@@ -1,5 +1,9 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { controlNotificationKey, formatControlNoticeMessage, isDiagnosticControlEvent } from "../runs/shared/subagent-control.ts";
+import {
+	controlNotificationKey,
+	formatControlNoticeMessage,
+	isDiagnosticControlEvent,
+} from "../runs/shared/subagent-control.ts";
 import type { ControlEvent, SubagentState } from "../shared/types.ts";
 
 export const SUBAGENT_CONTROL_MESSAGE_TYPE = "subagent_control_notice";

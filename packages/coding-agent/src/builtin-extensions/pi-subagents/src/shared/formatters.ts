@@ -4,10 +4,10 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ModelSelection, Usage, SingleResult } from "./types.ts";
+import { splitKnownThinkingSuffix, THINKING_LEVELS } from "./model-info.ts";
 import type { ChainStep } from "./settings.ts";
 import { isDynamicParallelStep, isParallelStep } from "./settings.ts";
-import { splitKnownThinkingSuffix, THINKING_LEVELS } from "./model-info.ts";
+import type { ModelSelection, SingleResult, Usage } from "./types.ts";
 
 /**
  * Format token count with k suffix for large numbers
@@ -58,9 +58,10 @@ function formatModelId(model?: string): string {
 /** Compact badge: selected tier, or explicit/resolved model id. No thinking suffix. */
 export function formatCompactModelBadge(selection?: CompactModelSelection, resolvedModel?: string): string {
 	if (selection?.kind === "tier" && selection.tier) return selection.tier;
-	const explicit = selection?.kind === "model" && typeof selection.model === "string" && selection.model.trim()
-		? selection.model
-		: undefined;
+	const explicit =
+		selection?.kind === "model" && typeof selection.model === "string" && selection.model.trim()
+			? selection.model
+			: undefined;
 	return formatModelId(explicit ?? resolvedModel);
 }
 
@@ -99,7 +100,13 @@ export function buildChainSummary(
 	failedStep?: { index: number; error: string },
 ): string {
 	const stepNames = steps
-		.map((step) => (isParallelStep(step) ? `parallel[${step.parallel.length}]` : isDynamicParallelStep(step) ? `expand:${step.parallel.agent}` : step.agent))
+		.map((step) =>
+			isParallelStep(step)
+				? `parallel[${step.parallel.length}]`
+				: isDynamicParallelStep(step)
+					? `expand:${step.parallel.agent}`
+					: step.agent,
+		)
 		.join(" → ");
 
 	const totalDuration = results.reduce((sum, r) => sum + (r.progress?.durationMs || 0), 0);
@@ -109,7 +116,10 @@ export function buildChainSummary(
 	const hasProgress = fs.existsSync(progressPath);
 	const allSkills = new Set<string>();
 	for (const r of results) {
-		if (r.skills) r.skills.forEach((s) => allSkills.add(s));
+		if (r.skills)
+			r.skills.forEach((s) => {
+				allSkills.add(s);
+			});
 	}
 	const skillsLine = allSkills.size > 0 ? `🔧 Skills: ${[...allSkills].join(", ")}` : "";
 
@@ -142,11 +152,8 @@ export function formatToolCall(name: string, args: Record<string, unknown>, expa
 		case "read":
 		case "write":
 		case "edit": {
-			const target = typeof args.path === "string"
-				? args.path
-				: typeof args.file_path === "string"
-					? args.file_path
-					: "";
+			const target =
+				typeof args.path === "string" ? args.path : typeof args.file_path === "string" ? args.file_path : "";
 			return `${name} ${shortenPath(target)}`;
 		}
 		default: {

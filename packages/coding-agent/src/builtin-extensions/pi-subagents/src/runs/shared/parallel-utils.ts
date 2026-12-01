@@ -1,3 +1,5 @@
+import type { Materialized } from "../../shared/settings.ts";
+
 export interface RunnerSubagentStep {
 	completionTask?: string;
 	/** Session id of the direct parent session for permission-system ask forwarding. */
@@ -72,7 +74,8 @@ export interface DynamicRunnerGroup {
 	phase?: string;
 	label?: string;
 	sessionFiles?: (string | undefined)[];
-	thinkingOverrides?: (string | undefined)[];
+	// false means no override, like undefined; the runner applies only truthy levels.
+	thinkingOverrides?: (string | false | undefined)[];
 	effectiveAcceptance?: import("../../shared/types.ts").ResolvedAcceptanceConfig;
 	acceptanceInput?: import("../../shared/types.ts").AcceptanceInput;
 	acceptanceRole?: import("../../shared/types.ts").AcceptanceRole;
@@ -80,12 +83,24 @@ export interface DynamicRunnerGroup {
 
 export type RunnerStep = RunnerSubagentStep | ParallelStepGroup | DynamicRunnerGroup;
 
+/** A runner step as the async step builder creates it, with `agent` set on every child. */
+export type BuiltRunnerSubagentStep = Materialized<RunnerSubagentStep>;
+export type BuiltRunnerStep =
+	| BuiltRunnerSubagentStep
+	| (Omit<ParallelStepGroup, "parallel"> & { parallel: BuiltRunnerSubagentStep[] })
+	| (Omit<DynamicRunnerGroup, "parallel"> & { parallel: BuiltRunnerSubagentStep });
+
 export function isParallelGroup(step: RunnerStep): step is ParallelStepGroup {
 	return "parallel" in step && Array.isArray(step.parallel);
 }
 
 export function isDynamicRunnerGroup(step: RunnerStep): step is DynamicRunnerGroup {
-	return "expand" in step && "collect" in step && "parallel" in step && !Array.isArray((step as { parallel?: unknown }).parallel);
+	return (
+		"expand" in step &&
+		"collect" in step &&
+		"parallel" in step &&
+		!Array.isArray((step as { parallel?: unknown }).parallel)
+	);
 }
 
 export function flattenSteps(steps: RunnerStep[]): RunnerSubagentStep[] {
@@ -94,7 +109,6 @@ export function flattenSteps(steps: RunnerStep[]): RunnerSubagentStep[] {
 		if (isParallelGroup(step)) {
 			for (const task of step.parallel) flat.push(task);
 		} else if (isDynamicRunnerGroup(step)) {
-			continue;
 		} else {
 			flat.push(step);
 		}
@@ -181,7 +195,8 @@ export async function mapConcurrent<T, R>(
 			let acquired = false;
 			try {
 				try {
-					await (i === 0 ? waitForLaunch(0, signal) : launchReady ??= waitForLaunch(launchDeadline - Date.now(), signal));
+					if (i !== 0) launchReady ??= waitForLaunch(launchDeadline - Date.now(), signal);
+					await (i === 0 ? waitForLaunch(0, signal) : launchReady);
 					if (globalSemaphore) {
 						await globalSemaphore.acquire(signal);
 						acquired = true;
@@ -218,17 +233,15 @@ export interface ParallelTaskResult {
 
 export function aggregateParallelOutputs(
 	results: ParallelTaskResult[],
-	headerFormat: (index: number, agent: string) => string = (i, agent) =>
-		`=== Parallel Task ${i + 1} (${agent}) ===`,
+	headerFormat: (index: number, agent: string) => string = (i, agent) => `=== Parallel Task ${i + 1} (${agent}) ===`,
 ): string {
 	return results
 		.map((r, i) => {
 			const header = headerFormat(r.taskIndex ?? i, r.agent);
 			const hasOutput = Boolean(r.output?.trim());
-			const status =
-				r.timedOut
-					? `TIMED OUT${r.error ? `: ${r.error}` : ""}`
-					: r.exitCode === -1
+			const status = r.timedOut
+				? `TIMED OUT${r.error ? `: ${r.error}` : ""}`
+				: r.exitCode === -1
 					? "SKIPPED"
 					: r.exitCode !== 0 && r.exitCode !== null
 						? `FAILED (exit code ${r.exitCode})${r.error ? `: ${r.error}` : ""}`
@@ -238,7 +251,7 @@ export function aggregateParallelOutputs(
 								? `EMPTY OUTPUT (expected output file missing: ${r.outputTargetPath})`
 								: !hasOutput && !r.outputTargetPath
 									? "EMPTY OUTPUT (no textual response returned)"
-							: "";
+									: "";
 			const body = status ? (hasOutput ? `${status}\n${r.output}` : status) : r.output;
 			return `${header}\n${body}`;
 		})

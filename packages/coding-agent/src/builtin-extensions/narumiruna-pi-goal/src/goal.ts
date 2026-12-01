@@ -1,11 +1,12 @@
 // lunr: defineTool imported from the concrete module, NOT the package barrel —
 // the barrel re-exports main.ts which imports this extension (cycle).
-import { defineTool } from "../../../core/extensions/types.js";
-import { isCronFire } from "../../../core/cron/fire-guard.js";
-import { getMarkdownTheme } from "../../../modes/interactive/theme/theme.js";
+
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
 import { Container, Markdown, Text } from "@earendil-works/pi-tui";
+import { Type } from "typebox";
+import { isCronFire } from "../../../core/cron/fire-guard.js";
+import { defineTool } from "../../../core/extensions/types.js";
+import { getMarkdownTheme } from "../../../core/theme/theme.js";
 import { currentTokenTotal } from "./accounting.js";
 import { completeGoalArguments, parseCommand } from "./command.js";
 import { GoalCommandController } from "./commands.js";
@@ -93,8 +94,7 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 	const clearGoalRecoveryForGoal = runtime.clearGoalRecoveryForGoal.bind(runtime);
 	const blockStaleGoalToolCalls = runtime.blockStaleGoalToolCalls.bind(runtime);
 	const cancelContinuationWork = runtime.cancelContinuationWork.bind(runtime);
-	const consumeCancelledContinuationPrompt =
-		runtime.consumeCancelledContinuationPrompt.bind(runtime);
+	const consumeCancelledContinuationPrompt = runtime.consumeCancelledContinuationPrompt.bind(runtime);
 	const consumeStaleOwnedGoalPrompt = runtime.consumeStaleOwnedGoalPrompt.bind(runtime);
 	const consumePendingGoalPrompt = runtime.consumeOwnedGoalPrompt.bind(runtime);
 	const markContinuationStarted = runtime.markContinuationStarted.bind(runtime);
@@ -102,14 +102,9 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 	const clearActiveGoal = runtime.clearActiveGoal.bind(runtime);
 	const showCompletionStatus = runtime.showCompletionStatus.bind(runtime);
 	const restoreGoalToolsHiddenByPolicy = runtime.restoreGoalToolsHiddenByPolicy.bind(runtime);
-	const sendOwnedGoalPrompt = (
-		_pi: ExtensionAPI,
-		ctx: StatusContext,
-		goalId: string,
-		prompt: string,
-	) => runtime.sendOwnedGoalPrompt(ctx, goalId, prompt);
-	const dispatchPendingQueueActionIfSettled =
-		commands.dispatchPendingQueueActionIfSettled.bind(commands);
+	const sendOwnedGoalPrompt = (_pi: ExtensionAPI, ctx: StatusContext, goalId: string, prompt: string) =>
+		runtime.sendOwnedGoalPrompt(ctx, goalId, prompt);
+	const dispatchPendingQueueActionIfSettled = commands.dispatchPendingQueueActionIfSettled.bind(commands);
 
 	const emitGoalCompleteMessage = (summary: string) => {
 		const text = summary.startsWith("Goal complete") ? summary : summary;
@@ -129,9 +124,11 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 						.map((block) => ("text" in block ? block.text : ""))
 						.join("\n");
 		const c = new Container();
-		c.addChild(new Markdown(`● ${raw}`, 1, 0, getMarkdownTheme(), {
-			color: (content) => theme.fg("text", content),
-		}));
+		c.addChild(
+			new Markdown(`● ${raw}`, 1, 0, getMarkdownTheme(), {
+				color: (content) => theme.fg("text", content),
+			}),
+		);
 		return c;
 	});
 
@@ -345,8 +342,7 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 			const requestedGoalId = typeof params.goal_id === "string" ? params.goal_id.trim() : "";
 			const reason = typeof params.reason === "string" ? params.reason.trim() : "";
 			const evidence = typeof params.evidence === "string" ? params.evidence.trim() : "";
-			const repeatedTurns =
-				typeof params.repeated_turns === "number" ? params.repeated_turns : Number.NaN;
+			const repeatedTurns = typeof params.repeated_turns === "number" ? params.repeated_turns : Number.NaN;
 			const reject = (rejectionReason: string, terminate = false) => {
 				const rejection = `goal_blocked rejected: ${rejectionReason}.`;
 				ctx.ui.notify(rejection, "warning");
@@ -437,10 +433,7 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 				return;
 			}
 			if (runtime.pendingQueueAction && result.kind !== "show" && result.kind !== "clear") {
-				ctx.ui.notify(
-					"A queued goal change is waiting for lunR to settle. Retry after it finishes.",
-					"warning",
-				);
+				ctx.ui.notify("A queued goal change is waiting for lunR to settle. Retry after it finishes.", "warning");
 				return;
 			}
 
@@ -493,21 +486,14 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 		runtime.queueFrozen = false;
 		const previousToolVisibility = runtime.settings.toolVisibility;
 		const settingsResult = readGoalSettings(options.settingsPath);
-		runtime.settings =
-			settingsResult.kind === "loaded" ? settingsResult.settings : DEFAULT_GOAL_SETTINGS;
+		runtime.settings = settingsResult.kind === "loaded" ? settingsResult.settings : DEFAULT_GOAL_SETTINGS;
 		if (settingsResult.kind === "invalid") {
-			ctx.ui.notify(
-				`pi-goal settings ignored: ${settingsResult.reason}. Using default settings.`,
-				"warning",
-			);
+			ctx.ui.notify(`pi-goal settings ignored: ${settingsResult.reason}. Using default settings.`, "warning");
 		}
 		if (runtime.settings.experimental.goals) {
 			ctx.ui.notify(EXPERIMENTAL_GOALS_WARNING, "warning");
 		}
-		if (
-			runtime.settings.toolVisibility === "after-first-goal" &&
-			previousToolVisibility === "always"
-		) {
+		if (runtime.settings.toolVisibility === "after-first-goal" && previousToolVisibility === "always") {
 			runtime.goalToolsUnlocked = false;
 		}
 		if (runtime.settings.toolVisibility === "always") {
@@ -515,10 +501,7 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 				try {
 					restoreGoalToolsHiddenByPolicy();
 				} catch (error) {
-					ctx.ui.notify(
-						`Could not restore always-visible goal tools: ${formatError(error)}`,
-						"error",
-					);
+					ctx.ui.notify(`Could not restore always-visible goal tools: ${formatError(error)}`, "error");
 				}
 			}
 			runtime.goalToolsUnlocked = true;
@@ -565,12 +548,7 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 			updateStatus(ctx, runtime.activeGoal);
 			if (startRestoredQueuedGoal) {
 				const restoredGoal = runtime.activeGoal;
-				const sent = await sendOwnedGoalPrompt(
-					runtime.pi,
-					ctx,
-					restoredGoal.id,
-					buildGoalPrompt(restoredGoal),
-				);
+				const sent = await sendOwnedGoalPrompt(runtime.pi, ctx, restoredGoal.id, buildGoalPrompt(restoredGoal));
 				if (!sent && runtime.activeGoal?.id === restoredGoal.id) {
 					runtime.activeGoal = transitionGoal(restoredGoal, "paused");
 					blockStaleGoalToolCalls();
@@ -666,10 +644,7 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 
 	pi.on("input", (event) => {
 		if (event.source === "extension") {
-			if (
-				consumeCancelledContinuationPrompt(event.text) ||
-				consumeStaleOwnedGoalPrompt(event.text)
-			) {
+			if (consumeCancelledContinuationPrompt(event.text) || consumeStaleOwnedGoalPrompt(event.text)) {
 				return { action: "handled" as const };
 			}
 			if (runtime.queueFrozen) return;
@@ -787,15 +762,11 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 					return;
 				}
 				return {
-					systemPrompt: event.systemPrompt + "\n\n" + buildGoalSystemPrompt(runtime.activeGoal),
+					systemPrompt: `${event.systemPrompt}\n\n${buildGoalSystemPrompt(runtime.activeGoal)}`,
 				};
 			}
 		}
-		if (
-			runtime.pendingQueueAction?.kind === "prioritize" &&
-			!activeBudgetWrapUp &&
-			!activeGoalRecovery
-		) {
+		if (runtime.pendingQueueAction?.kind === "prioritize" && !activeBudgetWrapUp && !activeGoalRecovery) {
 			// A turn that starts after priority intent is committed belongs to neither
 			// the displaced goal nor the not-yet-activated urgent goal. Persist the
 			// displaced goal's final accounting boundary so reload cannot absorb this run.
@@ -852,18 +823,12 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 		if (runtime.queueFrozen) return;
 		const agentRunGoalId = runtime.agentRunGoalId;
 		runtime.agentRunGoalId = undefined;
-		if (
-			agentRunGoalId === null ||
-			(!runtime.canRecordGoalUsage() && !runtime.hasActiveBudgetWrapUp())
-		) {
+		if (agentRunGoalId === null || (!runtime.canRecordGoalUsage() && !runtime.hasActiveBudgetWrapUp())) {
 			return;
 		}
 		if (agentRunGoalId && agentRunGoalId !== runtime.activeGoal?.id) return;
 		if (!runtime.activeGoal) return;
-		if (
-			runtime.activeGoal.status === "budget_limited" &&
-			runtime.budgetWrapUp?.goalId === runtime.activeGoal.id
-		) {
+		if (runtime.activeGoal.status === "budget_limited" && runtime.budgetWrapUp?.goalId === runtime.activeGoal.id) {
 			updateGoalUsage(runtime.activeGoal, ctx);
 			persistGoal(runtime.activeGoal);
 			updateStatus(ctx, runtime.activeGoal);
@@ -974,18 +939,14 @@ function registerGoalRuntime(pi: ExtensionAPI, options: GoalOptions = {}) {
 		persistGoal(runtime.activeGoal);
 		updateStatus(ctx, runtime.activeGoal);
 
-		const details = assistant.errorMessage
-			? ` (${truncateNotification(assistant.errorMessage)})`
-			: "";
+		const details = assistant.errorMessage ? ` (${truncateNotification(assistant.errorMessage)})` : "";
 		if (status === "paused") {
-			ctx.ui.notify(
-				`Goal paused after interruption${details}. Run /goal resume to continue.`,
-				"warning",
-			);
+			ctx.ui.notify(`Goal paused after interruption${details}. Run /goal resume to continue.`, "warning");
 			return;
 		}
 		if (status === "usage_limited") {
-			const when = resumeAfter !== undefined ? ` Auto-resume scheduled for ${new Date(resumeAfter).toLocaleString()}.` : "";
+			const when =
+				resumeAfter !== undefined ? ` Auto-resume scheduled for ${new Date(resumeAfter).toLocaleString()}.` : "";
 			ctx.ui.notify(
 				`Goal usage-limited${details}.${when} Run /goal resume when usage resets, or schedule a one-shot /cron firing "continue" into this session to wake it.`,
 				"warning",

@@ -6,10 +6,28 @@
 
 /** Directories to always skip when walking the project tree */
 export const SKIP_DIRS = new Set([
-  "node_modules", ".git", "build", "dist", "target", "out", ".next",
-  "__pycache__", ".tox", ".venv", "venv", ".mypy_cache", ".pytest_cache",
-  "vendor", ".gradle", ".idea", ".vscode", ".bemol", "env",
-  "coverage", ".nyc_output", ".cache",
+	"node_modules",
+	".git",
+	"build",
+	"dist",
+	"target",
+	"out",
+	".next",
+	"__pycache__",
+	".tox",
+	".venv",
+	"venv",
+	".mypy_cache",
+	".pytest_cache",
+	"vendor",
+	".gradle",
+	".idea",
+	".vscode",
+	".bemol",
+	"env",
+	"coverage",
+	".nyc_output",
+	".cache",
 ]);
 
 /** Max file size to parse (500KB) */

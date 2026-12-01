@@ -10,6 +10,8 @@ const terminal = vi.hoisted(() => ({
 	screen: undefined as import("../../tui/test/virtual-terminal.ts").VirtualTerminal | undefined,
 }));
 vi.mock("../src/utils/tools-manager.ts", () => ({ getToolPath: () => undefined, ensureTool: async () => undefined }));
+// /settings typed before hydration must open the screen once InteractiveMode is ready.
+vi.mock("../src/modes/interactive/settings-screen.ts", () => ({ showSettingsSelector: vi.fn(async () => {}) }));
 vi.mock("@earendil-works/pi-tui", async (original) => {
 	const actual = await original<typeof import("@earendil-works/pi-tui")>();
 	const { VirtualTerminal } = await import("../../tui/test/virtual-terminal.ts");
@@ -20,6 +22,7 @@ vi.mock("@earendil-works/pi-tui", async (original) => {
 				super(100, 30);
 				terminal.screen = this;
 			}
+			setStrayOutputHandler() {}
 			start(input: (data: string) => void, resize: () => void) {
 				super.start(input, resize);
 				terminal.starts++;
@@ -35,6 +38,7 @@ vi.mock("@earendil-works/pi-tui", async (original) => {
 	};
 });
 
+import { showSettingsSelector } from "../src/modes/interactive/settings-screen.ts";
 import { InteractiveView } from "../src/startup/interactive-view.ts";
 
 let view: InteractiveView | undefined;
@@ -107,7 +111,7 @@ describe("real TUI first paint", () => {
 		const cursor = view.editor.getCursor();
 		const text = view.editor.getText();
 		const { default: installTui } = await import("../src/builtin-extensions/ashxj-tui.ts");
-		const { getEditorTheme, theme } = await import("../src/modes/interactive/theme/theme.ts");
+		const { getEditorTheme, theme } = await import("../src/core/theme/theme.ts");
 		const handlers = new Map<string, (event: unknown, ctx: unknown) => void>();
 		const setEditorComponent = vi.fn((factory) => {
 			const editor = factory(view!.ui, getEditorTheme(), view!.keybindings);
@@ -150,7 +154,7 @@ describe("real TUI first paint", () => {
 	it("keeps the retained chatbox renderable after its session context is invalidated", async () => {
 		view = new InteractiveView();
 		const { default: installTui } = await import("../src/builtin-extensions/ashxj-tui.ts");
-		const { getEditorTheme, theme } = await import("../src/modes/interactive/theme/theme.ts");
+		const { getEditorTheme, theme } = await import("../src/core/theme/theme.ts");
 		let active = true;
 		const assertActive = () => {
 			if (!active) throw new Error("disposed session");
@@ -262,13 +266,13 @@ describe("real TUI first paint", () => {
 			});
 			const internal = mode as unknown as {
 				editor: typeof view.editor;
-				showSettingsSelector(): Promise<void>;
 				maybeNotifyCliUpdate(): Promise<void>;
 				startPlanUsagePolling(): void;
 			};
 			vi.spyOn(internal, "maybeNotifyCliUpdate").mockResolvedValue();
 			vi.spyOn(internal, "startPlanUsagePolling").mockImplementation(() => {});
-			const settings = vi.spyOn(internal, "showSettingsSelector").mockResolvedValue();
+			const settings = vi.mocked(showSettingsSelector);
+			settings.mockClear();
 			const prompt = vi.spyOn(session, "prompt");
 			// Accidental console output must move the emulator cursor just as it would in a real terminal.
 			const consoleLog = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {

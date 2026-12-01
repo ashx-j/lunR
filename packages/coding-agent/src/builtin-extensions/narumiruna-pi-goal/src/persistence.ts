@@ -1,12 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import {
-	isNonNegativeFiniteNumber,
-	nonNegativeFiniteNumber,
-	normalizeTokenBudget,
-} from "./accounting.js";
-import type { GoalStatus } from "./prompts.js";
 import { getAgentDir } from "../../../config.js";
+import { isNonNegativeFiniteNumber, nonNegativeFiniteNumber, normalizeTokenBudget } from "./accounting.js";
+import type { GoalStatus } from "./prompts.js";
 
 const GOAL_STATE_ENTRY_TYPE = "goal-state";
 const LEGACY_GOALS_STATE_ENTRY_TYPE = "goals-state";
@@ -95,9 +91,7 @@ export function loadGoalStateFromSession(ctx: SessionContext): LoadedGoalState {
 	if (canonicalEntry) return loadCanonicalGoalState(canonicalEntry.data);
 
 	const legacyEntry = entries
-		.filter(
-			(entry) => entry.type === "custom" && entry.customType === LEGACY_GOALS_STATE_ENTRY_TYPE,
-		)
+		.filter((entry) => entry.type === "custom" && entry.customType === LEGACY_GOALS_STATE_ENTRY_TYPE)
 		.pop();
 	return legacyEntry ? loadLegacyGoalsState(legacyEntry.data) : emptyGoalState("none");
 }
@@ -129,8 +123,7 @@ function loadCanonicalGoalState(data: unknown): LoadedGoalState {
 		goal,
 		queue,
 		pendingAction,
-		hasExperimentalQueueState:
-			goal?.status === "queued" || queue.length > 0 || pendingAction !== undefined,
+		hasExperimentalQueueState: goal?.status === "queued" || queue.length > 0 || pendingAction !== undefined,
 		source: "canonical",
 	};
 }
@@ -146,17 +139,14 @@ function loadLegacyGoalsState(data: unknown): LoadedGoalState {
 	} else {
 		rawGoals = [];
 	}
-	const goals = rawGoals.map((goal, index) =>
-		index === 0 ? normalizeLoadedGoal(goal) : normalizeQueuedGoal(goal),
-	);
+	const goals = rawGoals.map((goal, index) => (index === 0 ? normalizeLoadedGoal(goal) : normalizeQueuedGoal(goal)));
 	const pendingAction = normalizeLegacyPendingPrioritize(data.pendingUnshift);
 	if (goals.length === 0) return emptyGoalState("legacy-goals");
 	return {
 		goal: goals[0],
 		queue: goals.slice(1),
 		pendingAction,
-		hasExperimentalQueueState:
-			goals[0]?.status === "queued" || goals.length > 1 || pendingAction !== undefined,
+		hasExperimentalQueueState: goals[0]?.status === "queued" || goals.length > 1 || pendingAction !== undefined,
 		source: "legacy-goals",
 	};
 }
@@ -166,8 +156,7 @@ function normalizePendingQueueAction(value: unknown): PendingQueueAction | undef
 	if (value.kind === "prioritize") {
 		if (
 			!validObjective(value.objective) ||
-			(Object.hasOwn(value, "displacedUsageFinalized") &&
-				typeof value.displacedUsageFinalized !== "boolean")
+			(Object.hasOwn(value, "displacedUsageFinalized") && typeof value.displacedUsageFinalized !== "boolean")
 		) {
 			return undefined;
 		}
@@ -249,9 +238,7 @@ function readState(): Record<string, unknown> {
 	if (!existsSync(stateFile)) return {};
 	try {
 		const parsed = JSON.parse(readFileSync(stateFile, "utf8")) as unknown;
-		return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-			? (parsed as Record<string, unknown>)
-			: {};
+		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
 	} catch {
 		return {};
 	}
@@ -264,15 +251,9 @@ function isGoal(value: unknown): value is ActiveGoal {
 		Boolean(value.id) &&
 		value.id === value.id.trim() &&
 		validObjective(value.text) &&
-		[
-			"active",
-			"queued",
-			"paused",
-			"blocked",
-			"usage_limited",
-			"budget_limited",
-			"complete",
-		].includes(String(value.status)) &&
+		["active", "queued", "paused", "blocked", "usage_limited", "budget_limited", "complete"].includes(
+			String(value.status),
+		) &&
 		typeof value.startedAt === "number" &&
 		typeof value.updatedAt === "number" &&
 		typeof value.iteration === "number" &&

@@ -28,9 +28,9 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "@sinclair/typebox";
 import { beginCronFire, endCronFire, isCronFire } from "../core/cron/fire-guard.ts";
 import {
-	createJob,
 	type CreateJobInput,
 	type CronJob,
+	createJob,
 	getJob,
 	listJobs,
 	parseSchedule,
@@ -52,10 +52,20 @@ import { resolveWithinRoots } from "../gateway/mobile-commands.ts";
 /** Last assistant message of this admitted request only. */
 function extractAssistantText(messages: unknown[]): string {
 	for (let i = messages.length - 1; i >= 0; i--) {
-		const msg = messages[i] as { role?: string; stopReason?: string; errorMessage?: string; content?: Array<{ type: string; text?: string }> };
+		const msg = messages[i] as {
+			role?: string;
+			stopReason?: string;
+			errorMessage?: string;
+			content?: Array<{ type: string; text?: string }>;
+		};
 		if (msg?.role !== "assistant") continue;
-		if (msg.stopReason === "error" || msg.stopReason === "aborted") throw new Error(msg.errorMessage || `Request ${msg.stopReason}`);
-		return (msg.content ?? []).filter((part) => part.type === "text").map((part) => part.text ?? "").join("").trim();
+		if (msg.stopReason === "error" || msg.stopReason === "aborted")
+			throw new Error(msg.errorMessage || `Request ${msg.stopReason}`);
+		return (msg.content ?? [])
+			.filter((part) => part.type === "text")
+			.map((part) => part.text ?? "")
+			.join("")
+			.trim();
 	}
 	return "";
 }
@@ -64,7 +74,12 @@ function extractAssistantText(messages: unknown[]): string {
 function createInContext(input: CreateJobInput, ctx: ExtensionContext) {
 	const origin = currentOrigin();
 	const workdir = origin ? resolveWithinRoots(ctx.cwd, loadGatewayConfig().projectRoots ?? []) : ctx.cwd;
-	return createJob({ ...input, workdir, origin: origin ? { ...origin } : null, deliver: input.deliver ?? (origin ? "origin" : "local") });
+	return createJob({
+		...input,
+		workdir,
+		origin: origin ? { ...origin } : null,
+		deliver: input.deliver ?? (origin ? "origin" : "local"),
+	});
 }
 
 /** True when every delivery target is the local output file. */
@@ -75,18 +90,24 @@ function deliversLocallyOnly(job: CronJob): boolean {
 /** A TUI owns its current project; it must not silently execute another project's job. */
 function requireTuiJobWorkdir(job: CronJob, ctx: ExtensionContext): void {
 	if (!job.workdir || !isAbsolute(job.workdir))
-		throw new CronAdmissionDeferred("The job has no saved absolute project directory. Recreate it from the intended project before running it in a TUI.");
+		throw new CronAdmissionDeferred(
+			"The job has no saved absolute project directory. Recreate it from the intended project before running it in a TUI.",
+		);
 	let saved: string;
 	let current: string;
 	try {
 		saved = realpathSync(job.workdir);
 		current = realpathSync(ctx.cwd);
 	} catch {
-		throw new CronAdmissionDeferred("The saved or current project directory is unavailable. Restore it before running this job.");
+		throw new CronAdmissionDeferred(
+			"The saved or current project directory is unavailable. Restore it before running this job.",
+		);
 	}
 	const matches = process.platform === "win32" ? saved.toLowerCase() === current.toLowerCase() : saved === current;
 	if (!matches)
-		throw new CronAdmissionDeferred("The job belongs to another project. Run it from a TUI in its saved project, or stop this scheduler so the gateway can own execution.");
+		throw new CronAdmissionDeferred(
+			"The job belongs to another project. Run it from a TUI in its saved project, or stop this scheduler so the gateway can own execution.",
+		);
 }
 
 // ---------------------------------------------------------------------------
@@ -136,8 +157,13 @@ export default function (pi: ExtensionAPI): void {
 
 	const deliverResult = async (job: CronJob, _content: string): Promise<void> => {
 		if (!deliversLocallyOnly(job)) {
-			lastCtx?.ui.notify(`Cron job '${job.name}' was not delivered to ${job.deliver}; only the gateway delivers to chat platforms. See /cron list.`, "warning");
-			throw new Error("platform delivery unavailable from this TUI operator; restart scheduling in the gateway after stopping this operator");
+			lastCtx?.ui.notify(
+				`Cron job '${job.name}' was not delivered to ${job.deliver}; only the gateway delivers to chat platforms. See /cron list.`,
+				"warning",
+			);
+			throw new Error(
+				"platform delivery unavailable from this TUI operator; restart scheduling in the gateway after stopping this operator",
+			);
 		}
 		lastCtx?.ui.notify(`Cron job '${job.name}' finished`, "info");
 	};
@@ -148,15 +174,22 @@ export default function (pi: ExtensionAPI): void {
 		if (!ctx.promptWithCompletion) throw new Error("owned cron admission unavailable");
 		beginCronFire();
 		try {
-			const result = await ctx.promptWithCompletion(prompt, { source: "extension", signal }).catch((error: unknown) => {
-				// Only the runtime's pre-dispatch admission rejection permits a deferred retry.
-				if (error instanceof Error && /^Session is busy\. Retry the scheduled prompt after its work settles\.$/.test(error.message)) {
-					throw new CronAdmissionDeferred(error.message);
-				}
-				throw error;
-			});
+			const result = await ctx
+				.promptWithCompletion(prompt, { source: "extension", signal })
+				.catch((error: unknown) => {
+					// Only the runtime's pre-dispatch admission rejection permits a deferred retry.
+					if (
+						error instanceof Error &&
+						/^Session is busy\. Retry the scheduled prompt after its work settles\.$/.test(error.message)
+					) {
+						throw new CronAdmissionDeferred(error.message);
+					}
+					throw error;
+				});
 			return extractAssistantText(result.messages);
-		} finally { endCronFire(); }
+		} finally {
+			endCronFire();
+		}
 	};
 	/** Jobs this TUI cannot run here or deliver stay due, unclaimed, for the gateway. */
 	const accepts = (job: CronJob): boolean => {
@@ -169,10 +202,18 @@ export default function (pi: ExtensionAPI): void {
 		}
 	};
 	// Skipped due jobs hand the lease to a running gateway; the TUI waits 3 ticks before retaking it.
-	const schedulerDeps = { runJob, deliverResult, accepts, handoffBackoffTicks: 3, canRun: () => !!lastCtx?.isIdle() && !lastCtx.hasPendingMessages() };
+	const schedulerDeps = {
+		runJob,
+		deliverResult,
+		accepts,
+		handoffBackoffTicks: 3,
+		canRun: () => !!lastCtx?.isIdle() && !lastCtx.hasPendingMessages(),
+	};
 	const triggerRun = async (job: CronJob, _ctx: ExtensionContext): Promise<string> => {
 		if (!scheduler)
-			throw new Error("cron runs require the owning TUI operator; use cron run there, or wait for the gateway schedule. To retry an interrupted job from here, use cron resume.");
+			throw new Error(
+				"cron runs require the owning TUI operator; use cron run there, or wait for the gateway schedule. To retry an interrupted job from here, use cron resume.",
+			);
 		await scheduler.run(job.id);
 		return `Cron job '${job.name}' (${job.id}) finished. Check cron list for run or delivery errors.`;
 	};
@@ -189,13 +230,12 @@ export default function (pi: ExtensionAPI): void {
 
 	// --- /cron command ---
 	pi.registerCommand("cron", {
-		description: "Manage cron jobs: /cron list | create <schedule> <prompt> | pause|resume|run|remove|rebind <id-or-name> | status",
+		description:
+			"Manage cron jobs: /cron list | create <schedule> <prompt> | pause|resume|run|remove|rebind <id-or-name> | status",
 		getArgumentCompletions: (prefix: string) => {
 			const subs = ["list", "create", "pause", "resume", "run", "remove", "status", "rebind"];
 			const lower = prefix.toLowerCase();
-			return subs
-				.filter((s) => s.startsWith(lower))
-				.map((s) => ({ value: s, label: s, description: `/cron ${s}` }));
+			return subs.filter((s) => s.startsWith(lower)).map((s) => ({ value: s, label: s, description: `/cron ${s}` }));
 		},
 		handler: async (args, ctx) => {
 			lastCtx = ctx;
@@ -225,11 +265,17 @@ export default function (pi: ExtensionAPI): void {
 						}
 						const prompt = tokens.slice(used).join(" ").trim();
 						if (!used || !prompt) {
-							ctx.ui.notify("Usage: /cron create <schedule> <prompt> — e.g. /cron create every 30m check the deploy", "error");
+							ctx.ui.notify(
+								"Usage: /cron create <schedule> <prompt> — e.g. /cron create every 30m check the deploy",
+								"error",
+							);
 							return;
 						}
 						const job = await createInContext({ prompt, schedule: tokens.slice(0, used).join(" ") }, ctx);
-						ctx.ui.notify(`Created cron job '${job.name}' (${job.id}) — ${job.scheduleDisplay}, next run ${fmtTime(job.nextRunAt)}.`, "info");
+						ctx.ui.notify(
+							`Created cron job '${job.name}' (${job.id}) — ${job.scheduleDisplay}, next run ${fmtTime(job.nextRunAt)}.`,
+							"info",
+						);
 						return;
 					}
 					case "rebind":
@@ -252,7 +298,10 @@ export default function (pi: ExtensionAPI): void {
 							ctx.ui.notify(`Paused cron job '${job.name}' (${job.id}).`, "info");
 						} else if (sub === "resume") {
 							const job = await resumeJob(idOrName);
-							ctx.ui.notify(`Resumed cron job '${job.name}' (${job.id}) — next run ${fmtTime(job.nextRunAt)}.`, "info");
+							ctx.ui.notify(
+								`Resumed cron job '${job.name}' (${job.id}) — next run ${fmtTime(job.nextRunAt)}.`,
+								"info",
+							);
 						} else if (sub === "remove") {
 							const job = await removeJob(idOrName);
 							ctx.ui.notify(`Removed cron job '${job.name}' (${job.id}).`, "info");
@@ -263,7 +312,10 @@ export default function (pi: ExtensionAPI): void {
 						return;
 					}
 					default: {
-						ctx.ui.notify("Usage: /cron list | create <schedule> <prompt> | pause|resume|run|remove|rebind <id-or-name> | status", "error");
+						ctx.ui.notify(
+							"Usage: /cron list | create <schedule> <prompt> | pause|resume|run|remove|rebind <id-or-name> | status",
+							"error",
+						);
 					}
 				}
 			} catch (err) {
@@ -278,6 +330,7 @@ export default function (pi: ExtensionAPI): void {
 		label: "Cron",
 		description: [
 			"Manage profile-wide scheduled jobs. One operator owns execution; busy sessions defer scheduled work.",
+			"Use cron only when the user asks to schedule or manage unattended prompts.",
 			"TUI execution requires the job's saved project to match the current project. Recreate jobs without a saved project from the intended project.",
 			"Actions: create (needs prompt + schedule), list, update (id + fields), pause, resume, remove, run (trigger on the owning TUI operator; otherwise returns an owner error).",
 			"Schedule formats: 'every 30m' / 'every 2h' / 'every 1d' (recurring), '30m'/'2h' or an ISO timestamp (one-shot), or a 5-field cron expression.",
@@ -294,7 +347,9 @@ export default function (pi: ExtensionAPI): void {
 				Type.Literal("run"),
 			]),
 			id: Type.Optional(Type.String({ description: "Job id or unique name (all actions except create/list)." })),
-			name: Type.Optional(Type.String({ description: "Display name (<=50 chars); derived from the prompt when omitted." })),
+			name: Type.Optional(
+				Type.String({ description: "Display name (<=50 chars); derived from the prompt when omitted." }),
+			),
 			prompt: Type.Optional(Type.String({ description: "The prompt the job runs (create/update)." })),
 			schedule: Type.Optional(Type.String({ description: "Schedule input (create/update)." })),
 			deliver: Type.Optional(
@@ -315,8 +370,13 @@ export default function (pi: ExtensionAPI): void {
 						if (!params.prompt?.trim() || !params.schedule?.trim()) {
 							return text("cron create: prompt and schedule are required.");
 						}
-                        const job = await createInContext({ prompt: params.prompt, schedule: params.schedule, name: params.name, deliver: params.deliver }, ctx);
-						return text(`Created cron job '${job.name}' (${job.id}) — ${job.scheduleDisplay}, next run ${fmtTime(job.nextRunAt)}.`);
+						const job = await createInContext(
+							{ prompt: params.prompt, schedule: params.schedule, name: params.name, deliver: params.deliver },
+							ctx,
+						);
+						return text(
+							`Created cron job '${job.name}' (${job.id}) — ${job.scheduleDisplay}, next run ${fmtTime(job.nextRunAt)}.`,
+						);
 					}
 					case "list": {
 						return text(formatJobList());
@@ -329,7 +389,9 @@ export default function (pi: ExtensionAPI): void {
 							schedule: params.schedule,
 							deliver: params.deliver,
 						});
-						return text(`Updated cron job '${job.name}' (${job.id}) — ${job.scheduleDisplay}, next run ${fmtTime(job.nextRunAt)}.`);
+						return text(
+							`Updated cron job '${job.name}' (${job.id}) — ${job.scheduleDisplay}, next run ${fmtTime(job.nextRunAt)}.`,
+						);
 					}
 					case "pause": {
 						if (!params.id) return text("cron pause: id (or unique name) is required.");

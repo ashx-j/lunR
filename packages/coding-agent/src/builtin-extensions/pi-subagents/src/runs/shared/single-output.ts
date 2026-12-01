@@ -1,6 +1,11 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { Message } from "@earendil-works/pi-ai";
+import { protectedTargetWriteReason } from "../../../../../core/protected-targets.ts";
+import { snapshotParentPermissionMode } from "../../../../../core/subagent-permission-inherit.ts";
+import { mkdirParentsSync } from "../../../../../utils/mkdir.ts";
+import { canonicalizeTargetPath } from "../../../../../utils/paths.ts";
+import { isArtifactsPath } from "../../shared/artifacts.ts";
 import type { OutputMode, SavedOutputReference } from "../../shared/types.ts";
 import { hasMutationToolCapability } from "./completion-guard.ts";
 
@@ -38,9 +43,10 @@ export function extractChildWrittenOutput(
 		if (message.role !== "assistant") continue;
 		for (const part of message.content) {
 			if (part.type !== "toolCall" || part.name !== "write" || !successfulCallIds.has(part.id)) continue;
-			const args = typeof part.arguments === "object" && part.arguments !== null && !Array.isArray(part.arguments)
-				? part.arguments as Record<string, unknown>
-				: {};
+			const args =
+				typeof part.arguments === "object" && part.arguments !== null && !Array.isArray(part.arguments)
+					? (part.arguments as Record<string, unknown>)
+					: {};
 			if (typeof args.path !== "string" || typeof args.content !== "string") continue;
 			const resolvedWritePath = path.resolve(cwd ?? ".", args.path);
 			const comparableWritePath = process.platform === "win32" ? resolvedWritePath.toLowerCase() : resolvedWritePath;
@@ -71,7 +77,9 @@ export function resolveSingleOutputPath(
 	if (path.isAbsolute(output)) return output;
 	if (relativeBaseDir) return path.resolve(relativeBaseDir, output);
 	const baseCwd = requestedCwd
-		? (path.isAbsolute(requestedCwd) ? requestedCwd : path.resolve(runtimeCwd, requestedCwd))
+		? path.isAbsolute(requestedCwd)
+			? requestedCwd
+			: path.resolve(runtimeCwd, requestedCwd)
 		: runtimeCwd;
 	return path.resolve(baseCwd, output);
 }
@@ -82,13 +90,14 @@ interface OutputInstructionCapabilities {
 }
 
 function formatOutputPathInstruction(outputPath: string, capabilities?: OutputInstructionCapabilities): string {
-	const delivery = !capabilities || hasMutationToolCapability(capabilities.tools, capabilities.mcpDirectTools)
-		? `Write your findings to exactly this path: ${outputPath}`
-		: [
-			"Return the complete artifact in your final response.",
-			`The runtime will persist it to exactly this path: ${outputPath}`,
-			"Do not call contact_supervisor merely because no write-capable tool is available.",
-		].join("\n");
+	const delivery =
+		!capabilities || hasMutationToolCapability(capabilities.tools, capabilities.mcpDirectTools)
+			? `Write your findings to exactly this path: ${outputPath}`
+			: [
+					"Return the complete artifact in your final response.",
+					`The runtime will persist it to exactly this path: ${outputPath}`,
+					"Do not call contact_supervisor merely because no write-capable tool is available.",
+				].join("\n");
 	return [
 		delivery,
 		"This path is authoritative for this run.",
@@ -96,12 +105,20 @@ function formatOutputPathInstruction(outputPath: string, capabilities?: OutputIn
 	].join("\n");
 }
 
-export function injectSingleOutputInstruction(task: string, outputPath: string | undefined, capabilities?: OutputInstructionCapabilities): string {
+export function injectSingleOutputInstruction(
+	task: string,
+	outputPath: string | undefined,
+	capabilities?: OutputInstructionCapabilities,
+): string {
 	if (!outputPath) return task;
 	return `${task}\n\n---\n**Output:**\n${formatOutputPathInstruction(outputPath, capabilities)}`;
 }
 
-export function injectOutputPathSystemPrompt(systemPrompt: string, outputPath: string | undefined, capabilities?: OutputInstructionCapabilities): string {
+export function injectOutputPathSystemPrompt(
+	systemPrompt: string,
+	outputPath: string | undefined,
+	capabilities?: OutputInstructionCapabilities,
+): string {
 	if (!outputPath) return systemPrompt;
 	const instruction = `Runtime output path override:\n${formatOutputPathInstruction(outputPath, capabilities)}`;
 	return systemPrompt ? `${systemPrompt}\n\n${instruction}` : instruction;
@@ -137,11 +154,49 @@ export function formatSavedOutputReference(savedPath: string, fullOutput: string
 	};
 }
 
-export function validateFileOnlyOutputMode(outputMode: OutputMode | undefined, outputPath: string | undefined, context: string): string | undefined {
+/**
+ * Why a child's output can't go to `outputPath` in read-only mode, or undefined. The runtime writes the
+ * reply there itself, outside the file tools, so in read-only mode it must stay inside `runDir`, the
+ * directory lunR made for this run. Without one (`artifacts: false`) every output is refused.
+ */
+export function readOnlyOutputError(
+	outputPath: string | undefined,
+	runDir: string | undefined,
+	sessionId: string | undefined,
+): string | undefined {
+	if (!outputPath || snapshotParentPermissionMode(sessionId) !== "read-only") return undefined;
+	if (!runDir) {
+		return `Read-only mode cannot write a subagent's output to ${outputPath}: this run has no artifacts directory. Leave output unset, or drop artifacts: false and give a relative file name.`;
+	}
+	try {
+		const rel = path.relative(canonicalizeTargetPath(runDir), canonicalizeTargetPath(outputPath));
+		if (rel && !path.isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${path.sep}`)) return undefined;
+	} catch {
+		// A dangling link can't be resolved, so where the write would land is unknown.
+	}
+	return `Read-only mode cannot write a subagent's output to ${outputPath}: it must stay inside this run's directory ${runDir}. Leave output unset or give a relative file name.`;
+}
+
+export function validateFileOnlyOutputMode(
+	outputMode: OutputMode | undefined,
+	outputPath: string | undefined,
+	context: string,
+): string | undefined {
 	if (outputMode === "file-only" && !outputPath) {
 		return `${context} sets outputMode: "file-only" but does not configure an output file. Set output to a path or use outputMode: "inline".`;
 	}
 	return undefined;
+}
+
+/**
+ * Why a child's output can't go to `outputPath`, or undefined. The runtime writes the child's reply
+ * there itself, outside the file tools, so the file tools' protected targets are checked here: at
+ * launch and again before the write.
+ */
+export function outputTargetError(outputPath: string | undefined, cwd: string): string | undefined {
+	if (!outputPath) return undefined;
+	const reason = protectedTargetWriteReason(outputPath, cwd);
+	return reason ? `Subagent output can't go to ${outputPath}: ${reason}` : undefined;
 }
 
 export function captureSingleOutputSnapshot(outputPath: string | undefined): SingleOutputSnapshot | undefined {
@@ -158,32 +213,42 @@ export function captureSingleOutputSnapshot(outputPath: string | undefined): Sin
 function persistSingleOutput(
 	outputPath: string | undefined,
 	fullOutput: string,
+	cwd: string,
 ): { savedPath?: string; error?: string } {
 	if (!outputPath) return {};
+	const blocked = outputTargetError(outputPath, cwd);
+	if (blocked) return { error: blocked };
 	try {
-		fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-		fs.writeFileSync(outputPath, fullOutput, "utf-8");
+		// Inside lunR's artifacts tree (outputs/<runId>/) the file stays private; a path the user chose
+		// keeps the umask's mode. mkdirParentsSync, not recursive mkdir: the path may come from the model.
+		const dir = path.dirname(outputPath);
+		mkdirParentsSync(dir);
+		const isPrivate = isArtifactsPath(outputPath);
+		if (isPrivate)
+			for (const created of [dir, path.dirname(dir)]) if (isArtifactsPath(created)) fs.chmodSync(created, 0o700);
+		fs.writeFileSync(outputPath, fullOutput, { encoding: "utf-8", mode: isPrivate ? 0o600 : undefined });
 		return { savedPath: outputPath };
 	} catch (err) {
 		return { error: err instanceof Error ? err.message : String(err) };
 	}
 }
 
+/** `cwd` is the session's directory, which decides the project `.lunr/settings.json` it may not write. */
 export function resolveSingleOutput(
 	outputPath: string | undefined,
 	fallbackOutput: string,
 	beforeRun: SingleOutputSnapshot | undefined,
+	cwd: string,
 ): { fullOutput: string; savedPath?: string; saveError?: string } {
 	if (!outputPath) return { fullOutput: fallbackOutput };
 
 	let changedSinceStart = false;
 	try {
 		const stat = fs.statSync(outputPath);
-		changedSinceStart = !beforeRun?.exists
-			|| stat.mtimeMs !== beforeRun.mtimeMs
-			|| stat.size !== beforeRun.size;
+		changedSinceStart = !beforeRun?.exists || stat.mtimeMs !== beforeRun.mtimeMs || stat.size !== beforeRun.size;
 	} catch (error) {
-		const code = error && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;
+		const code =
+			error && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;
 		if (code !== "ENOENT" && code !== "ENOTDIR") {
 			return {
 				fullOutput: fallbackOutput,
@@ -203,7 +268,7 @@ export function resolveSingleOutput(
 		}
 	}
 
-	const save = persistSingleOutput(outputPath, fallbackOutput);
+	const save = persistSingleOutput(outputPath, fallbackOutput, cwd);
 	if (save.savedPath) return { fullOutput: fallbackOutput, savedPath: save.savedPath };
 	return { fullOutput: fallbackOutput, saveError: save.error };
 }

@@ -1,7 +1,4 @@
-import {
-	SUBAGENT_DELEGATION_PROTOCOL_VERSION,
-	type SubagentDelegationRequest,
-} from "../api/delegation.ts";
+import { SUBAGENT_DELEGATION_PROTOCOL_VERSION, type SubagentDelegationRequest } from "../api/delegation.ts";
 import { validateAcceptanceInput } from "../runs/shared/acceptance.ts";
 import { validateToolBudgetConfig } from "../runs/shared/tool-budget.ts";
 import { resolveTurnBudgetConfig } from "../runs/shared/turn-budget.ts";
@@ -51,12 +48,17 @@ export function parseSubagentDelegationRequest(data: unknown): SubagentDelegatio
 		};
 	}
 	if (!requestId) {
-		return { ok: false, error: "Delegation requestId must be a non-empty string of at most 256 characters without newlines." };
+		return {
+			ok: false,
+			error: "Delegation requestId must be a non-empty string of at most 256 characters without newlines.",
+		};
 	}
 	const unsupportedField = Object.keys(value).find((key) => !supportedFields.has(key));
 	if (unsupportedField) return { ok: false, requestId, error: `Unsupported delegation field: ${unsupportedField}.` };
-	if (!nonEmptyString(value.agent)) return { ok: false, requestId, error: "Delegation agent must be a non-empty string." };
-	if (!nonEmptyString(value.task)) return { ok: false, requestId, error: "Delegation task must be a non-empty string." };
+	if (!nonEmptyString(value.agent))
+		return { ok: false, requestId, error: "Delegation agent must be a non-empty string." };
+	if (!nonEmptyString(value.task))
+		return { ok: false, requestId, error: "Delegation task must be a non-empty string." };
 	if (value.context !== "fresh" && value.context !== "fork") {
 		return { ok: false, requestId, error: "Delegation context must be fresh or fork." };
 	}
@@ -64,13 +66,18 @@ export function parseSubagentDelegationRequest(data: unknown): SubagentDelegatio
 	if (value.tier !== "light" && value.tier !== "standard" && value.tier !== "heavy") {
 		return { ok: false, requestId, error: "tier must be light, standard, or heavy." };
 	}
-	if (value.timeoutMs !== undefined && (typeof value.timeoutMs !== "number" || !Number.isInteger(value.timeoutMs) || value.timeoutMs < 1)) {
+	if (
+		value.timeoutMs !== undefined &&
+		(typeof value.timeoutMs !== "number" || !Number.isInteger(value.timeoutMs) || value.timeoutMs < 1)
+	) {
 		return { ok: false, requestId, error: "timeoutMs must be an integer >= 1." };
 	}
 	const turnBudget = resolveTurnBudgetConfig(value.turnBudget);
 	if (turnBudget.error) return { ok: false, requestId, error: turnBudget.error };
 	if (value.toolBudget && typeof value.toolBudget === "object" && !Array.isArray(value.toolBudget)) {
-		const unsupportedToolBudgetField = Object.keys(value.toolBudget).find((key) => key !== "soft" && key !== "hard" && key !== "block");
+		const unsupportedToolBudgetField = Object.keys(value.toolBudget).find(
+			(key) => key !== "soft" && key !== "hard" && key !== "block",
+		);
 		if (unsupportedToolBudgetField) {
 			return { ok: false, requestId, error: `toolBudget.${unsupportedToolBudgetField} is not supported.` };
 		}
@@ -78,11 +85,16 @@ export function parseSubagentDelegationRequest(data: unknown): SubagentDelegatio
 	const toolBudget = validateToolBudgetConfig(value.toolBudget);
 	if (toolBudget.error) return { ok: false, requestId, error: toolBudget.error };
 	if (value.skill !== undefined) {
-		const validSkill = typeof value.skill === "boolean"
-			|| nonEmptyString(value.skill)
-			|| (Array.isArray(value.skill) && value.skill.length > 0 && value.skill.every(nonEmptyString));
+		const validSkill =
+			typeof value.skill === "boolean" ||
+			nonEmptyString(value.skill) ||
+			(Array.isArray(value.skill) && value.skill.length > 0 && value.skill.every(nonEmptyString));
 		if (!validSkill) {
-			return { ok: false, requestId, error: "skill must be a boolean, non-empty string, or non-empty string array." };
+			return {
+				ok: false,
+				requestId,
+				error: "skill must be a boolean, non-empty string, or non-empty string array.",
+			};
 		}
 	}
 	if (value.output !== undefined && typeof value.output !== "boolean" && !nonEmptyString(value.output)) {

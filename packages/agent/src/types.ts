@@ -106,6 +106,7 @@ export interface AfterToolCallContext {
 	/** Validated tool arguments for the target tool schema. */
 	args: unknown;
 	/** The executed tool result before any `afterToolCall` overrides are applied. */
+	// Published SDK type: hooks read and spread `result.details` directly, which `unknown` would break.
 	result: AgentToolResult<any>;
 	/** Whether the executed tool result is currently treated as an error. */
 	isError: boolean;
@@ -250,13 +251,23 @@ export interface AgentLoopConfig extends SimpleStreamOptions {
 	/**
 	 * Tool execution mode.
 	 * - "sequential": execute tool calls one by one
-	 * - "parallel": preflight tool calls sequentially, then execute allowed tools concurrently;
+	 * - "parallel": preflight tool calls sequentially, then execute allowed tools concurrently
+	 *   (calls flagged by `toolCallMutates` run in source order);
 	 *   emit `tool_execution_end` in tool completion order after each tool is finalized,
 	 *   then emit tool-result message artifacts later in assistant source order
 	 *
 	 * Default: "parallel"
 	 */
 	toolExecution?: ToolExecutionMode;
+
+	/**
+	 * Says whether a tool call can change state, given its validated arguments.
+	 * In parallel mode such a call waits for every earlier call in the message to finish
+	 * before `beforeToolCall` decides it, and no later call starts until it is done.
+	 * Other calls still run concurrently.
+	 * Without this hook every call is concurrent, as before.
+	 */
+	toolCallMutates?: (toolCall: AgentToolCall, args: unknown) => boolean;
 
 	/**
 	 * Called before a tool is executed, after arguments have been validated.
@@ -327,8 +338,11 @@ export interface AgentState {
 	/** Requested reasoning level for future turns. */
 	thinkingLevel: ThinkingLevel;
 	/** Available tools. Assigning a new array copies the top-level array. */
+	// Published SDK type: `AgentTool<any>` keeps each tool's own schema readable (`parameters.properties`).
 	set tools(tools: AgentTool<any>[]);
 	get tools(): AgentTool<any>[];
+	/** Tools the session started unloaded, in a fixed order, loaded or not. Passed to `Context.deferredTools`. */
+	deferredTools?: AgentTool<any>[];
 	/** Conversation transcript. Assigning a new array copies the top-level array. */
 	set messages(messages: AgentMessage[]);
 	get messages(): AgentMessage[];
@@ -354,6 +368,8 @@ export interface AgentToolResult<T> {
 	details: T;
 	/** Names of tools introduced by this result and available from this transcript point onward. */
 	addedToolNames?: string[];
+	/** Marks the call as failed without throwing, so `details` still reach renderers and hooks. */
+	isError?: boolean;
 	/**
 	 * Hint that the agent should stop after the current tool batch.
 	 * Early termination only happens when every finalized tool result in the batch sets this to true.
@@ -402,7 +418,10 @@ export interface AgentContext {
 	/** Transcript visible to the model. */
 	messages: AgentMessage[];
 	/** Tools available for this run. */
+	// Published SDK type: `AgentTool<any>` keeps each tool's own schema readable (`parameters.properties`).
 	tools?: AgentTool<any>[];
+	/** Tools the session started unloaded. A call to one that is not in `tools` gets a load hint. */
+	deferredTools?: AgentTool<any>[];
 }
 
 /**

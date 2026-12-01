@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stripAnsi } from "../utils/ansi.ts";
 import { sanitizeBinaryOutput } from "../utils/shell.ts";
+import { removeOnExit } from "./temp-files.ts";
 import type { BashOperations } from "./tools/bash.ts";
 import { DEFAULT_MAX_BYTES, truncateTail } from "./tools/truncate.ts";
 
@@ -68,10 +69,18 @@ export async function executeBashWithOperations(
 		const id = randomBytes(8).toString("hex");
 		tempFilePath = join(tmpdir(), `lunr-bash-${id}.log`); // lunr: renamed from pi-bash
 		tempFileStream = createWriteStream(tempFilePath);
+		removeOnExit(tempFilePath);
 		for (const chunk of outputChunks) {
 			tempFileStream.write(chunk);
 		}
 	};
+
+	// The result names the file, so it must hold the whole output before the result returns.
+	const closeTempFile = (): Promise<void> =>
+		new Promise((resolve) => {
+			if (!tempFileStream) return resolve();
+			tempFileStream.end(() => resolve());
+		});
 
 	const decoder = new TextDecoder();
 
@@ -115,9 +124,7 @@ export async function executeBashWithOperations(
 		if (truncationResult.truncated) {
 			ensureTempFile();
 		}
-		if (tempFileStream) {
-			tempFileStream.end();
-		}
+		await closeTempFile();
 		const cancelled = options?.signal?.aborted ?? false;
 
 		return {
@@ -135,9 +142,7 @@ export async function executeBashWithOperations(
 			if (truncationResult.truncated) {
 				ensureTempFile();
 			}
-			if (tempFileStream) {
-				tempFileStream.end();
-			}
+			await closeTempFile();
 			return {
 				output: truncationResult.truncated ? truncationResult.content : fullOutput,
 				exitCode: undefined,
@@ -147,9 +152,7 @@ export async function executeBashWithOperations(
 			};
 		}
 
-		if (tempFileStream) {
-			tempFileStream.end();
-		}
+		await closeTempFile();
 
 		throw err;
 	}

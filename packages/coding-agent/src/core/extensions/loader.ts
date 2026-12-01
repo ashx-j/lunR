@@ -58,9 +58,15 @@ function getAliases(): Record<string, string> {
 	const __dirname = path.dirname(fileURLToPath(import.meta.url));
 	const packageIndex = path.resolve(__dirname, "../..", isNodeBundle ? "node-runtime/index.js" : "index.js");
 
-	const typeboxEntry = require.resolve("typebox");
-	const typeboxCompileEntry = require.resolve("typebox/compile");
-	const typeboxValueEntry = require.resolve("typebox/value");
+	// import.meta.resolve goes through the typebox resolve hook (core/typebox-prebundle.ts), so the
+	// aliases get whichever copy the CLI loads. require.resolve skips that hook on Node 22.
+	const resolveTypebox = (specifier: string): string =>
+		typeof import.meta.resolve === "function"
+			? fileURLToPath(import.meta.resolve(specifier))
+			: require.resolve(specifier);
+	const typeboxEntry = resolveTypebox("typebox");
+	const typeboxCompileEntry = resolveTypebox("typebox/compile");
+	const typeboxValueEntry = resolveTypebox("typebox/value");
 
 	const packagesRoot = path.resolve(__dirname, "../../../../");
 	const resolveWorkspaceOrImport = (workspaceRelativePath: string, specifier: string): string => {
@@ -87,23 +93,7 @@ function getAliases(): Record<string, string> {
 		"@earendil-works/pi-ai/providers/all",
 	);
 
-	_aliases = {
-		"@earendil-works/pi-coding-agent": piCodingAgentEntry,
-		"@earendil-works/pi-agent-core": piAgentCoreEntry,
-		"@earendil-works/pi-tui": piTuiEntry,
-		"@earendil-works/pi-ai/providers/all": piAiProvidersEntry,
-		"@earendil-works/pi-ai/catalog": piAiCatalogDirectory,
-		"@earendil-works/pi-ai/compat": piAiCompatEntry,
-		"@earendil-works/pi-ai/oauth": piAiOauthEntry,
-		"@earendil-works/pi-ai": piAiCompatEntry,
-		"@ashx-j/lunr": piCodingAgentEntry,
-		"@ashx-j/lunr-agent": piAgentCoreEntry,
-		"@ashx-j/lunr-tui": piTuiEntry,
-		"@ashx-j/lunr-ai/providers/all": piAiProvidersEntry,
-		"@ashx-j/lunr-ai/catalog": piAiCatalogDirectory,
-		"@ashx-j/lunr-ai/compat": piAiCompatEntry,
-		"@ashx-j/lunr-ai/oauth": piAiOauthEntry,
-		"@ashx-j/lunr-ai": piAiCompatEntry,
+	const oldPiAliases = {
 		"@mariozechner/pi-coding-agent": piCodingAgentEntry,
 		"@mariozechner/pi-agent-core": piAgentCoreEntry,
 		"@mariozechner/pi-tui": piTuiEntry,
@@ -112,6 +102,25 @@ function getAliases(): Record<string, string> {
 		"@mariozechner/pi-ai/compat": piAiCompatEntry,
 		"@mariozechner/pi-ai/oauth": piAiOauthEntry,
 		"@mariozechner/pi-ai": piAiCompatEntry,
+	};
+
+	_aliases = {
+		// pi's current names (the earendil-works scope) are built from the old ones because the npm
+		// publish rewrites every literal current-scope package name to its @ashx-j name
+		// (scripts/publish.mjs), which would drop these keys from an npm install. The scope string
+		// must stay without its trailing slash so neither the rewrite nor its leftover check matches it.
+		...Object.fromEntries(
+			Object.entries(oldPiAliases).map(([name, entry]) => [name.replace("@mariozechner", "@earendil-works"), entry]),
+		),
+		"@ashx-j/lunr": piCodingAgentEntry,
+		"@ashx-j/lunr-agent": piAgentCoreEntry,
+		"@ashx-j/lunr-tui": piTuiEntry,
+		"@ashx-j/lunr-ai/providers/all": piAiProvidersEntry,
+		"@ashx-j/lunr-ai/catalog": piAiCatalogDirectory,
+		"@ashx-j/lunr-ai/compat": piAiCompatEntry,
+		"@ashx-j/lunr-ai/oauth": piAiOauthEntry,
+		"@ashx-j/lunr-ai": piAiCompatEntry,
+		...oldPiAliases,
 		typebox: typeboxEntry,
 		"typebox/compile": typeboxCompileEntry,
 		"typebox/value": typeboxValueEntry,
@@ -179,6 +188,7 @@ export function createExtensionRuntime(): ExtensionRuntime {
 		getActiveTools: notInitialized,
 		getAllTools: notInitialized,
 		setActiveTools: notInitialized,
+		setDeferredTools: notInitialized,
 		// registerTool() is valid during extension load; refresh is only needed post-bind.
 		refreshTools: () => {},
 		getCommands: notInitialized,
@@ -335,6 +345,11 @@ function createExtensionAPI(
 			runtime.setActiveTools(toolNames);
 		},
 
+		setDeferredTools(toolNames: string[]): string[] {
+			runtime.assertActive();
+			return runtime.setDeferredTools(toolNames);
+		},
+
 		getCommands() {
 			runtime.assertActive();
 			return runtime.getCommands();
@@ -384,7 +399,9 @@ async function ensureExtensionHost(): Promise<CreateJiti> {
 	if (isBunBinary && bunExtensionHost) {
 		return bunExtensionHost.createJiti;
 	}
-	const { createJiti } = await import("jiti/static");
+	// jiti's default entry loads babel (1.5 MB, about 200 ms) only when a file misses jiti's disk
+	// cache. jiti/static imports it at once; only the Bun binary needs that (host-static.ts).
+	const { createJiti } = await import("jiti");
 	createJitiFn = createJiti;
 	return createJiti;
 }

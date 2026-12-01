@@ -23,14 +23,11 @@
  * Runtime imports stay on concrete core modules — never the package barrel.
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { Type } from "@sinclair/typebox";
-import {
-	TODOS_ENABLED_CHANGED_SYMBOL,
-	type TodosEnabledChangedHandler,
-} from "../core/todo-settings.ts";
 import { globalBridge } from "../core/global-bridge.ts";
+import { TODOS_ENABLED_CHANGED_SYMBOL, type TodosEnabledChangedHandler } from "../core/todo-settings.ts";
 
 // ---------------------------------------------------------------------------
 // Pure logic (exported for tests)
@@ -87,10 +84,7 @@ export function buildTodoWidgetLines(todos: TodoItem[], expanded: boolean): Todo
 		status: t.status,
 		text: `${STATUS_GLYPHS[t.status]} ${t.content}`,
 	});
-	const active = [
-		...todos.filter((t) => t.status === "in_progress"),
-		...todos.filter((t) => t.status === "pending"),
-	];
+	const active = [...todos.filter((t) => t.status === "in_progress"), ...todos.filter((t) => t.status === "pending")];
 	const done = todos.filter((t) => t.status === "completed");
 	if (expanded) {
 		return [...active.map(row), ...done.map(row)];
@@ -118,7 +112,7 @@ export default function (pi: ExtensionAPI): void {
 	let expanded = false;
 	let lastCtx: ExtensionContext | null = null;
 
-	function colorize(line: TodoWidgetLine, theme: any): string {
+	function colorize(line: TodoWidgetLine, theme: Theme): string {
 		if (line.kind === "summary" || line.kind === "hint") return theme.fg("muted", line.text);
 		if (line.status === "in_progress") return theme.fg("accent", line.text);
 		if (line.status === "completed") return theme.fg("dim", line.text);
@@ -135,7 +129,7 @@ export default function (pi: ExtensionAPI): void {
 		}
 		ctx.ui.setWidget(
 			WIDGET_KEY,
-			(_tui: unknown, theme: any) => {
+			(_tui: unknown, theme: Theme) => {
 				const text = new Text(lines.map((l) => colorize(l, theme)).join("\n"), 1, 0);
 				return {
 					render: (width: number) => text.render(width),
@@ -218,11 +212,7 @@ export default function (pi: ExtensionAPI): void {
 				Type.Object({
 					id: Type.String({ description: "Stable id for the item." }),
 					content: Type.String({ description: "Short description of the task." }),
-					status: Type.Union([
-						Type.Literal("pending"),
-						Type.Literal("in_progress"),
-						Type.Literal("completed"),
-					]),
+					status: Type.Union([Type.Literal("pending"), Type.Literal("in_progress"), Type.Literal("completed")]),
 				}),
 			),
 		}),

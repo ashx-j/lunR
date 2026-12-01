@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { InteractiveMode } from "../src/modes/interactive/interactive-mode.ts";
+import { SessionExit } from "../src/modes/interactive/session-exit.ts";
+import { createExitHost } from "./session-exit-host.ts";
 
 type FakeUi = {
 	start: () => void;
@@ -13,17 +14,14 @@ type HandleCtrlZThis = {
 
 type ProcessSignalHandler = () => void;
 
-type InteractiveModePrototypeWithHandleCtrlZ = {
-	handleCtrlZ(this: HandleCtrlZThis): void;
-};
-
 function callHandleCtrlZ(context: HandleCtrlZThis): void {
-	(interactiveModePrototype as InteractiveModePrototypeWithHandleCtrlZ).handleCtrlZ.call(context);
+	new SessionExit(createExitHost(context)).handleCtrlZ();
 }
 
-const interactiveModePrototype = InteractiveMode.prototype as unknown;
+// Windows has no SIGTSTP or SIGCONT, so only the Windows branch test runs there.
+const posixOnly = test.skipIf(process.platform === "win32");
 
-describe("InteractiveMode.handleCtrlZ", () => {
+describe("SessionExit.handleCtrlZ", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 	});
@@ -62,7 +60,7 @@ describe("InteractiveMode.handleCtrlZ", () => {
 		expect(processKillSpy).not.toHaveBeenCalled();
 	});
 
-	test("keeps the process alive while suspended and restores the TUI on SIGCONT", () => {
+	posixOnly("keeps the process alive while suspended and restores the TUI on SIGCONT", () => {
 		const ui: FakeUi = {
 			start: vi.fn(),
 			stop: vi.fn(),
@@ -112,7 +110,7 @@ describe("InteractiveMode.handleCtrlZ", () => {
 		expect(ui.requestRender).toHaveBeenCalledWith(true);
 	});
 
-	test("cleans up the temporary handlers if suspension fails", () => {
+	posixOnly("cleans up the temporary handlers if suspension fails", () => {
 		const ui: FakeUi = {
 			start: vi.fn(),
 			stop: vi.fn(),

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { existsSync, readFileSync } from "node:fs";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { activityMonitor } from "./activity.ts";
@@ -11,7 +10,10 @@ const CONFIG_PATH = getWebSearchConfigPath();
 const SEARCH_TIMEOUT_MS = 60_000;
 
 const AUTH_MODEL_CANDIDATES = [
-	{ provider: "openai-codex", models: ["gpt-5.4", "gpt-5.3-codex", "gpt-5.3-codex-spark", "gpt-5.2", "gpt-5.2-codex"] },
+	{
+		provider: "openai-codex",
+		models: ["gpt-5.4", "gpt-5.3-codex", "gpt-5.3-codex-spark", "gpt-5.2", "gpt-5.2-codex"],
+	},
 	{ provider: "openai", models: ["gpt-5.4", "gpt-5.2", "gpt-4.1-mini", "gpt-4o"] },
 ] as const;
 
@@ -85,9 +87,9 @@ function normalizeDomainFilters(domainFilter: string[] | undefined): NormalizedD
 
 	return allowedDomains.length > 0 || blockedDomains.length > 0
 		? {
-			...(allowedDomains.length > 0 ? { allowedDomains: allowedDomains.slice(0, 100) } : {}),
-			...(blockedDomains.length > 0 ? { blockedDomains: blockedDomains.slice(0, 100) } : {}),
-		}
+				...(allowedDomains.length > 0 ? { allowedDomains: allowedDomains.slice(0, 100) } : {}),
+				...(blockedDomains.length > 0 ? { blockedDomains: blockedDomains.slice(0, 100) } : {}),
+			}
 		: null;
 }
 
@@ -95,9 +97,12 @@ function decodeJwtPayload(token: string): Record<string, unknown> | null {
 	const parts = token.split(".");
 	if (parts.length !== 3 || !parts[1]) return null;
 	try {
-		const padded = parts[1].replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(parts[1].length / 4) * 4, "=");
+		const padded = parts[1]
+			.replace(/-/g, "+")
+			.replace(/_/g, "/")
+			.padEnd(Math.ceil(parts[1].length / 4) * 4, "=");
 		const parsed = JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
-		return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : null;
+		return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
 	} catch {
 		return null;
 	}
@@ -118,10 +123,11 @@ function extractAccountId(token: string): string | undefined {
 
 export async function resolveOpenAIAuth(ctx?: ExtensionContext): Promise<OpenAIAuth | undefined> {
 	if (ctx) {
-		const { getModel } = await import("@earendil-works/pi-ai/compat");
+		const { getModels } = await import("@earendil-works/pi-ai/compat");
 		for (const candidate of AUTH_MODEL_CANDIDATES) {
 			for (const modelId of candidate.models) {
-				const model = getModel(candidate.provider, modelId);
+				// Bug: no openai-codex id here is in the catalog any more, so search never uses a Codex login.
+				const model = getModels(candidate.provider).find((entry) => entry.id === modelId);
 				if (!model) continue;
 				try {
 					const resolved = await ctx.modelRegistry.getApiKeyAndHeaders(model);
@@ -134,15 +140,14 @@ export async function resolveOpenAIAuth(ctx?: ExtensionContext): Promise<OpenAIA
 						};
 					}
 				} catch {
+					// Probe: this login cannot give a key, try the next one.
 				}
 			}
 		}
 	}
 
 	const apiKey = normalizeApiKey(process.env.OPENAI_API_KEY) ?? normalizeApiKey(loadConfig().openaiApiKey);
-	return apiKey
-		? { provider: "openai", apiKey, model: "gpt-5.4", headers: {} }
-		: undefined;
+	return apiKey ? { provider: "openai", apiKey, model: "gpt-5.4", headers: {} } : undefined;
 }
 
 export async function isOpenAISearchAvailable(ctx?: ExtensionContext): Promise<boolean> {
@@ -195,7 +200,7 @@ async function parseOpenAIResponse(response: Response): Promise<Record<string, u
 		try {
 			const parsed = JSON.parse(trimmed);
 			if (Array.isArray(parsed)) return { output: parsed };
-			return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : { output: [] };
+			return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : { output: [] };
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			throw new Error(`OpenAI API returned invalid JSON: ${message}`);
@@ -211,10 +216,15 @@ async function parseOpenAIResponse(response: Response): Promise<Record<string, u
 		try {
 			const parsed = JSON.parse(data) as Record<string, unknown>;
 			if (parsed.type === "response.output_item.done" && parsed.item) outputItems.push(parsed.item);
-			if ((parsed.type === "response.done" || parsed.type === "response.completed") && parsed.response && typeof parsed.response === "object") {
+			if (
+				(parsed.type === "response.done" || parsed.type === "response.completed") &&
+				parsed.response &&
+				typeof parsed.response === "object"
+			) {
 				completedResponse = parsed.response as Record<string, unknown>;
 			}
 		} catch {
+			// Skip a stream line that is not JSON.
 		}
 	}
 
@@ -240,7 +250,10 @@ function extractSnippetAround(text: string, start: unknown, end: unknown): strin
 	if (typeof start !== "number" || typeof end !== "number" || !text) return "";
 	const before = Math.max(0, start - 100);
 	const after = Math.min(text.length, end + 100);
-	const snippet = text.slice(before, after).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+	const snippet = text
+		.slice(before, after)
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.trim();
 	return snippet.length > 300 ? `${snippet.slice(0, 297)}...` : snippet;
 }
 
@@ -270,13 +283,22 @@ function extractSearchResults(output: unknown[], numResults: number | undefined)
 			const annotations = (part as { annotations?: unknown }).annotations;
 			if (!Array.isArray(annotations)) continue;
 			for (const annotation of annotations) {
-				if (!annotation || typeof annotation !== "object" || (annotation as { type?: unknown }).type !== "url_citation") continue;
+				if (
+					!annotation ||
+					typeof annotation !== "object" ||
+					(annotation as { type?: unknown }).type !== "url_citation"
+				)
+					continue;
 				addResult(
 					results,
 					seenUrls,
 					(annotation as { url?: unknown }).url,
 					(annotation as { title?: unknown }).title,
-					extractSnippetAround(text, (annotation as { start_index?: unknown }).start_index, (annotation as { end_index?: unknown }).end_index),
+					extractSnippetAround(
+						text,
+						(annotation as { start_index?: unknown }).start_index,
+						(annotation as { end_index?: unknown }).end_index,
+					),
 				);
 			}
 		}
@@ -285,9 +307,8 @@ function extractSearchResults(output: unknown[], numResults: number | undefined)
 	for (const item of output) {
 		if (!item || typeof item !== "object" || (item as { type?: unknown }).type !== "web_search_call") continue;
 		const value = item as { action?: unknown; sources?: unknown; results?: unknown };
-		const actionSources = value.action && typeof value.action === "object"
-			? (value.action as { sources?: unknown }).sources
-			: undefined;
+		const actionSources =
+			value.action && typeof value.action === "object" ? (value.action as { sources?: unknown }).sources : undefined;
 		const sourceGroups = [actionSources, value.sources, value.results];
 		for (const group of sourceGroups) {
 			if (!Array.isArray(group)) continue;
@@ -329,9 +350,9 @@ export async function searchWithOpenAI(
 	if (!auth) {
 		throw new Error(
 			"OpenAI web search unavailable. Either:\n" +
-			"  1. Use /login to sign in with a Codex subscription\n" +
-			`  2. Create ${CONFIG_PATH} with { "openaiApiKey": "your-key" }\n` +
-			"  3. Set OPENAI_API_KEY environment variable",
+				"  1. Use /login to sign in with a Codex subscription\n" +
+				`  2. Create ${CONFIG_PATH} with { "openaiApiKey": "your-key" }\n` +
+				"  3. Set OPENAI_API_KEY environment variable",
 		);
 	}
 

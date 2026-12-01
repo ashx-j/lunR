@@ -27,5 +27,8 @@ export function summarizePromptDiagnostics(diagnostics: PromptLoaderDiagnostic[]
 }
 
 export function diagnosticsFingerprint(diagnostics: PromptLoaderDiagnostic[]): string {
-	return diagnostics.map((diagnostic) => diagnostic.key).sort().join("\n");
+	return diagnostics
+		.map((diagnostic) => diagnostic.key)
+		.sort()
+		.join("\n");
 }

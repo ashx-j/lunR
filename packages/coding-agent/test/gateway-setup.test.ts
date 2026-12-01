@@ -5,10 +5,10 @@ import { showStartupInput } from "../src/cli/startup-ui.ts";
 import { loadInstallFeatures, saveInstallFeatures } from "../src/core/install-features.ts";
 import { ModelRuntime } from "../src/core/model-runtime.ts";
 import { SettingsManager } from "../src/core/settings-manager.ts";
+import { initTheme } from "../src/core/theme/theme.ts";
 import { defaultGatewayConfig, saveGatewayConfig } from "../src/gateway/config.ts";
 import { configureStartup, startGatewayService } from "../src/gateway/service.ts";
 import { selectSetupOption, setupGateway } from "../src/gateway/setup.ts";
-import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 
 vi.mock("../src/cli/read-secret.ts", () => ({ readSecret: vi.fn() }));
 vi.mock("../src/cli/startup-ui.ts", () => ({

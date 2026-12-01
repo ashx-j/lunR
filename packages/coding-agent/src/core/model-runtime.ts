@@ -67,6 +67,7 @@ import {
 	validateExtensionProvider,
 } from "./provider-composer.ts";
 import { RuntimeCredentials } from "./runtime-credentials.ts";
+import { SavedLoginRedactor } from "./saved-login-redaction.ts";
 import { type RequestSubscriptionKey, SubscriptionManager, subscriptionKeyFingerprint } from "./subscriptions.ts";
 import { clearPlanUsageCache } from "./usage-service.ts";
 import { type UserModelEntry, UserModelsStore, userEntryToModel, userModelsPath } from "./user-models.ts";
@@ -134,6 +135,8 @@ export class ModelRuntime implements Models {
 	private readonly credentials: RuntimeCredentials;
 	/** lunr: per-provider subscription-key pools; rotation mirrors the active key into the credential store. */
 	readonly subscriptionManager: SubscriptionManager;
+	/** lunr: removes saved-login values from tool output before the session stores or sends it. */
+	readonly savedLogins: SavedLoginRedactor;
 	private readonly requestSubscriptionKeys = new WeakMap<AssistantMessage, RequestSubscriptionKey>();
 	private readonly defaultBuiltins: ReadonlyMap<string, Provider>;
 	private readonly builtins = new Map<string, Provider>();
@@ -173,8 +176,10 @@ export class ModelRuntime implements Models {
 		subscriptionManager: SubscriptionManager,
 		catalogDir: string | undefined,
 		grokHome: string | undefined,
+		savedLogins: SavedLoginRedactor,
 	) {
 		this.credentials = credentials;
+		this.savedLogins = savedLogins;
 		this.config = config;
 		this.modelsPath = modelsPath;
 		this.modelsStore = modelsStore;
@@ -202,14 +207,28 @@ export class ModelRuntime implements Models {
 		// Pool persistence: subscriptions.json next to auth.json. A custom credential
 		// store without an authPath (tests, SDK embeddings) gets a process-local pool
 		// so nothing leaks into the real agent dir.
+		const subscriptionsPath = join(
+			options.authPath ? dirname(options.authPath) : getAgentDir(),
+			"subscriptions.json",
+		);
+		const subscriptionsOnDisk = !options.subscriptions && !(options.credentials && !options.authPath);
 		const subscriptionManager =
 			options.subscriptions ??
-			(options.credentials && !options.authPath
-				? SubscriptionManager.inMemory(baseStore)
-				: SubscriptionManager.create(
-						baseStore,
-						options.authPath ? join(dirname(options.authPath), "subscriptions.json") : undefined,
-					));
+			(subscriptionsOnDisk
+				? SubscriptionManager.create(baseStore, subscriptionsPath)
+				: SubscriptionManager.inMemory(baseStore));
+		// A file-backed store is read from its file, so another lunR process's changes apply too and a
+		// value removed there leaves the set; a store without a file is read from memory.
+		const savedLogins = new SavedLoginRedactor(
+			[
+				...(options.credentials && rawStore instanceof DefaultAuthStorage ? [rawStore] : []),
+				...(subscriptionsOnDisk ? [] : [subscriptionManager]),
+			],
+			[
+				...(options.credentials ? [] : [options.authPath ?? join(getAgentDir(), "auth.json")]),
+				...(subscriptionsOnDisk ? [subscriptionsPath] : []),
+			],
+		);
 		const modelsPath =
 			options.modelsPath === null ? undefined : (options.modelsPath ?? join(getAgentDir(), "models.json"));
 		const config = await ModelConfig.load(modelsPath);
@@ -230,6 +249,7 @@ export class ModelRuntime implements Models {
 			subscriptionManager,
 			catalogDir,
 			grokHome,
+			savedLogins,
 		);
 		runtime.configureRadiusProviders();
 		runtime.rebuildProviders();

@@ -1,17 +1,22 @@
-// @ts-nocheck
-import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
+import { existsSync } from "node:fs";
+import type { Api, AssistantMessage, Message, Model } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Api, Model } from "@earendil-works/pi-ai";
 import { Key, matchesKey } from "@earendil-works/pi-tui";
+import type { SubagentOverride } from "./args.ts";
+import { notify } from "./notifications.ts";
 import { preparePromptExecution } from "./prompt-execution.ts";
 import type { PromptWithModel } from "./prompt-loader.ts";
-import { notify } from "./notifications.ts";
 import {
-	DEFAULT_SUBAGENT_NAME,
 	appendDelegatedLiveOutput,
 	clearDelegatedLiveState,
+	DEFAULT_SUBAGENT_NAME,
+	type DelegatedSubagentParallelResult,
+	type DelegatedSubagentRequest,
+	type DelegatedSubagentResponse,
+	type DelegatedSubagentTask,
+	type DelegatedSubagentTaskProgress,
+	type DelegatedSubagentUpdate,
 	getDelegatedLiveState,
 	PROMPT_TEMPLATE_SUBAGENT_CANCEL_EVENT,
 	PROMPT_TEMPLATE_SUBAGENT_MESSAGE_TYPE,
@@ -20,14 +25,7 @@ import {
 	PROMPT_TEMPLATE_SUBAGENT_STARTED_EVENT,
 	PROMPT_TEMPLATE_SUBAGENT_UPDATE_EVENT,
 	updateDelegatedLiveState,
-	type DelegatedSubagentParallelResult,
-	type DelegatedSubagentRequest,
-	type DelegatedSubagentResponse,
-	type DelegatedSubagentTask,
-	type DelegatedSubagentTaskProgress,
-	type DelegatedSubagentUpdate,
 } from "./subagent-runtime.ts";
-import type { SubagentOverride } from "./args.ts";
 import { createDelegatedProgressWidget, DELEGATED_WIDGET_KEY } from "./subagent-widget.ts";
 
 interface DelegatedPromptBaseOptions {
@@ -114,7 +112,9 @@ function coerceMessages(messages: unknown[]): Message[] {
 	return messages as Message[];
 }
 
-function coerceParallelResults(parallelResults: DelegatedSubagentParallelResult[] | undefined): DelegatedPromptParallelResult[] {
+function coerceParallelResults(
+	parallelResults: DelegatedSubagentParallelResult[] | undefined,
+): DelegatedPromptParallelResult[] {
 	if (!Array.isArray(parallelResults)) return [];
 	return parallelResults.map((result) => {
 		const messages = coerceMessages(result.messages);
@@ -232,12 +232,14 @@ function formatParallelProgressStatus(update: DelegatedSubagentUpdate): string |
 }
 
 function hasOwn<T extends object>(value: T, key: PropertyKey): boolean {
-	return Object.prototype.hasOwnProperty.call(value, key);
+	return Object.hasOwn(value, key);
 }
 
 function sanitizeOutputLines(lines: string[] | undefined): string[] {
 	if (!lines || lines.length === 0) return [];
-	return lines.filter((line): line is string => typeof line === "string" && line.trim() && line.trim() !== "(running...)");
+	return lines.filter(
+		(line): line is string => typeof line === "string" && !!line.trim() && line.trim() !== "(running...)",
+	);
 }
 
 function collectNewOutputLines(previous: string[] | undefined, next: string[] | undefined): string[] {
@@ -296,9 +298,7 @@ function mergeTaskProgress(
 	const consumed = new Set<number>();
 	for (const entry of incomingProgress) {
 		let targetIndex =
-			typeof entry.index === "number" && entry.index >= 0 && entry.index < merged.length
-				? entry.index
-				: -1;
+			typeof entry.index === "number" && entry.index >= 0 && entry.index < merged.length ? entry.index : -1;
 
 		if (targetIndex < 0) {
 			targetIndex = merged.findIndex((task, index) => task.agent === entry.agent && !consumed.has(index));
@@ -333,13 +333,20 @@ async function requestDelegatedRun(
 	widgetModel?: string,
 ): Promise<DelegatedSubagentResponse> {
 	return await new Promise((resolve, reject) => {
-		const requestLabel = request.tasks && request.tasks.length > 0 ? `parallel(${request.tasks.length})` : request.agent;
+		const requestLabel =
+			request.tasks && request.tasks.length > 0 ? `parallel(${request.tasks.length})` : request.agent;
 		let done = false;
 		let started = false;
 		const startTimeoutMs = Number(process.env.PI_PROMPT_SUBAGENT_START_TIMEOUT_MS ?? "15000");
 		const effectiveTimeout = Number.isFinite(startTimeoutMs) && startTimeoutMs > 0 ? startTimeoutMs : 15_000;
 		const startTimeout = setTimeout(() => {
-			finish(() => reject(new Error(`Delegated subagent \`${requestLabel}\` did not start within ${Math.round(effectiveTimeout / 1000)}s. Check that the pi-subagents extension is loaded.`)));
+			finish(() =>
+				reject(
+					new Error(
+						`Delegated subagent \`${requestLabel}\` did not start within ${Math.round(effectiveTimeout / 1000)}s. Check that the pi-subagents extension is loaded.`,
+					),
+				),
+			);
 		}, effectiveTimeout);
 
 		const onStarted = (data: unknown) => {
@@ -383,7 +390,16 @@ async function requestDelegatedRun(
 			widgetSet = true;
 			ctx.ui.setWidget(
 				DELEGATED_WIDGET_KEY,
-				(_tui, theme) => createDelegatedProgressWidget(request.requestId, request.agent, request.context, request.task, request.tasks, theme, widgetModel),
+				(_tui, theme) =>
+					createDelegatedProgressWidget(
+						request.requestId,
+						request.agent,
+						request.context,
+						request.task,
+						request.tasks,
+						theme,
+						widgetModel,
+					),
 				{ placement: "aboveEditor" },
 			);
 			// Force TUI repaints every second so the elapsed timer ticks during idle periods
@@ -411,17 +427,13 @@ async function requestDelegatedRun(
 			if (update.requestId !== request.requestId) return;
 
 			const previousTaskProgress = getDelegatedLiveState(request.requestId)?.taskProgress;
-			const mergedTaskProgress = mergeTaskProgress(
-				request.tasks,
-				previousTaskProgress,
-				update.taskProgress,
-			);
+			const mergedTaskProgress = mergeTaskProgress(request.tasks, previousTaskProgress, update.taskProgress);
 			const isParallel = (request.tasks?.length ?? 0) > 0;
 			const progressStatus = isParallel
-				? formatParallelProgressStatus({
-					...update,
-					taskProgress: mergedTaskProgress,
-				}) ?? formatProgressStatus(update)
+				? (formatParallelProgressStatus({
+						...update,
+						taskProgress: mergedTaskProgress,
+					}) ?? formatProgressStatus(update))
 				: formatProgressStatus(update);
 			if (progressStatus) {
 				lastProgressStatus = progressStatus;
@@ -476,14 +488,14 @@ async function requestDelegatedRun(
 
 		const onTerminalInput = ctx.hasUI
 			? ctx.ui.onTerminalInput((input) => {
-				if (!matchesKey(input, Key.escape)) return undefined;
-				pi.events.emit(PROMPT_TEMPLATE_SUBAGENT_CANCEL_EVENT, {
-					requestId: request.requestId,
-					reason: "escape",
-				});
-				finish(() => reject(new Error("Delegated prompt cancelled.")));
-				return { consume: true };
-			})
+					if (!matchesKey(input, Key.escape)) return undefined;
+					pi.events.emit(PROMPT_TEMPLATE_SUBAGENT_CANCEL_EVENT, {
+						requestId: request.requestId,
+						reason: "escape",
+					});
+					finish(() => reject(new Error("Delegated prompt cancelled.")));
+					return { consume: true };
+				})
 			: undefined;
 
 		const unsubscribeStarted = pi.events.on(PROMPT_TEMPLATE_SUBAGENT_STARTED_EVENT, onStarted);
@@ -526,22 +538,27 @@ async function requestDelegatedRun(
 		// If started is still false, no bridge received the request.
 		if (!started && done) return; // already finished (e.g. response came synchronously)
 		if (!started) {
-			finish(() => reject(new Error(
-				`No loaded pi-subagents bridge responded for \`${requestLabel}\`. ` +
-				`Install or load pi-subagents and make sure no extension name conflicts are blocking it.`,
-			)));
+			finish(() =>
+				reject(
+					new Error(
+						`No loaded pi-subagents bridge responded for \`${requestLabel}\`. ` +
+							`Install or load pi-subagents and make sure no extension name conflicts are blocking it.`,
+					),
+				),
+			);
 			return;
 		}
 	});
 }
 
-export async function executeSubagentPromptStep(options: DelegatedPromptOptions): Promise<DelegatedPromptOutcome | undefined> {
+export async function executeSubagentPromptStep(
+	options: DelegatedPromptOptions,
+): Promise<DelegatedPromptOutcome | undefined> {
 	const { pi, ctx, currentModel, override, signal, inheritedModel, taskPreamble, allowPartialFailures } = options;
-	const isParallelRequest = "parallel" in options;
+	// Not `"parallel" in options`: the single-prompt type declares parallel?: never, so only a value narrows.
+	const isParallelRequest = options.parallel !== undefined;
 
-	const tasks = isParallelRequest
-		? options.parallel
-		: [{ prompt: options.prompt, args: options.args }];
+	const tasks = isParallelRequest ? options.parallel : [{ prompt: options.prompt, args: options.args }];
 	if (tasks.length === 0) return undefined;
 
 	const preparedTasks: PreparedDelegatedTask[] = [];
@@ -567,13 +584,13 @@ export async function executeSubagentPromptStep(options: DelegatedPromptOptions)
 		task: preparedTasks[0]!.task,
 		...(isParallelRequest
 			? {
-				tasks: preparedTasks.map<DelegatedSubagentTask>((task) => ({
-					agent: task.agent,
-					task: task.task,
-					tier: "standard",
-					cwd: task.cwd,
-				})),
-			}
+					tasks: preparedTasks.map<DelegatedSubagentTask>((task) => ({
+						agent: task.agent,
+						task: task.task,
+						tier: "standard",
+						cwd: task.cwd,
+					})),
+				}
 			: {}),
 		context: requestContext,
 		tier: "standard",
@@ -585,7 +602,11 @@ export async function executeSubagentPromptStep(options: DelegatedPromptOptions)
 	const statusLabel = isParallelRequest ? `parallel(${preparedTasks.length})` : preparedTasks[0]!.agent;
 	if (ctx.hasUI) {
 		ctx.ui.setStatus("prompt-subagent", `delegating to ${statusLabel}`);
-		ctx.ui.setWorkingMessage(isParallelRequest ? `Running delegated parallel prompts with ${statusLabel}...` : `Running delegated prompt with ${statusLabel}...`);
+		ctx.ui.setWorkingMessage(
+			isParallelRequest
+				? `Running delegated parallel prompts with ${statusLabel}...`
+				: `Running delegated prompt with ${statusLabel}...`,
+		);
 	}
 	notify(
 		ctx,
@@ -599,9 +620,7 @@ export async function executeSubagentPromptStep(options: DelegatedPromptOptions)
 		// The delegation protocol routes by tier only, so the widget shows the tier until the child reports its model.
 		const response = await requestDelegatedRun(pi, ctx, request, signal, request.tier);
 		if (response.isError) {
-			throw new Error(
-				`Delegated prompt execution failed: ${response.errorText || "unknown delegated error"}`,
-			);
+			throw new Error(`Delegated prompt execution failed: ${response.errorText || "unknown delegated error"}`);
 		}
 
 		if (isParallelRequest) {
@@ -619,8 +638,8 @@ export async function executeSubagentPromptStep(options: DelegatedPromptOptions)
 
 			const text = response.contentText?.trim() || renderParallelDelegatedText(parallelResults);
 			const changed =
-				parallelResults.some((result) => delegatedMessagesChanged(result.messages))
-				|| text.includes("=== Worktree Changes ===");
+				parallelResults.some((result) => delegatedMessagesChanged(result.messages)) ||
+				text.includes("=== Worktree Changes ===");
 			pi.sendMessage({
 				customType: PROMPT_TEMPLATE_SUBAGENT_MESSAGE_TYPE,
 				content: text,
@@ -684,7 +703,10 @@ export async function executeSubagentPromptStep(options: DelegatedPromptOptions)
 		if (isParallelRequest) {
 			throw new Error(`Parallel delegated prompts (${promptLabel}) failed: ${responseText}`, { cause });
 		}
-		throw new Error(`Prompt \`${preparedTasks[0]!.promptName}\` delegated subagent \`${preparedTasks[0]!.agent}\` failed: ${responseText}`, { cause });
+		throw new Error(
+			`Prompt \`${preparedTasks[0]!.promptName}\` delegated subagent \`${preparedTasks[0]!.agent}\` failed: ${responseText}`,
+			{ cause },
+		);
 	} finally {
 		clearDelegatedLiveState(request.requestId);
 		if (ctx.hasUI) {

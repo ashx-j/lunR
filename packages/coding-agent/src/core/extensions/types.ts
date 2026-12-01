@@ -42,7 +42,6 @@ import type {
 	TUI,
 } from "@earendil-works/pi-tui";
 import type { Static, TSchema } from "typebox";
-import type { Theme } from "../../modes/interactive/theme/theme.ts";
 import type { BashResult } from "../bash-executor.ts";
 import type { CompactionPreparation, CompactionResult } from "../compaction/index.ts";
 import type { EventBus } from "../event-bus.ts";
@@ -62,6 +61,7 @@ import type {
 import type { SlashCommandInfo } from "../slash-commands.ts";
 import type { SourceInfo } from "../source-info.ts";
 import type { BuildSystemPromptOptions } from "../system-prompt.ts";
+import type { Theme } from "../theme/theme.ts";
 import type { BashOperations } from "../tools/bash.ts";
 import type { EditToolDetails } from "../tools/edit.ts";
 import type {
@@ -781,6 +781,7 @@ export interface ToolExecutionStartEvent {
 	type: "tool_execution_start";
 	toolCallId: string;
 	toolName: string;
+	// Kept `any` for compatibility: published extensions read `event.args.path` without narrowing.
 	args: any;
 }
 
@@ -789,6 +790,7 @@ export interface ToolExecutionUpdateEvent {
 	type: "tool_execution_update";
 	toolCallId: string;
 	toolName: string;
+	// Kept `any` for compatibility: published extensions read these payloads without narrowing.
 	args: any;
 	partialResult: any;
 }
@@ -798,6 +800,7 @@ export interface ToolExecutionEndEvent {
 	type: "tool_execution_end";
 	toolCallId: string;
 	toolName: string;
+	// Kept `any` for compatibility: published extensions read `event.result.content` without narrowing.
 	result: any;
 	isError: boolean;
 }
@@ -1339,6 +1342,14 @@ export interface ExtensionAPI {
 	/** Set the active tools by name. */
 	setActiveTools(toolNames: string[]): void;
 
+	/**
+	 * Start these registered tools unloaded. They leave the active set and stay advertised to providers
+	 * with native deferred loading. Load one by adding it back with `setActiveTools` from a tool's
+	 * `execute`. Returns the accepted names: none when the session has an explicit tool allowlist or the
+	 * user turned off loading tools on demand.
+	 */
+	setDeferredTools(toolNames: string[]): string[];
+
 	/** Get available slash commands in the current session. Hidden extension commands are left out. */
 	getCommands(): SlashCommandInfo[];
 
@@ -1570,6 +1581,8 @@ export type GetCommandsHandler = () => SlashCommandInfo[];
 
 export type SetActiveToolsHandler = (toolNames: string[]) => void;
 
+export type SetDeferredToolsHandler = (toolNames: string[]) => string[];
+
 export type RefreshToolsHandler = () => void;
 
 export type SetModelHandler = (model: Model<Api>) => Promise<boolean>;
@@ -1616,6 +1629,7 @@ export interface ExtensionActions {
 	getActiveTools: GetActiveToolsHandler;
 	getAllTools: GetAllToolsHandler;
 	setActiveTools: SetActiveToolsHandler;
+	setDeferredTools: SetDeferredToolsHandler;
 	refreshTools: RefreshToolsHandler;
 	getCommands: GetCommandsHandler;
 	setModel: SetModelHandler;

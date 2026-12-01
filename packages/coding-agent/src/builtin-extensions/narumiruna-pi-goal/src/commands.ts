@@ -43,8 +43,7 @@ export class GoalCommandController {
 			return;
 		}
 
-		const existingGoal =
-			this.runtime.activeGoal?.status !== "complete" ? this.runtime.activeGoal : undefined;
+		const existingGoal = this.runtime.activeGoal?.status !== "complete" ? this.runtime.activeGoal : undefined;
 		const existingQueuedGoals = [...this.runtime.queuedGoals];
 		if (existingGoal) {
 			const shouldReplace = await ctx.ui.confirm(
@@ -78,11 +77,7 @@ export class GoalCommandController {
 		this.runtime.persistGoal(this.runtime.activeGoal);
 		this.runtime.updateStatus(ctx, this.runtime.activeGoal);
 		const startedGoal = this.runtime.activeGoal;
-		const sent = await this.runtime.sendOwnedGoalPrompt(
-			ctx,
-			startedGoal.id,
-			buildGoalPrompt(startedGoal),
-		);
+		const sent = await this.runtime.sendOwnedGoalPrompt(ctx, startedGoal.id, buildGoalPrompt(startedGoal));
 		if (!sent) {
 			let rolledBackStartedGoal = false;
 			if (this.runtime.activeGoal?.id === startedGoal.id) {
@@ -113,10 +108,7 @@ export class GoalCommandController {
 			}
 			return;
 		}
-		ctx.ui.notify(
-			existingGoal ? `Goal replaced: ${objective}` : `Goal started: ${objective}`,
-			"info",
-		);
+		ctx.ui.notify(existingGoal ? `Goal replaced: ${objective}` : `Goal started: ${objective}`, "info");
 	}
 
 	async addGoal(objective: string, tokenBudget: number | undefined, ctx: StatusContext) {
@@ -129,15 +121,9 @@ export class GoalCommandController {
 			await this.startGoal(objective, tokenBudget, ctx);
 			return;
 		}
-		this.runtime.queuedGoals = appendGoal(
-			this.runtime.queuedGoals,
-			createQueuedGoal(objective, tokenBudget),
-		);
+		this.runtime.queuedGoals = appendGoal(this.runtime.queuedGoals, createQueuedGoal(objective, tokenBudget));
 		this.runtime.persistGoal(this.runtime.activeGoal);
-		ctx.ui.notify(
-			`Goal added at position ${this.runtime.queuedGoals.length + 1}: ${objective}`,
-			"info",
-		);
+		ctx.ui.notify(`Goal added at position ${this.runtime.queuedGoals.length + 1}: ${objective}`, "info");
 	}
 
 	async prioritizeGoal(objective: string, tokenBudget: number | undefined, ctx: StatusContext) {
@@ -238,9 +224,7 @@ export class GoalCommandController {
 		this.runtime.clearStaleGoalToolCallBlock();
 		const next = skipQueuedGoal(this.runtime.queuedGoals);
 		this.runtime.queuedGoals = next.queue;
-		this.runtime.activeGoal = next.goal
-			? activateQueuedGoal(next.goal, currentTokenTotal(ctx))
-			: undefined;
+		this.runtime.activeGoal = next.goal ? activateQueuedGoal(next.goal, currentTokenTotal(ctx)) : undefined;
 		if (!this.runtime.activeGoal) {
 			this.runtime.clearActiveGoal(ctx);
 			if (reason !== "complete") {
@@ -275,20 +259,13 @@ export class GoalCommandController {
 			return false;
 		}
 		const activatedGoal = this.runtime.activeGoal;
-		const sent = await this.runtime.sendOwnedGoalPrompt(
-			ctx,
-			activatedGoal.id,
-			buildGoalPrompt(activatedGoal),
-		);
+		const sent = await this.runtime.sendOwnedGoalPrompt(ctx, activatedGoal.id, buildGoalPrompt(activatedGoal));
 		if (!sent && this.runtime.activeGoal?.id === activatedGoal.id) {
 			this.runtime.activeGoal = transitionGoal(activatedGoal, "paused");
 			this.runtime.blockStaleGoalToolCalls();
 			this.runtime.persistGoal(this.runtime.activeGoal);
 			this.runtime.updateStatus(ctx, this.runtime.activeGoal);
-			ctx.ui.notify(
-				`Next goal paused after prompt delivery failed: ${activatedGoal.text}`,
-				"warning",
-			);
+			ctx.ui.notify(`Next goal paused after prompt delivery failed: ${activatedGoal.text}`, "warning");
 			return false;
 		}
 		if (reason !== "complete") {
@@ -310,10 +287,7 @@ export class GoalCommandController {
 			return;
 		}
 		if (this.runtime.activeGoal.status !== "active") {
-			ctx.ui.notify(
-				`Goal is ${this.runtime.activeGoal.status}; only active goals can be paused.`,
-				"warning",
-			);
+			ctx.ui.notify(`Goal is ${this.runtime.activeGoal.status}; only active goals can be paused.`, "warning");
 			return;
 		}
 		this.runtime.recordGoalUsage(this.runtime.activeGoal, ctx);
@@ -343,10 +317,7 @@ export class GoalCommandController {
 			this.runtime.activeGoal.tokenBudget !== undefined &&
 			this.runtime.activeGoal.tokensUsed >= this.runtime.activeGoal.tokenBudget
 		) {
-			ctx.ui.notify(
-				`Goal token budget is still reached: ${formatBudget(this.runtime.activeGoal)}`,
-				"warning",
-			);
+			ctx.ui.notify(`Goal token budget is still reached: ${formatBudget(this.runtime.activeGoal)}`, "warning");
 			return;
 		}
 		const goalToolVisibilityBeforeActivation = this.runtime.snapshotGoalToolVisibility();
@@ -366,10 +337,7 @@ export class GoalCommandController {
 		this.runtime.persistGoal(this.runtime.activeGoal);
 		this.runtime.updateStatus(ctx, this.runtime.activeGoal);
 		if (this.runtime.activeGoal.status !== "active") {
-			ctx.ui.notify(
-				`Goal token budget is still reached: ${formatBudget(this.runtime.activeGoal)}`,
-				"warning",
-			);
+			ctx.ui.notify(`Goal token budget is still reached: ${formatBudget(this.runtime.activeGoal)}`, "warning");
 			return;
 		}
 		const resumedGoal = this.runtime.activeGoal;
@@ -379,10 +347,7 @@ export class GoalCommandController {
 			buildResumePrompt(resumedGoal, stoppedStatus),
 		);
 		if (!sent) {
-			if (
-				this.runtime.activeGoal?.id === resumedGoal.id &&
-				this.runtime.activeGoal.status === "active"
-			) {
+			if (this.runtime.activeGoal?.id === resumedGoal.id && this.runtime.activeGoal.status === "active") {
 				this.runtime.activeGoal = stoppedGoal;
 				this.runtime.persistGoal(this.runtime.activeGoal);
 				this.runtime.updateStatus(ctx, this.runtime.activeGoal);
@@ -393,10 +358,7 @@ export class GoalCommandController {
 			}
 			return;
 		}
-		ctx.ui.notify(
-			`Goal resumed from ${stoppedStatusLabel(stoppedStatus)}: ${resumedGoal.text}`,
-			"info",
-		);
+		ctx.ui.notify(`Goal resumed from ${stoppedStatusLabel(stoppedStatus)}: ${resumedGoal.text}`, "info");
 	}
 
 	clearGoal(ctx: StatusContext) {

@@ -1,9 +1,8 @@
-// @ts-nocheck
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { Message } from "@earendil-works/pi-ai";
 import type { SubagentParamsLike } from "../runs/foreground/subagent-executor.ts";
+import { type Details, type SingleResult, SLASH_RESULT_TYPE, type Usage } from "../shared/types.ts";
 import type { SlashSubagentResponse, SlashSubagentUpdate } from "./slash-bridge.ts";
-import { type Details, type SingleResult, type Usage, SLASH_RESULT_TYPE } from "../shared/types.ts";
 
 export interface SlashMessageDetails {
 	requestId: string;
@@ -15,13 +14,22 @@ interface SlashSnapshot {
 	version: number;
 }
 
-interface SequentialChainStepLike {
-	agent: string;
+interface ChildLike {
+	agent?: string;
+	description?: string;
 	task?: string;
 }
 
+type SequentialChainStepLike = ChildLike;
+
 interface ParallelChainStepLike {
-	parallel: Array<{ agent: string; task?: string }>;
+	parallel: ChildLike[];
+}
+
+// Prompt-driven children carry a description and no agent; the child reports its
+// progress under that description, so placeholders use the same label.
+function childLabel(child: ChildLike): string {
+	return child.description ?? child.agent ?? "subagent";
 }
 
 type ChainStepLike = SequentialChainStepLike | ParallelChainStepLike;
@@ -52,7 +60,8 @@ function createPlaceholderResult(
 	agent: string,
 	task: string,
 	status: "pending" | "running",
-	index?: number,
+	// A single run has one child at index 0, the index its real progress reports.
+	index = 0,
 ): SingleResult {
 	return {
 		agent,
@@ -61,7 +70,7 @@ function createPlaceholderResult(
 		messages: EMPTY_MESSAGES,
 		usage: cloneUsage(),
 		progress: {
-			...(index !== undefined ? { index } : {}),
+			index,
 			agent,
 			status,
 			task,
@@ -77,14 +86,14 @@ function createPlaceholderResult(
 function buildParallelInitialResult(params: SubagentParamsLike): AgentToolResult<Details> {
 	const tasks = params.tasks ?? [];
 	return {
-		content: [{ type: "text", text: tasks.map((task) => `${task.agent}: ${task.task}`).join("\n\n") }],
+		content: [{ type: "text", text: tasks.map((task) => `${childLabel(task)}: ${task.task}`).join("\n\n") }],
 		details: {
 			mode: "parallel",
 			...(params.context ? { context: params.context } : {}),
-			results: tasks.map((task, index) => createPlaceholderResult(task.agent, task.task, "running", index)),
+			results: tasks.map((task, index) => createPlaceholderResult(childLabel(task), task.task, "running", index)),
 			progress: tasks.map((task, index) => ({
 				index,
-				agent: task.agent,
+				agent: childLabel(task),
 				status: "running" as const,
 				task: task.task,
 				recentTools: [],
@@ -103,9 +112,9 @@ function isParallelChainStep(step: ChainStepLike): step is ParallelChainStepLike
 
 function chainStepLabel(step: ChainStepLike): string {
 	if (isParallelChainStep(step)) {
-		return `[${step.parallel.map((entry) => entry.agent).join("+")}]`;
+		return `[${step.parallel.map((entry) => childLabel(entry)).join("+")}]`;
 	}
-	return step.agent;
+	return childLabel(step);
 }
 
 function flattenChainResults(chain: ChainStepLike[], fallbackTask: string | undefined): SingleResult[] {
@@ -114,12 +123,26 @@ function flattenChainResults(chain: ChainStepLike[], fallbackTask: string | unde
 	for (const step of chain) {
 		if (isParallelChainStep(step)) {
 			for (const task of step.parallel) {
-				results.push(createPlaceholderResult(task.agent, task.task ?? fallbackTask ?? "", results.length === 0 ? "running" : "pending", flatIndex));
+				results.push(
+					createPlaceholderResult(
+						childLabel(task),
+						task.task ?? fallbackTask ?? "",
+						results.length === 0 ? "running" : "pending",
+						flatIndex,
+					),
+				);
 				flatIndex++;
 			}
 			continue;
 		}
-		results.push(createPlaceholderResult(step.agent, step.task ?? fallbackTask ?? "", results.length === 0 ? "running" : "pending", flatIndex));
+		results.push(
+			createPlaceholderResult(
+				childLabel(step),
+				step.task ?? fallbackTask ?? "",
+				results.length === 0 ? "running" : "pending",
+				flatIndex,
+			),
+		);
 		flatIndex++;
 	}
 	return results;
@@ -129,10 +152,12 @@ function buildChainInitialResult(params: SubagentParamsLike): AgentToolResult<De
 	const chain = (params.chain ?? []) as ChainStepLike[];
 	const results = flattenChainResults(chain, params.task);
 	return {
-		content: [{
-			type: "text",
-			text: results.map((result, index) => `Step ${index + 1}: ${result.agent}\n${result.task}`).join("\n\n"),
-		}],
+		content: [
+			{
+				type: "text",
+				text: results.map((result, index) => `Step ${index + 1}: ${result.agent}\n${result.task}`).join("\n\n"),
+			},
+		],
 		details: {
 			mode: "chain",
 			...(params.context ? { context: params.context } : {}),
@@ -140,7 +165,7 @@ function buildChainInitialResult(params: SubagentParamsLike): AgentToolResult<De
 			progress: results.map((result, index) => ({
 				index,
 				agent: result.agent,
-				status: index === 0 ? "running" as const : "pending" as const,
+				status: index === 0 ? ("running" as const) : ("pending" as const),
 				task: result.task,
 				recentTools: [],
 				recentOutput: [],
@@ -156,7 +181,7 @@ function buildChainInitialResult(params: SubagentParamsLike): AgentToolResult<De
 }
 
 function buildSingleInitialResult(params: SubagentParamsLike): AgentToolResult<Details> {
-	const agent = params.agent ?? "subagent";
+	const agent = childLabel(params);
 	const task = params.task ?? "";
 	return {
 		content: [{ type: "text", text: task }],
@@ -164,26 +189,30 @@ function buildSingleInitialResult(params: SubagentParamsLike): AgentToolResult<D
 			mode: "single",
 			...(params.context ? { context: params.context } : {}),
 			results: [createPlaceholderResult(agent, task, "running")],
-			progress: [{
-				agent,
-				status: "running",
-				task,
-				recentTools: [],
-				recentOutput: [],
-				toolCount: 0,
-				tokens: 0,
-				durationMs: 0,
-			}],
+			progress: [
+				{
+					index: 0,
+					agent,
+					status: "running",
+					task,
+					recentTools: [],
+					recentOutput: [],
+					toolCount: 0,
+					tokens: 0,
+					durationMs: 0,
+				},
+			],
 		},
 	};
 }
 
 export function buildSlashInitialResult(requestId: string, params: SubagentParamsLike): SlashMessageDetails {
-	const result = (params.tasks?.length ?? 0) > 0
-		? buildParallelInitialResult(params)
-		: (params.chain?.length ?? 0) > 0
-			? buildChainInitialResult(params)
-			: buildSingleInitialResult(params);
+	const result =
+		(params.tasks?.length ?? 0) > 0
+			? buildParallelInitialResult(params)
+			: (params.chain?.length ?? 0) > 0
+				? buildChainInitialResult(params)
+				: buildSingleInitialResult(params);
 	liveSnapshots.set(requestId, { result, version: nextVersion() });
 	finalSnapshots.delete(requestId);
 	return { requestId, result };
@@ -194,9 +223,7 @@ function cloneResultsWithProgress(
 	progress: NonNullable<Details["progress"]> | undefined,
 ): SingleResult[] {
 	return results.map((result, index) => {
-		const nextProgress = progress?.find((entry) => entry.index === index)
-			?? progress?.[index]
-			?? result.progress;
+		const nextProgress = progress?.find((entry) => entry.index === index) ?? progress?.[index] ?? result.progress;
 		return nextProgress ? { ...result, progress: nextProgress } : result;
 	});
 }
@@ -270,9 +297,10 @@ export function resolveSlashMessageDetails(value: unknown): SlashMessageDetails 
 }
 
 export function getSlashRenderableSnapshot(details: SlashMessageDetails): SlashSnapshot {
-	return finalSnapshots.get(details.requestId)
-		?? liveSnapshots.get(details.requestId)
-		?? { result: details.result, version: 0 };
+	return (
+		finalSnapshots.get(details.requestId) ??
+		liveSnapshots.get(details.requestId) ?? { result: details.result, version: 0 }
+	);
 }
 
 export function restoreSlashFinalSnapshots(entries: unknown[]): void {

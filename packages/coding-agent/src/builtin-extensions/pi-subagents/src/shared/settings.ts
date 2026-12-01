@@ -4,8 +4,16 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { normalizeSkillInput } from "../agents/skills.ts";
-import { CHAIN_RUNS_DIR, type AcceptanceInput, type JsonSchemaObject, type OutputMode, type ToolBudgetConfig } from "./types.ts";
+import {
+	type AcceptanceInput,
+	CHAIN_RUNS_DIR,
+	type JsonSchemaObject,
+	type OutputMode,
+	type ToolBudgetConfig,
+} from "./types.ts";
+
 const CHAIN_DIR_MAX_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
 const INITIAL_PROGRESS_CONTENT = "# Progress\n\n## Status\nIn Progress\n\n## Tasks\n\n## Files Changed\n\n## Notes\n";
 
@@ -57,6 +65,7 @@ export interface SequentialStep {
 	skill?: string | string[] | false;
 	model?: string;
 	tier?: "light" | "standard" | "heavy";
+	thinking?: ThinkingLevel;
 	toolBudget?: ToolBudgetConfig;
 	acceptance?: AcceptanceInput;
 }
@@ -80,6 +89,7 @@ export interface ParallelTaskItem {
 	skill?: string | string[] | false;
 	model?: string;
 	tier?: "light" | "standard" | "heavy";
+	thinking?: ThinkingLevel;
 	toolBudget?: ToolBudgetConfig;
 	acceptance?: AcceptanceInput;
 }
@@ -95,7 +105,8 @@ export interface DynamicExpandSpec {
 	onEmpty?: "skip" | "fail";
 }
 
-export type DynamicParallelTemplate = Omit<ParallelTaskItem, "as" | "count">;
+// Async runner templates also carry childId (see RUNNER_DYNAMIC_PARALLEL_KEYS in dynamic-fanout.ts).
+export type DynamicParallelTemplate = Omit<ParallelTaskItem, "as" | "count"> & { childId?: string };
 
 export interface DynamicCollectSpec {
 	as: string;
@@ -125,16 +136,40 @@ export interface ParallelStep {
 /** Union type for chain steps */
 export type ChainStep = SequentialStep | ParallelStep | DynamicParallelStep;
 
+/**
+ * A child whose `agent` the launcher filled in: internalizePromptDrivenChildren
+ * (execution-input.ts) and materializeDynamicParallelStep (dynamic-fanout.ts) set it
+ * to the child id, and the async step builder (async-execution.ts) to the description.
+ */
+export type Materialized<T> = T & { agent: string };
+
+export type MaterializedSequentialStep = Materialized<SequentialStep>;
+export type MaterializedParallelStep = Omit<ParallelStep, "parallel"> & { parallel: Materialized<ParallelTaskItem>[] };
+export type MaterializedDynamicParallelStep = Omit<DynamicParallelStep, "parallel"> & {
+	parallel: Materialized<DynamicParallelTemplate>;
+};
+/** A chain step whose children all went through Materialized. */
+export type MaterializedChainStep =
+	| MaterializedSequentialStep
+	| MaterializedParallelStep
+	| MaterializedDynamicParallelStep;
+
 // =============================================================================
 // Type Guards
 // =============================================================================
 
-export function isParallelStep(step: ChainStep): step is ParallelStep {
+// Generic so a MaterializedChainStep narrows to its materialized member.
+export function isParallelStep<S extends ChainStep>(step: S): step is Extract<S, { parallel: unknown[] }> {
 	return "parallel" in step && Array.isArray((step as ParallelStep).parallel);
 }
 
-export function isDynamicParallelStep(step: ChainStep): step is DynamicParallelStep {
-	return "expand" in step && "collect" in step && "parallel" in step && !Array.isArray((step as { parallel?: unknown }).parallel);
+export function isDynamicParallelStep<S extends ChainStep>(step: S): step is Extract<S, { expand: unknown }> {
+	return (
+		"expand" in step &&
+		"collect" in step &&
+		"parallel" in step &&
+		!Array.isArray((step as { parallel?: unknown }).parallel)
+	);
 }
 
 /** Get display labels (description) for children in a step. */
@@ -152,9 +187,14 @@ export function getStepAgents(step: ChainStep): string[] {
 // Chain Directory Management
 // =============================================================================
 
+/** Where `createChainDir` puts a run's directory, without creating anything. */
+export function chainDirPath(runId: string, baseDir?: string): string {
+	return path.join(baseDir ? path.resolve(baseDir) : CHAIN_RUNS_DIR, runId);
+}
+
 export function createChainDir(runId: string, baseDir?: string): string {
-	const chainDir = path.join(baseDir ? path.resolve(baseDir) : CHAIN_RUNS_DIR, runId);
-	fs.mkdirSync(chainDir, { recursive: true });
+	const chainDir = chainDirPath(runId, baseDir);
+	fs.mkdirSync(chainDir, { recursive: true, mode: 0o700 });
 	return chainDir;
 }
 
@@ -202,9 +242,7 @@ export type ResolvedTemplates = (string | string[])[];
  * Resolve templates for a chain with parallel step support.
  * Returns string for sequential steps, string[] for parallel steps.
  */
-export function resolveChainTemplates(
-	steps: ChainStep[],
-): ResolvedTemplates {
+export function resolveChainTemplates(steps: ChainStep[]): ResolvedTemplates {
 	return steps.map((step, i) => {
 		if (isParallelStep(step)) {
 			// Parallel step: resolve each task's template
@@ -233,10 +271,7 @@ export function resolveChainTemplates(
  * Resolve effective chain behavior per step.
  * Priority: step override > false (disabled). Children have no named-agent defaults.
  */
-export function resolveStepBehavior(
-	stepOverrides: StepOverrides,
-	chainSkills?: string[],
-): ResolvedStepBehavior {
+export function resolveStepBehavior(stepOverrides: StepOverrides, chainSkills?: string[]): ResolvedStepBehavior {
 	const stepOutput = normalizeOutputOverride(stepOverrides.output);
 	const output = stepOutput !== undefined ? stepOutput : false;
 	const reads = stepOverrides.reads !== undefined ? stepOverrides.reads : false;
@@ -259,21 +294,30 @@ export function resolveStepBehavior(
 	return { output, outputMode, reads, progress, skills, model };
 }
 
-export function resolveTaskTextForFileUpdatePolicy(task: string | undefined, originalTask?: string): string | undefined {
+export function resolveTaskTextForFileUpdatePolicy(
+	task: string | undefined,
+	originalTask?: string,
+): string | undefined {
 	if (!task) return originalTask;
 	return originalTask ? task.replaceAll("{task}", originalTask) : task;
 }
 
 export function taskDisallowsFileUpdates(task: string | undefined): boolean {
 	if (!task) return false;
-	return /\breview[- ]only\b/i.test(task)
-		|| /\bread[- ]only\s+(?:review|audit|inspection|pass)\b/i.test(task)
-		|| /\b(?:no|without)\s+(?:file\s+)?edits?\b/i.test(task)
-		|| /\b(?:do not|don't|must not)\s+(?:edit|modify|write|touch)\b/i.test(task)
-		|| /\bleave\s+files?\s+unchanged\b/i.test(task);
+	return (
+		/\breview[- ]only\b/i.test(task) ||
+		/\bread[- ]only\s+(?:review|audit|inspection|pass)\b/i.test(task) ||
+		/\b(?:no|without)\s+(?:file\s+)?edits?\b/i.test(task) ||
+		/\b(?:do not|don't|must not)\s+(?:edit|modify|write|touch)\b/i.test(task) ||
+		/\bleave\s+files?\s+unchanged\b/i.test(task)
+	);
 }
 
-export function suppressProgressForReadOnlyTask(behavior: ResolvedStepBehavior, task: string | undefined, originalTask?: string): ResolvedStepBehavior {
+export function suppressProgressForReadOnlyTask(
+	behavior: ResolvedStepBehavior,
+	task: string | undefined,
+	originalTask?: string,
+): ResolvedStepBehavior {
 	const policyTask = resolveTaskTextForFileUpdatePolicy(task, originalTask);
 	return behavior.progress && taskDisallowsFileUpdates(policyTask) ? { ...behavior, progress: false } : behavior;
 }
@@ -294,8 +338,8 @@ function resolveChainPath(filePath: string, chainDir: string): string {
  * These are appended to the task to tell the agent what to read/write.
  */
 export function writeInitialProgressFile(progressDir: string): void {
-	fs.mkdirSync(progressDir, { recursive: true });
-	fs.writeFileSync(path.join(progressDir, "progress.md"), INITIAL_PROGRESS_CONTENT);
+	fs.mkdirSync(progressDir, { recursive: true, mode: 0o700 });
+	fs.writeFileSync(path.join(progressDir, "progress.md"), INITIAL_PROGRESS_CONTENT, { mode: 0o600 });
 }
 
 export function buildChainInstructions(
@@ -330,17 +374,13 @@ export function buildChainInstructions(
 	}
 
 	// Include previous step's summary in suffix if available
-	if (previousSummary && previousSummary.trim()) {
+	if (previousSummary?.trim()) {
 		suffixParts.push(`Previous step output:\n${previousSummary.trim()}`);
 	}
 
-	const prefix = prefixParts.length > 0 
-		? prefixParts.join("\n") + "\n\n"
-		: "";
-	
-	const suffix = suffixParts.length > 0
-		? "\n\n---\n" + suffixParts.join("\n")
-		: "";
+	const prefix = prefixParts.length > 0 ? `${prefixParts.join("\n")}\n\n` : "";
+
+	const suffix = suffixParts.length > 0 ? `\n\n---\n${suffixParts.join("\n")}` : "";
 
 	return { prefix, suffix };
 }
@@ -400,11 +440,12 @@ export function createParallelDirs(
 	chainDir: string,
 	stepIndex: number,
 	taskCount: number,
+	// biome-ignore lint/correctness/noUnusedFunctionParameters: part of the published signature, kept as on dev.
 	agentNames: string[],
 ): void {
 	for (let i = 0; i < taskCount; i++) {
 		const subdir = path.join(chainDir, `parallel-${stepIndex}`, String(i));
-		fs.mkdirSync(subdir, { recursive: true });
+		fs.mkdirSync(subdir, { recursive: true, mode: 0o700 });
 	}
 }
 

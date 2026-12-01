@@ -1,11 +1,10 @@
-// @ts-nocheck
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import { Box, Container, Spacer, Text } from "@earendil-works/pi-tui";
 import {
-	getDelegatedLiveState,
 	type DelegatedSubagentLiveState,
 	type DelegatedSubagentTask,
 	type DelegatedSubagentTaskProgress,
+	getDelegatedLiveState,
 } from "./subagent-runtime.ts";
 
 export const DELEGATED_WIDGET_KEY = "prompt-subagent-progress";
@@ -34,13 +33,16 @@ function formatToolCall(tool: string, args: string): string {
 	switch (tool) {
 		case "bash": {
 			const cmd = safeArgs.replace(/[\n\t]/g, " ").trim();
-			return `$ ${cmd.length > 80 ? cmd.slice(0, 80) + "..." : cmd}`;
+			return `$ ${cmd.length > 80 ? `${cmd.slice(0, 80)}...` : cmd}`;
 		}
-		case "read": return `[read: ${safeArgs}]`;
-		case "write": return `[write: ${safeArgs}]`;
-		case "edit": return `[edit: ${safeArgs}]`;
+		case "read":
+			return `[read: ${safeArgs}]`;
+		case "write":
+			return `[write: ${safeArgs}]`;
+		case "edit":
+			return `[edit: ${safeArgs}]`;
 		default: {
-			const short = safeArgs.length > 60 ? safeArgs.slice(0, 60) + "..." : safeArgs;
+			const short = safeArgs.length > 60 ? `${safeArgs.slice(0, 60)}...` : safeArgs;
 			return `[${tool}: ${short}]`;
 		}
 	}
@@ -51,9 +53,8 @@ function stateKey(state: DelegatedSubagentLiveState | undefined, elapsed: number
 	const elapsedBucket = Math.floor(elapsed / 1000);
 	const tool = state.currentTool ?? "";
 	const outputLen = state.recentOutput.length;
-	const outputTail = state.recentOutput.length > 0
-		? state.recentOutput[state.recentOutput.length - 1]?.slice(0, 80) ?? ""
-		: "";
+	const outputTail =
+		state.recentOutput.length > 0 ? (state.recentOutput[state.recentOutput.length - 1]?.slice(0, 80) ?? "") : "";
 	const toolsLen = state.recentTools.length;
 	const taskProgressKey = state.taskProgress
 		.map((entry) => {
@@ -87,9 +88,11 @@ function resolveTaskProgress(
 	task: DelegatedSubagentTask,
 	index: number,
 ): DelegatedSubagentTaskProgress | undefined {
-	return taskProgress.find((entry) => entry.index === index)
-		?? taskProgress.find((entry) => entry.index === undefined && entry.agent === task.agent)
-		?? taskProgress[index];
+	return (
+		taskProgress.find((entry) => entry.index === index) ??
+		taskProgress.find((entry) => entry.index === undefined && entry.agent === task.agent) ??
+		taskProgress[index]
+	);
 }
 
 function getTaskOutputLines(progress: DelegatedSubagentTaskProgress | undefined): string[] {
@@ -113,7 +116,8 @@ function getTaskHeader(
 	const modelSuffix = modelLabel ? ` ${theme.fg("dim", modelLabel)}` : "";
 	const label = `task ${index + 1} · ${task.agent}`;
 	if (status === "running") return `${theme.fg("toolTitle", label)}${modelSuffix} ${theme.fg("warning", "running")}`;
-	if (status === "completed") return `${theme.fg("toolTitle", label)}${modelSuffix} ${theme.fg("success", "completed")}`;
+	if (status === "completed")
+		return `${theme.fg("toolTitle", label)}${modelSuffix} ${theme.fg("success", "completed")}`;
 	if (status === "failed") return `${theme.fg("toolTitle", label)}${modelSuffix} ${theme.fg("error", "failed")}`;
 	return `${theme.fg("toolTitle", label)}${modelSuffix} ${theme.fg("dim", status)}`;
 }
@@ -135,7 +139,13 @@ function addParallelTaskPreview(
 	}
 
 	if (progress.currentTool) {
-		box.addChild(new Text(theme.fg("warning", `    > ${formatToolCall(progress.currentTool, progress.currentToolArgs ?? "")}`), 0, 0));
+		box.addChild(
+			new Text(
+				theme.fg("warning", `    > ${formatToolCall(progress.currentTool, progress.currentToolArgs ?? "")}`),
+				0,
+				0,
+			),
+		);
 	}
 
 	const recentTools = (progress.recentTools ?? []).slice(-limits.tools);
@@ -151,13 +161,21 @@ function addParallelTaskPreview(
 
 	const hiddenLineCount = outputLines.length - visibleOutputLines.length;
 	if (hiddenLineCount > 0) {
-		box.addChild(new Text(theme.fg("warning", `    ... (${hiddenLineCount} older line${hiddenLineCount === 1 ? "" : "s"})`), 0, 0));
+		box.addChild(
+			new Text(
+				theme.fg("warning", `    ... (${hiddenLineCount} older line${hiddenLineCount === 1 ? "" : "s"})`),
+				0,
+				0,
+			),
+		);
 	}
 
 	if (!progress.currentTool && recentTools.length === 0 && visibleOutputLines.length === 0) {
 		if (progress.status === "completed") {
 			const toolCount = progress.toolCount ?? 0;
-			box.addChild(new Text(theme.fg("dim", `    completed (${toolCount} tool${toolCount === 1 ? "" : "s"})`), 0, 0));
+			box.addChild(
+				new Text(theme.fg("dim", `    completed (${toolCount} tool${toolCount === 1 ? "" : "s"})`), 0, 0),
+			);
 		} else if (progress.status === "failed") {
 			box.addChild(new Text(theme.fg("error", "    task failed"), 0, 0));
 		} else {
@@ -191,9 +209,7 @@ function rebuildBox(
 	const duration = formatDuration(elapsed);
 	const isThinking = toolCount === 0 && tokens === 0;
 	const icon = theme.fg("warning", "...");
-	const modelLabel = isParallel
-		? requestModel
-		: normalizeModelLabel(state?.model ?? requestModel);
+	const modelLabel = isParallel ? requestModel : normalizeModelLabel(state?.model ?? requestModel);
 	const modelSuffix = modelLabel ? ` ${theme.fg("dim", modelLabel)}` : "";
 	const stats = isThinking
 		? `thinking, ${duration}`
@@ -202,13 +218,17 @@ function rebuildBox(
 	if (isParallel) {
 		const completedCount = taskProgress.filter((entry) => entry.status === "completed").length;
 		const runningLabel = `parallel ${completedCount}/${parallelTasks.length} running`;
-		box.addChild(new Text(`${icon} ${theme.fg("toolTitle", theme.bold(runningLabel))}${contextSuffix}${modelSuffix} | ${stats}`, 0, 0));
+		box.addChild(
+			new Text(
+				`${icon} ${theme.fg("toolTitle", theme.bold(runningLabel))}${contextSuffix}${modelSuffix} | ${stats}`,
+				0,
+				0,
+			),
+		);
 	} else {
-		box.addChild(new Text(
-			`${icon} ${theme.fg("toolTitle", theme.bold(agent))}${contextSuffix}${modelSuffix} | ${stats}`,
-			0,
-			0,
-		));
+		box.addChild(
+			new Text(`${icon} ${theme.fg("toolTitle", theme.bold(agent))}${contextSuffix}${modelSuffix} | ${stats}`, 0, 0),
+		);
 	}
 	box.addChild(new Spacer(1));
 
@@ -261,11 +281,17 @@ export function createDelegatedProgressWidget(
 	const taskPreview = task.length > 200 ? `${task.slice(0, 200)}...` : task;
 	const parallelTasks = tasks ?? [];
 	const isParallel = parallelTasks.length > 0;
-	const parallelModels = [...new Set(parallelTasks
-		.map((task) => task.tier)
-		.filter((entry): entry is string => !!entry))];
+	const parallelModels = [
+		...new Set(
+			parallelTasks
+				.map((task) => task.tier)
+				.filter((entry): entry is NonNullable<DelegatedSubagentTask["tier"]> => !!entry),
+		),
+	];
 	const requestModel = isParallel
-		? (parallelModels.length === 1 ? parallelModels[0] : undefined)
+		? parallelModels.length === 1
+			? parallelModels[0]
+			: undefined
 		: normalizeModelLabel(model);
 
 	const container = new Container();
@@ -281,7 +307,18 @@ export function createDelegatedProgressWidget(
 		const key = stateKey(state, elapsed);
 		if (key !== lastKey) {
 			lastKey = key;
-			rebuildBox(box, agent, contextSuffix, taskPreview, parallelTasks, isParallel, state, elapsed, theme, requestModel);
+			rebuildBox(
+				box,
+				agent,
+				contextSuffix,
+				taskPreview,
+				parallelTasks,
+				isParallel,
+				state,
+				elapsed,
+				theme,
+				requestModel,
+			);
 		}
 		return Container.prototype.render.call(container, width);
 	};
