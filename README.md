@@ -13,7 +13,10 @@ You need Node.js 22.19 or newer.
 npm i -g @ashx-j/lunr
 lunr
 ```
-
+Dev channel. 
+```bash
+npm i -g @ashx-j/lunr-dev
+```
 The first launch walks you through signing in to a model provider.
 
 ## Docs
