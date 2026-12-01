@@ -93,23 +93,7 @@ function getAliases(): Record<string, string> {
 		"@earendil-works/pi-ai/providers/all",
 	);
 
-	_aliases = {
-		"@earendil-works/pi-coding-agent": piCodingAgentEntry,
-		"@earendil-works/pi-agent-core": piAgentCoreEntry,
-		"@earendil-works/pi-tui": piTuiEntry,
-		"@earendil-works/pi-ai/providers/all": piAiProvidersEntry,
-		"@earendil-works/pi-ai/catalog": piAiCatalogDirectory,
-		"@earendil-works/pi-ai/compat": piAiCompatEntry,
-		"@earendil-works/pi-ai/oauth": piAiOauthEntry,
-		"@earendil-works/pi-ai": piAiCompatEntry,
-		"@ashx-j/lunr": piCodingAgentEntry,
-		"@ashx-j/lunr-agent": piAgentCoreEntry,
-		"@ashx-j/lunr-tui": piTuiEntry,
-		"@ashx-j/lunr-ai/providers/all": piAiProvidersEntry,
-		"@ashx-j/lunr-ai/catalog": piAiCatalogDirectory,
-		"@ashx-j/lunr-ai/compat": piAiCompatEntry,
-		"@ashx-j/lunr-ai/oauth": piAiOauthEntry,
-		"@ashx-j/lunr-ai": piAiCompatEntry,
+	const oldPiAliases = {
 		"@mariozechner/pi-coding-agent": piCodingAgentEntry,
 		"@mariozechner/pi-agent-core": piAgentCoreEntry,
 		"@mariozechner/pi-tui": piTuiEntry,
@@ -118,6 +102,25 @@ function getAliases(): Record<string, string> {
 		"@mariozechner/pi-ai/compat": piAiCompatEntry,
 		"@mariozechner/pi-ai/oauth": piAiOauthEntry,
 		"@mariozechner/pi-ai": piAiCompatEntry,
+	};
+
+	_aliases = {
+		// pi's current names (the earendil-works scope) are built from the old ones because the npm
+		// publish rewrites every literal current-scope package name to its @ashx-j name
+		// (scripts/publish.mjs), which would drop these keys from an npm install. The scope string
+		// must stay without its trailing slash so neither the rewrite nor its leftover check matches it.
+		...Object.fromEntries(
+			Object.entries(oldPiAliases).map(([name, entry]) => [name.replace("@mariozechner", "@earendil-works"), entry]),
+		),
+		"@ashx-j/lunr": piCodingAgentEntry,
+		"@ashx-j/lunr-agent": piAgentCoreEntry,
+		"@ashx-j/lunr-tui": piTuiEntry,
+		"@ashx-j/lunr-ai/providers/all": piAiProvidersEntry,
+		"@ashx-j/lunr-ai/catalog": piAiCatalogDirectory,
+		"@ashx-j/lunr-ai/compat": piAiCompatEntry,
+		"@ashx-j/lunr-ai/oauth": piAiOauthEntry,
+		"@ashx-j/lunr-ai": piAiCompatEntry,
+		...oldPiAliases,
 		typebox: typeboxEntry,
 		"typebox/compile": typeboxCompileEntry,
 		"typebox/value": typeboxValueEntry,
