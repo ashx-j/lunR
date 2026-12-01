@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
 	assertNoEarendil,
@@ -99,6 +99,25 @@ describe("lunR npm publish names", () => {
 		expect(out).toContain('from "@ashx-j/lunr-ai"');
 		expect(out).toContain('from "@ashx-j/lunr-agent"');
 		expect(out).not.toContain("@earendil-works");
+	});
+
+	// Extensions outside lunR import the earendil-works names; the rewrite must not take them out of
+	// the loader's alias table. Runs the built loader after the publish rewrite, next to the original
+	// so its relative imports and workspace paths still resolve.
+	it.each([
+		["stable", WORKSPACE_TO_NPM],
+		["dev", DEV_WORKSPACE_TO_NPM],
+	])("keeps every extension alias in the %s published loader", async (channel, packageNames) => {
+		const built = join(repoRoot, "packages/coding-agent/dist/core/extensions/loader.js");
+		const published = join(dirname(built), `loader.published-${channel}-${process.pid}.js`);
+		writeFileSync(published, rewriteWorkspaceSpecifiers(readFileSync(built, "utf8"), packageNames));
+		try {
+			const workspace = await import(pathToFileURL(built).href);
+			const rewritten = await import(pathToFileURL(published).href);
+			expect(rewritten.getExtensionAliasesForTest()).toEqual(workspace.getExtensionAliasesForTest());
+		} finally {
+			rmSync(published, { force: true });
+		}
 	});
 
 	it("refuses leftover @earendil-works strings", () => {
