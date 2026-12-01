@@ -19,6 +19,8 @@ export interface StoredTokens {
 	refreshToken?: string;
 	expiresAt?: number; // Unix timestamp in seconds
 	scope?: string;
+	/** Authorization server the SDK bound these tokens to; it discards them for any other server. */
+	issuer?: string;
 }
 
 /** OAuth client information from dynamic or static registration */
@@ -28,6 +30,8 @@ export interface StoredClientInfo {
 	clientIdIssuedAt?: number;
 	clientSecretExpiresAt?: number;
 	redirectUris?: string[];
+	/** Authorization server the SDK bound this registration to. */
+	issuer?: string;
 }
 
 /** Complete auth entry for a server */
