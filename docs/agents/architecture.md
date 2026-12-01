@@ -51,6 +51,7 @@ Read before adding features, extensions or bridges, or before syncing from upstr
 - `lunr doctor` counts a provider as ready when the runtime resolves auth for it, and reports saved logins, env keys, custom providers and local servers separately. It builds a cache-only runtime with `grokHome: null` so it cannot write auth.json.
 - `packages/agent` no longer has the `harness`; `uuidv7` lives in `src/uuid.ts`.
 - Extension aliases match prefixes. Keep the AI catalog directory ahead of its root compatibility-file alias.
+- The loader builds its `@earendil-works/pi-*` alias keys from the `@mariozechner/pi-*` keys at runtime (`getAliases`). A literal current-scope name in `dist` is rewritten to its `@ashx-j` name at publish, so a literal key disappears from the npm install; `test/lunr-npm-names.test.ts` runs the rewritten loader and compares its aliases with the workspace's.
 - Usage records live in session custom entries outside model context. Request IDs survive receipt replay; forks carry context but no new spend. Unknown usage and prices stay distinct from measured zero.
 
 ## Agent-facing prompt and tools
