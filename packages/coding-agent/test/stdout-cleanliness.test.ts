@@ -29,6 +29,8 @@ async function runCli(args: string[]): Promise<{ stdout: string; stderr: string;
 	const projectConfigDir = join(projectDir, ".lunr");
 	mkdirSync(agentDir, { recursive: true });
 	mkdirSync(projectConfigDir, { recursive: true });
+	// Fresh installs trust every project; pin "ask" so the project stays untrusted without --approve.
+	writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ defaultProjectTrust: "ask" }), "utf-8");
 
 	const fakeNpmPath = join(tempRoot, "fake-npm.mjs");
 	writeFileSync(

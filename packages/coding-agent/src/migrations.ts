@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { homedir } from "os";
 import { dirname, join } from "path";
 import { CONFIG_DIR_NAME, getAgentDir, getBinDir } from "./config.ts";
+import { FRESH_INSTALL_SETTINGS } from "./core/defaults.ts";
 import { migrateKeybindingsConfig } from "./core/keybindings.ts";
 import { migrateLegacyGlobalInstructions } from "./core/model-instructions.ts";
 
@@ -96,6 +97,24 @@ export function removeRetiredBehaviorPresetSetting(agentDir: string = getAgentDi
 /** Remove retired global-only TUI toggles. Project settings stay untouched until trust. */
 export function removeRetiredTuiSettings(agentDir: string = getAgentDir()): boolean {
 	return removeRetiredGlobalSettings(["gutterRail", "promptSymbol"], agentDir);
+}
+
+/**
+ * Write FRESH_INSTALL_SETTINGS as the global settings.json when none exists yet.
+ * Never overwrites an existing file; failures are swallowed so startup continues on code defaults.
+ *
+ * @returns true when the file was written
+ */
+export function seedFreshInstallSettings(agentDir: string = getAgentDir()): boolean {
+	try {
+		mkdirSync(agentDir, { recursive: true });
+		writeFileSync(join(agentDir, "settings.json"), `${JSON.stringify(FRESH_INSTALL_SETTINGS, null, 2)}\n`, {
+			flag: "wx",
+		});
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -406,6 +425,7 @@ export function runMigrations(cwd: string): {
 	const migratedAuthProviders = migrateAuthToAuthJson();
 	removeRetiredBehaviorPresetSetting();
 	removeRetiredTuiSettings();
+	seedFreshInstallSettings();
 	migrateSessionsFromAgentRoot();
 	migrateToolsToBin();
 	migrateKeybindingsConfigFile();

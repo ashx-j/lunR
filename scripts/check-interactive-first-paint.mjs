@@ -119,7 +119,11 @@ async function checkRequest(toolUrl, toolKind, browserEnabled = true) {
 	mkdirSync(temp);
 	writeFileSync(join(workspace, "index.ts"), "export function increment(value: number) { return value + 1; }\n");
 	writeFileSync(join(agentDir, "web-search.json"), JSON.stringify({ ssrf: { allowRanges: ["127.0.0.1/32"] } }));
-	if (!browserEnabled) writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ browserEnabled: false }));
+	if (!browserEnabled) {
+		// A pre-written settings.json skips fresh-install seeding, so start from the same settings.
+		const { FRESH_INSTALL_SETTINGS } = await import(pathToFileURL(join(dist, "core/defaults.js")).href);
+		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ ...FRESH_INSTALL_SETTINGS, browserEnabled: false }));
+	}
 	const blocked = optionalModules.map((name) => pathToFileURL(join(dist, "builtin-extensions", name)).href);
 	blocked.push(pathToFileURL(join(dist, "core/browser/runtime.js")).href);
 	if (existsSync(join(dist, "node-runtime/cli-runtime.js"))) {
@@ -201,15 +205,12 @@ registerHooks({load(url, context, nextLoad) {
 		]) {
 			assert(request.tools.includes(name), `First request is missing ${name}`);
 		}
-		const computerHost = (process.platform === "win32" && ["x64", "arm64"].includes(process.arch)) || (process.platform === "darwin" && process.arch === "arm64");
-		assert.equal(request.tools.includes("computer_load"), computerHost);
-		assert(!request.tools.includes("computer_click"), "Detailed computer tools must load on demand");
+		// Fresh-install settings turn computer use off, so no platform exposes computer tools here.
+		assert(!request.tools.some((name) => name.startsWith("computer_")), "Fresh installs start with computer use off");
 		assert.equal(request.tools.includes("browser"), browserEnabled);
 		assert.equal(
 			request.toolSchemaHash,
-			computerHost
-				? browserEnabled ? "301be7d2ad06229bf8d3492ce40da63483773a8354677e729d40ab0f73248f26" : "30b976c6a662a179717b0b535b7f9870ba2aef6f416eec76e11e4c57a7ea2fe0"
-				: browserEnabled ? "66c4ca968489505f17586d7b1ce85e01ed06558adf4d14faf1020a36caef7f49" : "e4effe88cbd8ed034a8a053ef176071043159ac0b162c6af0907468165a39c6b",
+			browserEnabled ? "13fc036e1813e417f89cbcd8c5c09fea0b4201312d88fe8ba3f8f1f0d8736f25" : "f727c4a88d348b8e65098055c1dcb983a8dd2ed4f49e41f846d4a85068f32be6",
 			"First request tool payload differs from the baseline fixture",
 		);
 		assert(request.hasSystemPrompt);
