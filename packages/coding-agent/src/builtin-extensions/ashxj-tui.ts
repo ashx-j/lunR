@@ -688,7 +688,7 @@ const WIDEST_DIFFSTAT = " +9999 -9999";
 const WIDEST_CACHE = "cache 100.0%";
 // Statuses shown only while something runs. They are left out of the widest line; when they overflow
 // the footer, it truncates as it always has.
-const TRANSIENT_STATUS_KEYS = new Set(["tps", "bash-jobs", "mcp-auth"]);
+const TRANSIENT_STATUS_KEYS = new Set(["tps", "mcp-auth"]);
 
 // Per session and terminal width: true once the `cache` label was chosen, false for `CH`.
 const cacheLabelDecisions = new WeakMap<object, Map<number, boolean>>();
@@ -754,8 +754,7 @@ export function renderStatsLine(
 			const v = statuses.get(key);
 			if (v) modeZone.push(color(theme, "white", stripAnsi(v)));
 		}
-		// lunr: running bash background jobs (set by InteractiveMode); always shown, they stop at exit.
-		const pipedKeys: string[] = ["bash-jobs"];
+		const pipedKeys: string[] = [];
 		if (footerToggles.tps) pipedKeys.push("tps");
 		if (footerToggles.mcp) pipedKeys.push("mcp", "mcp-auth");
 		if (footerToggles.lsp) pipedKeys.push("lsp");

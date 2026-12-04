@@ -153,7 +153,6 @@ let orphanedLogDirsRemoved = false;
  */
 export class BashJobs {
 	private readonly jobs = new Map<string, BashJob>();
-	private readonly listeners = new Set<() => void>();
 	private nextId = 1;
 	private logDir: string | undefined;
 	/** Exits the model has not seen yet. The session takes them with takeExitNotices(). */
@@ -215,14 +214,12 @@ export class BashJobs {
 			if (job.childrenRunning) watchExitedGroups();
 			else liveJobs.delete(job);
 			if (!job.stopped) this.unreported.push(job);
-			this.emitChange();
 		};
 		child.once("exit", finish);
 		child.once("error", (error) => {
 			appendLog(logPath, `${error.message}\n`);
 			finish(null, null);
 		});
-		this.emitChange();
 		return job;
 	}
 
@@ -280,7 +277,6 @@ export class BashJobs {
 		}
 		this.logDir = undefined;
 		this.jobs.clear();
-		this.emitChange();
 	}
 
 	/** One line per job that exited on its own since the last call and that no read has reported. */
@@ -293,16 +289,6 @@ export class BashJobs {
 			});
 		this.unreported = [];
 		return lines.length > 0 ? lines.join("\n") : undefined;
-	}
-
-	/** Listen for jobs starting and ending. Returns the unsubscribe function. */
-	subscribe(listener: () => void): () => void {
-		this.listeners.add(listener);
-		return () => this.listeners.delete(listener);
-	}
-
-	private emitChange(): void {
-		for (const listener of this.listeners) listener();
 	}
 }
 
