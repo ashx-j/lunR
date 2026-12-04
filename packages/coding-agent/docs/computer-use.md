@@ -19,7 +19,9 @@ restart lunR. Older macOS versions call the second grant Screen Recording.
 Only the user can grant these permissions. Setup leaves an existing
 `/Applications/CuaDriver.app` alone.
 
-Computer use and Allow foreground control default to on. Windows x64/arm64 and
+Fresh installs start with computer use off; turn it on in `/settings`. When
+`computerUse` is missing from settings, computer use and Allow foreground
+control default to on. Windows x64/arm64 and
 Apple Silicon expose `computer_load`; detailed tools load on demand. Linux and
 Intel macOS have no native discovery tool. All computer tools except release
 require an image-capable model. There is no text-only accessibility fallback.

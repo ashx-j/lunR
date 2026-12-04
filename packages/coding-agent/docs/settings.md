@@ -9,6 +9,47 @@ lunR uses JSON settings files with project settings overriding global settings.
 
 Edit directly or use `/settings` for common options.
 
+## Fresh Install Settings
+
+When `~/.lunr/agent/settings.json` does not exist, lunR creates it on first launch with these values. An existing file is never changed, and the Default column below applies to any key the file leaves out.
+
+```json
+{
+  "defaultProvider": "openai-codex",
+  "defaultModel": "gpt-6.1-terra",
+  "defaultThinkingLevel": "high",
+  "footerMcp": false,
+  "footerTokens": false,
+  "footerContext": true,
+  "footerTps": false,
+  "footerStatuses": false,
+  "footerPlan": true,
+  "footerPlanBar": false,
+  "defaultPermissionMode": "yolo",
+  "modelTiers": {
+    "enabled": true,
+    "light": "openai-codex/gpt-6-luna",
+    "lightThinking": "high",
+    "standard": "openai-codex/gpt-6.1-terra",
+    "standardThinking": "low",
+    "heavy": "openai-codex/gpt-6.2-sol",
+    "heavyThinking": "xhigh"
+  },
+  "smoothStreaming": false,
+  "defaultProjectTrust": "always",
+  "modelInstructions": { "enabled": true },
+  "steeringMode": "all",
+  "todosEnabled": true,
+  "footerGit": false,
+  "prWatchDurationMs": 1200000,
+  "followUpMode": "one-at-a-time",
+  "memoryEnabled": false,
+  "computerUse": false
+}
+```
+
+The default model and model tiers apply once you log in to OpenAI Codex. Until then lunR uses the first model from a provider you have logged in to. A fresh install trusts project folders without asking; set `defaultProjectTrust` to `"ask"` to get the trust prompt.
+
 ## Project Trust
 
 On interactive startup, lunR asks before trusting a project folder that contains project-local settings, resources, or project `.agents/skills` and has no saved decision for the folder or a parent folder in `~/.lunr/agent/trust.json`. Trusting a project allows lunR to load `.lunr/settings.json` and `.lunr` resources, install missing project packages, and execute project extensions.
