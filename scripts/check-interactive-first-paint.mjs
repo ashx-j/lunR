@@ -210,7 +210,7 @@ registerHooks({load(url, context, nextLoad) {
 		assert.equal(request.tools.includes("browser"), browserEnabled);
 		assert.equal(
 			request.toolSchemaHash,
-			browserEnabled ? "BROWSER_ON" : "BROWSER_OFF",
+			browserEnabled ? "13fc036e1813e417f89cbcd8c5c09fea0b4201312d88fe8ba3f8f1f0d8736f25" : "f727c4a88d348b8e65098055c1dcb983a8dd2ed4f49e41f846d4a85068f32be6",
 			"First request tool payload differs from the baseline fixture",
 		);
 		assert(request.hasSystemPrompt);
